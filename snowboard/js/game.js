@@ -4,6 +4,7 @@ import { World, Cave, GEYSER, LEAP, STEP, PLUNGE, freeCourse, KICK, LOOP } from 
 import { mapOf } from './maps.js';
 import { TRICKS, trickOf } from './tricks.js';
 import { HELP } from './pets.js';
+import { Gang } from './gang.js';
 
 export const UNITS_PER_M = 25;
 const G = 1300;
@@ -89,10 +90,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, rescue = false, helmet = false, free = null, map = free ? 'park' : 'berg' } = {}) {
-    this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power);
+  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, rescue = false, helmet = false, gang = false, free = null, map = free ? 'park' : 'berg' } = {}) {
+    this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power, gang && !free);
     // Freeride: free = { time: Sekunden oder Infinity }. Keine Lawine, kein Aus; es zählen nur die Tricks.
     this.free = free; this.recent = [];
+    this.gang = gang && !free ? new Gang(this, seed) : null; // die Schneeball-Gang
     this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? { air: FREE.air } : mapOf(map).course.feel) }; // Fahrgefühl der Map
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
@@ -124,7 +126,7 @@ export class Game {
     this.shots = []; // fliegende Raketen des Rocket Launchers
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
-      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, combos: 0, loops: 0,
+      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, combos: 0, loops: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, secrets: 0,
     };
     this.cleanStart = 0;
@@ -480,6 +482,10 @@ export class Game {
       a.x = Math.min(a.x - 700, r.x - 1700); this.slack = Math.max(this.slack, 2100);
       this.shots.push({ x: r.x, y: r.y - 42, a: Math.PI, target: null, age: 0 }); this.emit('shot', { back: true });
     }
+    else if (id === 'werfer') {
+      const prey = this.gang?.prey, r = this.rider; if (!prey) return false;
+      prey.aimed = true; this.shots.push({ x: r.x, y: r.y - 42, a: 0, target: prey, age: 0 }); this.emit('shot', { back: false });
+    }
     else if (id === 'pfeife') {
       const r = this.rider; if (r.mount || r.plunge || r.ghost || !['ground', 'air'].includes(r.state)) return false;
       if (r.stunt) { r.stunt = null; r.next = null; }
@@ -535,7 +541,8 @@ export class Game {
   /** Feuert auf das nächste Hindernis; ist keines in Sicht, nach hinten auf die Lawine. */
   shoot() {
     const r = this.rider, w = this.world, ahead = far => o => !o.hit && !o.aimed && o.x > r.x + 40 && o.x < r.x + far;
-    const target = w.rocks.find(ahead(1100)) ?? w.decor.find(d => (d.kind === 'snowman' || d.kind === 'fence') && ahead(800)(d));
+    const prey = this.gang?.prey; // die Gang ist die beste Beute
+    const target = prey ?? w.rocks.find(ahead(1100)) ?? w.decor.find(d => (d.kind === 'snowman' || d.kind === 'fence') && ahead(800)(d));
     this.active.next = RELOAD;
     if (target) target.aimed = true;
     else if (r.x - this.avalanche.x > 1500) { this.active.next = 0.1; return; }
@@ -556,7 +563,7 @@ export class Game {
       const dx = s.target.x - s.x, dy = s.target.y - 16 - s.y, d = Math.hypot(dx, dy), go = speed * dt;
       s.a = Math.atan2(dy, dx);
       if (d > go + 12) { s.x += dx / d * go; s.y += dy / d * go; return true; }
-      this.blast(s.target);
+      if (s.target.lead == null) this.blast(s.target); else if (s.target === this.gang.here) { this.emit('blast', { x: s.target.x, y: s.target.y - 30 }); this.gang.bust(s.target); }
       return false;
     });
   }
@@ -715,6 +722,7 @@ export class Game {
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
+    if (!this.over) this.gang?.step(dt);
     if (this.double) { this.stats.coins += this.stats.coins - this.counted; this.counted = this.stats.coins; } // Münz-Verdoppler
     if (!this.over) this.stepAvalanche(dt);
 

@@ -27,6 +27,8 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 - Reittiere je Map: Bilder `assets/mounts-<map>.webp` und `js/mounts-atlas.js` (aus `tools/build-mounts.py`, gleiche Namen wie am Schneeberg), Namen in `MOUNT_NAMES` (`js/game.js`), Geräusche in `BY_MAP` (`js/samples.js`). Wie oft besondere Abschnitte kommen und wie sich eine Map fährt, steht als `often` und `feel` in `js/maps.js`.
 - Steilhänge: `hangSegment` (`js/world.js`), Segeln mit weniger Schwerkraft `stepSoar`/`SOAR` (`js/game.js`), langsames Aufziehen der Kamera `r.soar` in `updateCamera` (`js/render.js`).
 - Fliegen: sanfter Fall `falling`/`FALL`, Luftkissen mit den Enten `cushion`/`PUFF`, hoher Flug nach dem Glider `skyPath`/`SKY` (alles `js/game.js`).
+- Schneeball-Gang: Regeln `js/gang.js`, ruhiges Revier `gangSegment` (`js/world.js`), Bild `gang`, `gangBalls`, `smears` (`js/render.js`), Bögen `tools/build-gang.py`, Wurfknopf `#throw`.
+- Gleichmäßiger Takt gegen Ruckeln: `js/pace.js`.
 - Verbrauchs-Items: Liste `js/items.js`, Kauf und Vorrat `buyItem`/`useItem` (`js/progress.js`), Wirkung `startItem` und `leapFree` (`js/game.js`), Knöpfe am Start `renderKit` (`js/main.js`).
 - Wolken-Surfen: `cloudSegment` (`js/world.js`), `surf` (`js/game.js`), `bank` (`js/render.js`). Siegerlächeln: Ereignis `cool`, `grin` (`js/art.js`).
 - Freizeitpark (Map `rummel`): Bilder `tools/build-rummel.py`, Loopings `loopSegment` (`js/world.js`), `touchRings`/`stepLoop` (`js/game.js`) und `rings` (`js/render.js`).

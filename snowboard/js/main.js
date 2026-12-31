@@ -57,9 +57,10 @@ const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: ride ? TRICKS.map(t => t.id) : save.tricks, pet: save.pet, rescue: !ride && stockOf(save, 'rettung') > 0, helmet: !ride && stockOf(save, 'helm') > 0, map: view.map.id, free: ride && { time: ride } });
+  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: ride ? TRICKS.map(t => t.id) : save.tricks, pet: save.pet, rescue: !ride && stockOf(save, 'rettung') > 0, helmet: !ride && stockOf(save, 'helm') > 0, gang: !ride, map: view.map.id, free: ride && { time: ride } });
   document.body.classList.toggle('free', !!ride);
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
+  if (!ride) $('ball').src = `assets/ball-${view.map.id}.webp`;
   if (game.rescue) fetchItem('rettung'); if (game.helmet) fetchItem('helm'); renderKit();
   view.reset(); overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
@@ -164,7 +165,7 @@ const itemPicture = i => { const im = new Image(); im.src = `assets/item-${i.id}
 /** Items, die man in den ersten Sekunden des Laufs antippen kann. */
 function renderKit() {
   $('kit').replaceChildren(...(ride ? [] : ITEMS.filter(i => !i.auto && stockOf(save, i.id))).map(i => {
-    const b = document.createElement('button'), n = document.createElement('b'); n.textContent = stockOf(save, i.id); b.append(itemPicture(i), n); b.setAttribute('aria-label', `${i.name} einsetzen`); b.classList.toggle('any', !!i.any);
+    const b = document.createElement('button'), n = document.createElement('b'); n.textContent = stockOf(save, i.id); b.append(itemPicture(i), n); b.setAttribute('aria-label', `${i.name} einsetzen`); b.classList.toggle('any', !!i.any); b.classList.toggle('foe', !!i.gang);
     const go = () => { if (screen === 'run' && !b.disabled && game.startItem(i.id)) { b.disabled = true; persist(useItem(save, i.id)); b.remove(); } };
     b.addEventListener('pointerdown', go); b.addEventListener('click', e => { if (e.detail === 0) go(); }); return b;
   }));
@@ -279,6 +280,7 @@ function updateHud(dt) {
   const s = game.stats, lead = Math.max(0, game.rider.x - game.avalanche.x);
   put('score', num(game.score)); put('meters', !ride ? `${num(s.distance)} m` : ride < Infinity ? clock(game.left) : 'Freeride'); $('meters').classList.toggle('hurry', !!ride && game.left < 10); put('coins', num(s.coins)); put('mult', `×${game.mult}`);
   $('kit').classList.toggle('on', !ride && !game.over && game.time > 0.3); $('kit').classList.toggle('late', game.time > 8);
+  const gang = game.gang, armed = !!gang?.ready && !game.over; if (shown.armed !== armed) { shown.armed = armed; $('throw').classList.toggle('on', armed); } if (armed) put('ammo', gang.ammo); $('kit').classList.toggle('foes', !!gang?.prey);
   $('combo').classList.toggle('on', game.mult > 1);
   $('comboBar').style.setProperty('--p', `${game.comboTime / (game.comboMax || 1) * 100}%`);
   $('chase').style.width = `${Math.max(0, Math.min(1, 1 - lead / 1050)) * 100}%`;
@@ -370,6 +372,8 @@ let pointer = null, from = null; // from: Anfang der Wischbewegung; rückt nach,
 // Sofort beim Berühren auslösen, auch wenn ein anderer Finger gerade den Backflip hält
 function power() { if (screen === 'run' && game.usePower() && !save.powerSeen) persist({ ...save, powerSeen: true }); }
 $('power').addEventListener('pointerdown', power); $('power').addEventListener('click', e => { if (e.detail === 0) power(); }); // nur Tastatur und VoiceOver
+const toss = () => { if (screen === 'run') game.gang?.throw(); };
+$('throw').addEventListener('pointerdown', toss); $('throw').addEventListener('click', e => { if (e.detail === 0) toss(); });
 addEventListener('pointerdown', e => {
   if (screen !== 'run' || pointer !== null || e.target.closest?.('button')) return;
   pointer = e.pointerId; from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; game.press();
@@ -386,13 +390,14 @@ addEventListener('pointerup', () => sound.unlock());
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') return screen === 'pause' ? $('resume').click() : pause();
   if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') return power();
+  if (e.code === 'KeyF') return toss();
   const arrow = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
   if (screen === 'run' && arrow && !e.repeat && game.stunt(arrow, true)) return e.preventDefault();
   if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
   if (screen === 'run') { e.preventDefault(); if (!e.repeat) game.press(); }
 });
 addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'ArrowUp') game.release(); });
-installTaps({ skip: b => b.id === 'power', loose: () => screen !== 'run' });
+installTaps({ skip: b => ['power', 'throw'].includes(b.id), loose: () => screen !== 'run' });
 // iOS: kein Zoomen, Scrollen oder Kontextmenü während des Spiels
 document.addEventListener('touchmove', e => { if (!e.target.closest?.('.boards, .card, .tiles')) e.preventDefault(); }, { passive: false });
 for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, e => e.preventDefault());

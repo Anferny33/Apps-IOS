@@ -8,7 +8,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
+const LISTS = ['gangs', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
@@ -37,12 +37,13 @@ const smooth = t => t * t * (3 - 2 * t);
 export const KICK = { min: 640, max: 780, slope: 0.42 };
 const FREE_LAND = 1.1;
 
+const GANG_RUN = 9000;    // Länge des Gang-Reviers, etwa 14 Sekunden
 /** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */
 export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, often: { ...course.often, tower: 1.7, plunge: 1.3 }, intro: ['park', 'hang', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
 
 export class World {
   /** course: Eigenheiten einer Map aus maps.js; ohne Angaben entsteht der Schneeberg. power: Superkraft der Figur, für ihre Paradestrecken. */
-  constructor(seed = 1, course = {}, power = null) {
+  constructor(seed = 1, course = {}, power = null, gang = false) {
     this.course = course; this.power = power;
     this.nextShowX = power ? 15000 : Infinity;
     this.lastFlight = -Infinity; this.quiet = 0;
@@ -54,6 +55,7 @@ export class World {
     this.nextPlungeX = course.plunge ? 28000 + this.deckLuck() * 16000 : Infinity;
     this.nextCloudX = course.hang || course.free ? 14000 + this.deckLuck() * 7000 : Infinity;
     this.nextLoopX = course.loops ? 9000 : Infinity;
+    const when = createRng(seed * 13 + 5); this.gangLuck = when; this.nextGangX = gang ? 7000 + when() * 9000 : Infinity;
     this.nextTowerX = course.tower ? 7500 + this.deckLuck() * 2500 : Infinity;
     this.nextCanyonX = course.canyon ? 14000 + this.deckLuck() * 5000 : Infinity;
     this.nextDeckX = course.deck ? 10000 + this.deckLuck() * 3000 : Infinity;
@@ -75,6 +77,7 @@ export class World {
     }
     this.nextKind = this.rng() < 0.5 ? 'yeti' : 'snowmobile';
     this.intro = [...(course.intro ?? ['kicker', 'rocks', ...(course.hang ? ['hang'] : []), 'duck', 'rail', 'kicker', 'glider'])];
+    if (gang && when() < 0.45) this.intro.splice(this.intro.indexOf('duck') + 1 + Math.floor(when() * 2), 0, 'gang'); // mal kommt sie früh, mal spät
     this.emit(-START_X + FREE_START, START_SLOPE);
     this.coinLine(420, 8);
     this.scatter(START_X);
@@ -167,6 +170,7 @@ export class World {
       const due = [['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1]).sort((a, b) => a[1] - b[1])[0];
       if (due) return `${due[0]}Segment`;
     }
+    if (x > this.nextGangX && x - this.lastFlight > 6500) return 'gangSegment';
     if (x > this.nextLoopX && x - this.lastFlight > 3000) return 'loopSegment';
     if (x > this.nextHangX && x - this.lastFlight > 6500) return 'hangSegment';
     if (x > this.nextMountX) return 'mountSegment';
@@ -201,6 +205,18 @@ export class World {
       this.emit(this.range(160, 260), this.range(-0.08, 0.14));
     }
     this.emit(160, 0.32);
+  }
+
+  /** Revier der Schneeball-Gang: lange, ruhige Wellen ohne Hindernisse, damit man sich ganz auf die Bälle konzentrieren kann. */
+  gangSegment() {
+    const x0 = this.endX;
+    this.emit(200, 0.36);
+    for (let i = 0; this.endX < x0 + GANG_RUN; i++) {
+      this.emit(this.range(420, 560), this.range(0.42, 0.5)); if (i % 2) this.coinLine(this.endX - 260, 5);
+      this.emit(this.range(380, 480), this.range(0.2, 0.28));
+    }
+    this.emit(200, 0.32); this.gangs.push({ x0, x1: this.endX });
+    this.nextGangX = this.endX + 17000 + this.gangLuck() * 16000; this.rest();
   }
 
   kickerSegment(hard) {
