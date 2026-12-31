@@ -33,7 +33,8 @@ test('Listen sind sortiert, alles Fahrbare liegt auf der Piste, Bäume stehen da
     const w = built(s, FAR, { mounts: true });
     for (const k of ['rocks', 'coins', 'mounts', 'decor']) for (let i = 1; i < w[k].length; i++) assert.ok(w[k][i].x >= w[k][i - 1].x, k);
     for (const k of ['rocks', 'coins', 'mounts', 'ramps', 'rails']) for (const o of w[k]) assert.ok(Math.abs(o.z) <= HALF - 10, `${k}: ${o.z}`);
-    for (const d of w.decor) { if (d.kind !== 'warning') assert.ok(Math.abs(d.z) > LIMIT + 10, `${d.kind} ${d.z}`); assert.ok(Math.abs(w.groundAt(d.x, d.z) - d.y) < 1); }
+    for (const d of w.decor) { if (d.kind !== 'warning') assert.ok(Math.abs(d.z) > LIMIT + 90, // Äste ragen nicht vor die Kamera
+      `${d.kind} ${d.z}`); assert.ok(Math.abs(w.groundAt(d.x, d.z) - d.y) < 1); }
     assert.ok(w.decor.some(d => d.z < 0) && w.decor.some(d => d.z > 0));
   }
 });
@@ -62,7 +63,7 @@ test('Felsreihen lassen immer eine Gasse, die man aus der vorigen erreicht', () 
   for (const s of seeds) {
     const w = built(s), rows = [];
     for (const k of w.rocks) { const r = rows.at(-1); if (r && k.x - r[0].x < 90) r.push(k); else rows.push([k]); }
-    assert.ok(rows.length > 20);
+    assert.ok(rows.length > 14);
     let open = null, lastX = 0;
     for (const row of rows) {
       const free = []; for (let z = -230; z <= 230; z += 5) if (row.every(k => Math.abs(k.z - z) > 24 * k.size + 22)) free.push(z);
@@ -90,6 +91,14 @@ test('Schienen liegen über dem Boden und sind per Sprung erreichbar', () => {
     for (let x = r.x0; x <= r.x1; x += 10) { const g = w.groundAt(x, r.z); if (g !== null) assert.ok(g - (r.y0 + (r.y1 - r.y0) * (x - r.x0) / (r.x1 - r.x0)) > 20); }
     assert.ok(w.groundAt(r.x0, r.z) - r.y0 < 85);
   } }
+});
+
+test('Wer eine Schiene über einem Abgrund verfehlt, landet noch davor und kann springen', () => {
+  let n = 0;
+  for (let s = 1; s <= 20; s++) { const w = built(s); for (const r of w.rails) for (const g of w.gaps) if (g.x0 > r.x0 && g.x0 < r.x1) {
+    n++; assert.ok(g.x0 - r.x0 >= 590, `Seed ${s}: ${g.x0 - r.x0}`); assert.ok(g.x1 - g.x0 <= 270); assert.ok(r.x1 > g.x1 + 40);
+  } }
+  assert.ok(n > 20, `${n}`);
 });
 
 test('Abgründe gehen über die ganze Breite und haben vorher genug Auslauf hinter Rampen', () => {

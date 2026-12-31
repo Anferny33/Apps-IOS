@@ -50,6 +50,30 @@ test('Ein Tipp, der in der Luft beginnt und gleich nach der Landung endet, sprin
   assert.equal(g.rider.state, 'ground'); g.drainEvents(); t.up(1, 160); assert.ok(g.drainEvents().some(e => e.type === 'jump'));
 });
 
+test('Daumen in der Luft neu aufsetzen und ziehen lenkt: kein Sprung, kein Flip, kein Sturz', () => {
+  for (const before of [4, 10, 16, 24, 36, 60]) { // Rechenschritte vor der Landung
+    const g = new Game({ seed: 1, world: slopeWorld() }), t = new Touch(() => g); g.avalanche.x = -1000; for (let i = 0; i < 120; i++) g.step(DT);
+    Object.assign(g.rider, { state: 'air', jumped: true, airTime: 0.5, vy: 300 }); g.rider.y = g.world.groundAt(g.rider.x) - (300 - g.rider.vx * 0.32 + 5.4 * before) * before / 120; g.drainEvents();
+    t.down(1, 300, 200, 0); const ev = [];
+    for (let i = 1; i < 110; i++) { if (i <= 12) t.move(1, 300 + i * 5, 200); t.update(); g.step(DT); ev.push(...g.drainEvents().map(e => e.type)); }
+    assert.ok(!ev.includes('jump') && !ev.includes('crash'), `${before}: ${ev}`); assert.ok(g.steer > 0.8 && !g.holding, `${before}: ${g.steer}`);
+  }
+});
+
+test('Ein Daumen, der beim Flip etwas verrutscht, bricht ihn nicht ab', () => {
+  const r = play([[0.05, 'down', 1, 300, 200], [0.5, 'move', 1, 318, 204]], 0.8, up);
+  assert.ok(r.g.holding && r.at(0.75).rot > 3, `${r.at(0.75).rot}`);
+});
+
+test('Wer rechtzeitig vor dem Abgrund drückt, springt auch, wenn der Tipp erst dahinter endet', () => {
+  for (const hold of [6, 12, 18, 24]) for (const before of [10, 30, 60]) {
+    const g = new Game({ seed: 1, world: slopeWorld({ gaps: [{ x0: 900, y0: 288, x1: 1150, y1: 368, counted: false }] }) }), t = new Touch(() => g); g.avalanche.x = -1000; g.rider.speed = 600;
+    while (g.rider.x < 900 - before) { g.rider.speed = 600; g.step(DT); }
+    t.down(1, 300, 200, 0); for (let i = 0; i < hold; i++) { t.update(); g.step(DT); } t.up(1, hold * 1000 / 120);
+    assert.ok(g.rider.jumped, `${hold} Schritte gehalten, ${before} davor`);
+  }
+});
+
 test('Richtungswechsel wirkt sofort, auch nach weitem Ziehen', () => {
   const r = play([[0.5, 'down', 1, 200, 200], [0.6, 'move', 1, 600, 200], [0.9, 'move', 1, 520, 200]], 1.2);
   assert.ok(r.at(0.8).steer === 1 && r.at(1).steer < 0, `${r.at(1).steer}`);
@@ -68,7 +92,7 @@ test('Der zweite Finger springt sofort, ohne das Lenken zu unterbrechen, und Hal
 });
 
 test('Wer beim Landen den Finger liegen lässt, lenkt damit weiter, statt zu springen', () => {
-  const r = play([[0.05, 'down', 1, 300, 200], [0.3, 'move', 1, 320, 200], [3.2, 'move', 1, 380, 200]], 3.6, g => { up(g); g.rider.vy = -300; g.rider.invuln = 9; });
+  const r = play([[0.05, 'down', 1, 300, 200], [0.5, 'move', 1, 320, 200], [3.2, 'move', 1, 380, 200]], 3.6, g => { up(g); g.rider.invuln = 9; });
   assert.equal(r.at(3.1).state, 'ground'); assert.equal(r.g.holding, false);
   assert.ok(Math.abs(r.at(3.1).steer) < 0.05 && r.at(3.5).steer > 0.7, `${r.at(3.1).steer} ${r.at(3.5).steer}`);
 });

@@ -37,6 +37,12 @@ test('Tiefschnee am Rand bremst, und weiter als bis zum Rand geht es nicht', () 
   assert.equal(b.rider.state, 'ground');
 });
 
+test('Ein kurzer Ausflug in den Tiefschnee kostet, aber nicht den halben Vorsprung', () => {
+  const w = () => ({ groundAt: (x, z = 0) => x * 0.32 - Math.max(0, Math.abs(z) - HALF) * 0.3 }), a = make(w()), b = make(w());
+  run(a, 7); run(b, 3); b.rider.z = HALF - 20; b.steer = 0.7; run(b, 0.6); b.steer = -0.7; run(b, 0.6); b.steer = 0; run(b, 2.8);
+  const lost = a.rider.x - b.rider.x; assert.ok(b.rider.z < HALF && lost > 80 && lost < 560, `${lost}`);
+});
+
 test('In der Kurve trägt es nach außen, mit etwas Gegenlenken bleibt man in der Mitte', () => {
   const right = { curve: () => 8e-4 }, a = make({}, { course: right }); run(a, 4);
   assert.ok(a.rider.z < -60 && a.rider.z > -HALF, `${a.rider.z}`);

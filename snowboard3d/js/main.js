@@ -61,7 +61,8 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (!keys.delete(e.code) || !game) return; if (JUMP.includes(e.code)) game.release(); steerKeys(); });
 
 $('start').onclick = start; $('again').onclick = () => { newGame(); start(); }; $('home').onclick = $('quit').onclick = menu;
-$('pause').onclick = pause; $('resume').onclick = () => { sound.unlock(); show('run'); };
+$('pause').onpointerdown = $('pause').onclick = pause; // sofort, auch wenn der andere Daumen noch lenkt
+ $('resume').onclick = () => { sound.unlock(); show('run'); };
 $('feel').onclick = () => { save.feel = (save.feel + 1) % FEEL.length; store(); labels(); };
 for (const b of document.querySelectorAll('[data-mute]')) b.onclick = () => { save.muted = !save.muted; sound.unlock(); sound.setMuted(save.muted); store(); labels(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.suspend(); } });
@@ -89,16 +90,20 @@ function react(e) {
 }
 
 // Bildrate messen und bei Bedarf die Auflösung senken
-const meter = { n: 0, t: 0, slow: 0, worst: 0 };
+const meter = { n: 0, t: 0, slow: 0, tries: [] };
 function measure(dt) {
-  meter.n++; meter.t += dt; meter.worst = Math.max(meter.worst, dt);
+  meter.n++; meter.t += dt;
   if (meter.t < 0.5) return;
   const fps = meter.n / meter.t, i = view.gl.info.render;
   $('tech').textContent = `${Math.round(fps)} Bilder/s · ${i.calls} Aufrufe · ${Math.round(i.triangles / 1000)}k · ${view.quality.toFixed(2)}x · ${model}`;
-  meter.slow = fps < 50 && screen === 'run' ? meter.slow + 1 : 0; meter.n = meter.t = meter.worst = 0;
-  if (meter.slow >= 4 && view.quality > 1) { view.quality = Math.max(1, view.quality - 0.25); meter.slow = 0; size(); }
+  meter.slow = fps < 50 && screen === 'run' ? meter.slow + 1 : 0; meter.n = meter.t = 0;
+  if (screen !== 'run' || meter.done) return;
+  const was = meter.tries.at(-1);
+  if (was && ++was.wait === 4 && fps < was.fps * 1.1) { view.quality = was.quality; meter.done = true; size(); } // brachte nichts (Stromsparmodus): wieder scharf stellen
+  else if (meter.slow >= 4 && view.quality > 1) { meter.tries.push({ fps, quality: view.quality, wait: 0 }); view.quality = Math.max(1, view.quality - 0.25); meter.slow = 0; size(); }
 }
-function size() { view.resize(innerWidth, innerHeight); }
+const upright = matchMedia('(orientation: portrait) and (max-width: 820px)'); // dann verdeckt der Hinweis zum Drehen das Spiel
+function size() { view.resize(innerWidth, innerHeight); if (upright.matches) pause(); if (game && screen !== 'loading') view.draw(game.rider, 0, screen !== 'menu'); }
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -109,7 +114,7 @@ function frame(now) {
     while (acc >= DT) { prev = snap(); touch.update(); game.step(DT); acc -= DT; }
     for (const e of game.drainEvents()) react(e);
     if (game.over && (endTime += dt) > 1) finish();
-    hud(dt); sound.update(game);
+    hud(dt); if (screen === 'run') sound.update(game);
   }
   const a = running ? acc / DT : 1, r = game.rider, mix = k => prev[k] + (r[k] - prev[k]) * a, turn = Math.abs(r.angle - prev.angle) > 3;
   if (screen !== 'pause') view.draw({ x: mix('x'), y: mix('y'), z: mix('z'), angle: turn ? r.angle : mix('angle'), head: mix('head') }, dt, screen !== 'menu');
@@ -121,9 +126,9 @@ async function boot() {
     const { View } = await import('./view.js');
     view = new View(surface);
   } catch (e) { $('loading').textContent = `3D startet auf diesem Gerät nicht (${String(e?.message ?? e).slice(0, 90)})`; return; }
-  size(); addEventListener('resize', size); newGame(); labels(); show('menu'); requestAnimationFrame(frame);
+  size(); addEventListener('resize', size); upright.addEventListener?.('change', size); newGame(); labels(); show('menu'); requestAnimationFrame(frame);
   const { probe } = await import('./probe.js');
   model = await probe('assets/tanne.glb', (geo, mat) => view.useTree(geo, mat));
 }
 boot();
-if (new URLSearchParams(location.search).has('test')) window.__spiel = { touch, get game() { return game; }, get view() { return view; }, get screen() { return screen; }, start, step(n) { for (let i = 0; i < n; i++) { prev = snap(); touch.update(); game.step(DT); for (const e of game.drainEvents()) react(e); } } };
+if (new URLSearchParams(location.search).has('test')) window.__spiel = { touch, sound, get game() { return game; }, get view() { return view; }, get screen() { return screen; }, start, step(n) { for (let i = 0; i < n; i++) { prev = snap(); touch.update(); game.step(DT); for (const e of game.drainEvents()) react(e); } } };

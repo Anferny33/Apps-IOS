@@ -65,5 +65,6 @@ body:is([data-screen=menu], [data-screen=loading]) #tech { bottom: calc(var(--b)
   .lead { font-size: 15px; margin-top: 4px; } .how li { font-size: 14px; padding: 2px 9px; } .go { min-height: 46px; font-size: 21px; } .ghost, .round { min-height: 44px; } .round { width: 46px; height: 46px; }
   .score { font-size: 31px; } .total { font-size: 44px; } .hint { font-size: 17px; }
 }
+@media (max-height: 270px) { .lead { display: none; } #menu { gap: 4px; } }
 @media (max-width: 700px) { body[data-screen=menu] #tech { display: none; } .best { font-size: 15px; } .ghost { padding: 0 12px; } }
-@media (max-width: 600px) { .hint { font-size: 16px; padding: 8px 12px; } }
+@media (max-width: 600px) { .best { display: none; } .hint { font-size: 16px; padding: 8px 12px; } }

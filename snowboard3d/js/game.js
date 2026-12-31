@@ -19,7 +19,7 @@ const TURN = 7.5;          // wie schnell es einlenkt
 const EDGE = 0.045;        // Tempo, das Einlenken kostet
 const DRIFT = 0.24;        // wie stark es in Kurven nach außen trägt
 const AIR_STEER = 230;     // seitliches Tempo, das man im Flug erreichen kann
-const POWDER = 620;        // Bremskraft im Tiefschnee
+const POWDER = 330;        // Bremskraft im Tiefschnee
 const KICK = 190;          // Extraschwung an der Kante einer Rampe
 const RAIL_REACH = 46;     // so weit neben der Schiene darf man landen
 const TAU = Math.PI * 2;
@@ -109,18 +109,25 @@ export class Game {
 
   // ---- Eingabe ----
 
-  press() {
+  /** `late`: so viele Sekunden zuvor begann der Druck; zählt, falls man inzwischen über eine Kante gefahren ist. */
+  press(late = 0) {
     if (this.over || this.holding) return;
     this.holding = true;
     this.holdTime = 0;
     const r = this.rider;
     if (r.state === 'ground' || r.state === 'grind') this.jump();
     else if (r.state === 'crash') r.crashTime -= 0.22;
-    else if (!r.jumped && (r.airTime < COYOTE || (this.world.groundAt(r.x, r.z) ?? Infinity) - r.y < NEAR)) this.jump();
+    else if (!r.jumped && (r.airTime < COYOTE + late || this.skimming)) this.jump();
     else { this.holdTime = HOLD_DELAY; this.armed = true; this.buffer = BUFFER; }
   }
 
   release() { this.holding = false; }
+
+  /** Doch kein Sprung und kein Flip: Der Finger will lenken. */
+  cancel() { this.holding = false; this.armed = false; this.buffer = 0; }
+
+  /** So dicht über dem Schnee, dass es sich noch wie Fahren anfühlt. */
+  get skimming() { const r = this.rider; return r.state === 'air' && r.vy > 0 && (this.world.groundAt(r.x, r.z) ?? Infinity) - r.y < NEAR; }
 
   get gravity() { return this.active?.kind === 'mond' ? G * MOON : G; }
 
@@ -345,7 +352,7 @@ export class Game {
     r.head += (want - r.head) * (1 - Math.exp(-TURN * dt));
     r.speed -= Math.abs(r.head - before) * r.speed * EDGE;
     const deep = Math.abs(r.z) - HALF;
-    if (deep > 0) r.speed = Math.max(150, r.speed - POWDER * Math.min(1, deep / 50) * dt);
+    if (deep > 0) r.speed = Math.max(Math.min(r.speed, 290), r.speed - POWDER * Math.min(1, deep / 50) * dt);
   }
 
   /** Seitwärts bewegen. Der Rand hält auf, ebenso die hohe Seite einer Rampe. */

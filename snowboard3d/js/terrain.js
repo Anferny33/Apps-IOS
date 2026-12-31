@@ -68,11 +68,11 @@ export class Terrain {
       w.ensure((this.next + 1) * LEN + 400);
       this.parts.set(`b${this.next}`, this.show(this.block(this.next++), this.next * LEN));
     }
-    const built = this.next * LEN;
-    for (const r of w.ramps) if (r.x1 < built && !this.parts.has(r)) this.parts.set(r, this.show(this.ramp(r), r.x1));
-    for (const g of w.gaps) if (g.x0 < built && !this.parts.has(g)) this.parts.set(g, this.show(this.line(g), g.x1));
-    for (const r of w.rails) if (r.x1 < built && !this.parts.has(r)) this.parts.set(r, this.show(this.rail(r), r.x1));
-    for (const [k, p] of this.parts) if (p.end < x - 700) { this.drop(p); this.parts.delete(k); }
+    const built = this.next * LEN, old = x - 700;
+    for (const r of w.ramps) if (r.x1 > old && r.x1 < built && !this.parts.has(r)) this.parts.set(r, this.show(this.ramp(r), r.x1));
+    for (const g of w.gaps) if (g.x1 > old && g.x0 < built && !this.parts.has(g)) this.parts.set(g, this.show(this.line(g), g.x1));
+    for (const r of w.rails) if (r.x1 > old && r.x1 < built && !this.parts.has(r)) this.parts.set(r, this.show(this.rail(r), r.x1));
+    for (const [k, p] of this.parts) if (p.end <= old) { this.drop(p); this.parts.delete(k); }
   }
 
   show(mesh, end) { mesh.matrixAutoUpdate = false; this.group.add(mesh); return { mesh, end }; }

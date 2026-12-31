@@ -228,14 +228,13 @@ export class World {
     this.emit(200, 0.3);
     const n = 1 + Math.floor(this.rng() * 2.2);
     for (let i = 0; i < n; i++) {
-      const slope = this.s, x0 = this.endX + 40, len = Math.round(this.range(380, 760)), z = this.lane(i ? 110 : 170);
+      const slope = this.s, x0 = this.endX + 40, cut = hard > 0.12 && this.rng() < 0.45 && x0 + 600 - this.lastLip >= RUNOUT, len = Math.round(cut ? this.range(980, 1240) : this.range(380, 760)), z = this.lane(i ? 110 : 170);
       const y0 = this.h + slope * 40 - 50, y1 = y0 + slope * len;
       this.rails.push({ x0, y0, x1: x0 + len, y1, z });
       if (this.rng() < 0.75) for (let c = 80; c < len - 40; c += 62) this.addCoin(x0 + c, y0 + slope * c - 30, z);
-      const cut = hard > 0.12 && this.rng() < 0.45 && this.endX + 200 - this.lastLip >= RUNOUT;
-      if (cut) { // Schiene über einem Abgrund
-        this.emit(200, slope);
-        this.addGap(Math.min(300, len - 240), 0, slope);
+      if (cut) { // Schiene über einem Abgrund; wer sie verfehlt, landet noch davor und kann springen
+        this.emit(640, slope);
+        this.addGap(260, 0, slope);
         this.emit(Math.max(60, x0 + len - this.endX), slope);
       } else this.emit(40 + len, slope);
       this.emit(i < n - 1 ? 260 : 360, slope);
@@ -321,7 +320,7 @@ export class World {
   scatter(from) {
     const added = [];
     for (let x = from + this.range(5, 60); x < this.endX - 10; x += this.range(14, 62)) {
-      const side = this.rng() < 0.5 ? -1 : 1, z = side * (LIMIT + 26 + 620 * this.rng() ** 1.6);
+      const side = this.rng() < 0.5 ? -1 : 1, z = side * (LIMIT + 110 + 540 * this.rng() ** 1.6);
       const y = this.groundAt(x, z), r = this.rng();
       if (y == null) continue;
       const kind = r < 0.955 ? 'pine' : r < 0.968 ? 'cabin' : r < 0.984 ? 'snowman' : 'boulder';

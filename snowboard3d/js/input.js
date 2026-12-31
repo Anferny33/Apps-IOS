@@ -2,15 +2,16 @@
 //   am Boden ziehen   lenkt (der Finger ist ein Steuerknüppel, der mitwandert)
 //   am Boden tippen   springt
 //   zweiter Finger    springt sofort, Halten dreht
-//   neu in der Luft   dreht, solange gehalten wird
+//   neu in der Luft   dreht, solange gehalten wird; wer gleich zieht, lenkt stattdessen
 const SLACK = 14;   // so viel darf ein Tippen wackeln
 const TAP = 230;    // Millisekunden
+const AIM = 40;     // so viele Rechenschritte lang wird aus dem Dreh-Finger noch ein Lenk-Finger
 
 export class Touch {
   constructor(game) { this.game = game; this.steer = null; this.jump = null; this.reach = 62; /* so weit ziehen für vollen Einschlag */ }
 
   down(id, x, y, t) {
-    const g = this.game(), s = g.rider.state, flying = s === 'air' || s === 'crash';
+    const g = this.game(), s = g.rider.state, flying = (s === 'air' && !g.skimming) || s === 'crash';
     if (this.jump === null && (flying || this.steer)) { this.jump = { id, x, y, sx: x, sy: y, t, age: 0, tap: true }; g.press(); }
     else if (!this.steer) this.steer = { id, x0: x, x, sx: x, sy: y, t, age: 0, tap: true };
   }
@@ -18,7 +19,8 @@ export class Touch {
   move(id, x, y) {
     const s = this.steer;
     for (const f of [s, this.jump]) if (f?.id === id && Math.hypot(x - f.sx, y - f.sy) > SLACK) f.tap = false;
-    if (this.jump?.id === id) this.jump.x = x;
+    const j = this.jump;
+    if (j?.id === id) { j.x = x; if (!j.tap && !s && j.age < AIM && this.game().rider.state !== 'crash') { this.jump = null; this.game().cancel(); this.steer = { ...j, x0: j.sx }; return this.move(id, x, y); } }
     if (s?.id !== id) return;
     s.x = x;
     s.x0 = Math.max(x - this.reach, Math.min(x + this.reach, s.x0)); // wandert mit, damit Gegenlenken sofort wirkt
@@ -30,7 +32,7 @@ export class Touch {
     if (this.jump?.id === id) { this.jump = null; g.release(); }
     if (s?.id !== id) return;
     this.steer = null; this.apply();
-    if (s.tap && (t - s.t < TAP || s.age < TAP * 0.12) && t !== Infinity && !g.holding) { g.press(); g.release(); }
+    if (s.tap && (t - s.t < TAP || s.age < TAP * 0.12) && t !== Infinity && !g.holding) { g.press(s.age / 120); g.release(); }
   }
 
   apply() {
