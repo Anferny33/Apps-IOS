@@ -3,9 +3,10 @@
 export function botControl(game, { flips = true } = {}) {
   const r = game.rider, w = game.world;
   const airLeft = (vy0) => {
+    if (game.active?.kind === 'schirm') return game.active.left + 0.5;
     let y = r.y, x = r.x, vy = vy0, t = 0;
     while (t < 3) {
-      t += 0.02; vy += 1300 * 0.02; y += vy * 0.02; x += r.vx * 0.02;
+      t += 0.02; vy += game.gravity * 0.02; y += vy * 0.02; x += r.vx * 0.02;
       w.ensure(x);
       const g = w.groundAt(x);
       if (g != null && y >= g) return t;

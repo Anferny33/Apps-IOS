@@ -367,3 +367,113 @@ test('Die Rakete bleibt schneller als das Gleiten auf Eis', () => {
   const top = kind => { const g = hero(kind); let v = 0; run(g, 1); g.usePower(); run(g, 6, x => { v = Math.max(v, x.rider.speed); }); return v; };
   assert.ok(top('rakete') > top('eis') + 80, `${top('rakete')} ${top('eis')}`);
 });
+
+// ---- Gleitschirm und Mondsprung ----
+
+const realGap = (power, no = 0) => {
+  let seed = 1, g, gap;
+  for (; !gap; seed++) { g = new Game({ seed, power }); g.world.ensure(60000); gap = g.world.gaps[no]; }
+  Object.assign(g.world, { rocks: [], rails: [], mounts: [] }); g.charge = 1;
+  return [g, gap];
+};
+
+test('Gleitschirm: hebt ab, schwebt über Felsen und Schienen und landet weich', () => {
+  const g = hero('schirm', { rocks: [{ x: 1500, y: 480, size: 1, hit: false }], rails: [{ x0: 1700, y0: 500, x1: 2100, y1: 628 }] });
+  run(g, 1); g.usePower(); let low = Infinity;
+  const ev = run(g, 4, x => { if (x.active && x.active.left < 4) low = Math.min(low, x.world.groundAt(x.rider.x) - x.rider.y); });
+  assert.equal(g.rider.state, 'air'); assert.ok(low > 110 && low < 260, `${low}`);
+  assert.ok(!has(ev, 'crash') && !has(ev, 'hit') && !has(ev, 'grindStart'));
+  const end = run(g, 4, x => x.rider.state === 'ground');
+  assert.ok(has(end, 'powerEnd') && has(end, 'land') && !has(end, 'crash'));
+});
+
+test('Gleitschirm: Halten dreht viele Backflips, auch eine schiefe Landung danach geht gut', () => {
+  const g = hero('schirm'); run(g, 1); g.usePower(); run(g, 0.3); g.press();
+  const ev = run(g, 9, x => x.rider.state === 'ground'); g.release();
+  assert.ok(g.stats.bestFlip >= 4, `${g.stats.bestFlip}`); assert.ok(!has(ev, 'crash'));
+});
+
+test('Gleitschirm endet nie über oder kurz vor einem Abgrund', () => {
+  for (let back = 200; back <= 4600; back += 200) {
+    const [g, gap] = realGap('schirm');
+    g.rider.x = gap.x0 - back; g.rider.y = g.world.groundAt(g.rider.x) ?? gap.y0; g.avalanche.x = g.rider.x - 900;
+    g.usePower(); run(g, 14, x => !x.active && x.rider.state === 'ground');
+    assert.ok(!g.over && g.rider.state === 'ground', `${back} ${g.overReason}`);
+  }
+});
+
+test('Gleitschirm und Mondsprung retten aus Sturz und Abgrund', () => {
+  for (const kind of ['schirm', 'mond']) {
+    const c = hero(kind); run(c, 1); c.bail(); c.usePower(); run(c, 1);
+    assert.equal(c.rider.state, 'air', kind);
+    const [g, gap] = realGap(kind);
+    Object.assign(g.rider, { x: gap.x0 + 60, y: gap.y0 + 60, state: 'air', vy: 300, vx: 300, speed: 420 });
+    g.avalanche.x = g.rider.x - 900; g.usePower(); run(g, 3);
+    assert.ok(!g.over, kind);
+  }
+});
+
+test('Mondsprung: viel höher und länger als ein normaler Sprung, danach wieder normal', () => {
+  const air = kind => { const g = hero(kind); run(g, 1); const y = g.rider.y - g.rider.x * 0.32; let top = 0, t = 0;
+    if (kind) g.usePower(); else { g.press(); g.release(); }
+    run(g, 6, x => { if (x.rider.state !== 'air') return t > 0.1; t += DT; top = Math.max(top, x.rider.x * 0.32 - x.rider.y - y); }); return [t, top, g]; };
+  const [t0, h0] = air(null), [t1, h1, g] = air('mond');
+  assert.ok(t1 > t0 * 1.8 && h1 > h0 * 2, `${t0} ${t1} ${h0} ${h1}`);
+  run(g, 9); assert.equal(g.active, null); assert.equal(g.gravity, make().gravity);
+});
+
+test('Mondlandung zertrümmert Felsen in der Nähe', () => {
+  const g = hero('mond'); run(g, 0.5); g.usePower(); run(g, 0.2);
+  g.world.rocks = [0, 1].map(i => ({ x: 0, y: 0, size: 1, hit: false, i }));
+  const step = () => { const x = g.rider.x + 150; g.world.rocks[0].x = x; g.world.rocks[0].y = x * 0.32; g.world.rocks[1].x = x + 2000; g.world.rocks[1].y = (x + 2000) * 0.32; };
+  g.rider.y = g.rider.x * 0.32 - 5; g.rider.vy = 700; step();
+  const ev = run(g, 0.1); assert.ok(has(ev, 'stomp')); assert.ok(g.world.rocks[0].hit && !g.world.rocks[1].hit);
+});
+
+test('Ein Mondsprung in einen unsichtbaren Abgrund kostet nicht den Lauf', () => {
+  for (let back = 300; back <= 3300; back += 150) {
+    const [g, gap] = realGap('mond');
+    g.rider.x = gap.x0 - back; g.rider.y = g.world.groundAt(g.rider.x) ?? gap.y0; g.rider.state = 'ground'; g.avalanche.x = g.rider.x - 900;
+    g.usePower(); run(g, 12, x => x.rider.state === 'ground' && x.rider.airTime > 0.3);
+    assert.ok(!g.over, `${back} ${g.overReason}`);
+  }
+});
+
+test('Münzen und Fahrzeit laden auch auf', () => {
+  const g = new Game({ seed: 1, world: slopeWorld(), power: 'eis' }); g.avalanche.x = -1000;
+  const c0 = g.charge; run(g, 2); const c1 = g.charge; assert.ok(c1 > c0);
+  g.world.coins = [{ x: g.rider.x + 30, y: (g.rider.x + 30) * 0.32 - 26, taken: false }]; run(g, 0.2);
+  assert.equal(g.stats.coins, 1); assert.ok(g.charge > c1 + 0.01);
+});
+
+test('Rakete und Gleitschirm ziehen Münzen an', () => {
+  for (const kind of ['rakete', 'schirm']) {
+    const g = hero(kind); run(g, 1); g.usePower(); run(g, 1);
+    g.world.coins = [0, 1, 2].map(i => { const x = g.rider.x + 150 + i * 40; return { x, y: x * 0.32 - (kind === 'rakete' ? 130 : 24), taken: false }; });
+    run(g, 1.2); assert.equal(g.stats.coins, 3, kind);
+  }
+});
+
+test('Eisbrücke bremst die Lawine', () => {
+  const a = hero('eis'), b = hero('eis'); a.usePower(); for (const g of [a, b]) { g.stats.distance = 1000; g.avalanche.x = -300; g.rider.x = 0; run(g, 0.5); }
+  assert.ok(a.avalanche.speed < b.avalanche.speed * 0.9);
+});
+
+test('„Jetzt!“ erscheint nur, wenn sich die Kraft lohnt', () => {
+  const g = hero('bruell'); run(g, 1); assert.equal(g.goodMoment, false);
+  g.avalanche.x = g.rider.x - 300; assert.equal(g.goodMoment, true);
+  g.charge = 0.5; assert.equal(g.goodMoment, false);
+  const o = hero('schirm', { rocks: [{ x: 700, y: 224, size: 1, hit: false }] }); o.rider.x = 400; assert.equal(o.goodMoment, true);
+});
+
+test('Flips aus der Superkraft selbst laden die nächste nicht gleich wieder auf', () => {
+  const g = hero('schirm'); run(g, 1); g.usePower(); run(g, 0.3); g.press(); run(g, 9, x => x.rider.state === 'ground'); g.release();
+  assert.ok(g.stats.flips >= 4 && g.charge < 0.1, `${g.charge}`);
+  run(g, 1); assert.ok(g.charge > 0);
+});
+
+test('Erkämpfter Vorsprung hält nach der Superkraft eine Weile, aber nicht ewig', () => {
+  const lead = (use, s) => { const g = hero('rakete'); g.stats.distance = 2000; run(g, 1); if (use) g.usePower(); g.active = null; g.rider.x = g.avalanche.x + 1700; const v = g.rider; run(g, s); return v.x - g.avalanche.x; };
+  assert.ok(lead(true, 3) > lead(false, 3) + 300, `${lead(true, 3)} ${lead(false, 3)}`);
+  const g = hero('rakete'); run(g, 1); g.usePower(); run(g, 40); assert.equal(g.slack, 1000);
+});

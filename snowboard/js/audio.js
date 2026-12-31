@@ -83,8 +83,11 @@ export class Sound {
       case 'power':
         if (e.kind === 'rakete') { this.sweep(260, 2600, 2, 0.8); this.tone('sawtooth', 70, 240, 1.1, 0.16); }
         else if (e.kind === 'eis') [0, 3, 7, 10, 14, 19].forEach((n, i) => { const f = 1320 * 2 ** (n / 12); this.tone('triangle', f, f * 1.01, 0.4, 0.13, i * 0.05); });
+        else if (e.kind === 'schirm') { this.burst('lowpass', 900, 0.25, 0.9); this.sweep(300, 1500, 1.6, 0.4); [0, 4, 9].forEach((n, i) => { const f = 494 * 2 ** (n / 12); this.tone('triangle', f, f, 0.3, 0.15, 0.1 + i * 0.09); }); }
+        else if (e.kind === 'mond') { this.tone('sine', 180, 920, 1.1, 0.24); this.tone('triangle', 360, 1840, 1.1, 0.08, 0.06); }
         else { this.tone('sawtooth', 210, 85, 1, 0.34); this.tone('square', 150, 62, 0.95, 0.16, 0.04); this.burst('lowpass', 700, 1.1, 0.7); }
         break;
+      case 'stomp': this.burst('lowpass', 240, 0.4, 1); this.tone('sine', 120, 45, 0.35, 0.3); break;
       case 'freeze': this.burst('highpass', 4200, 0.35, 0.3); break;
       case 'boost': this.sweep(500, 3600, 0.55, 0.5); this.tone('sine', 220, 880, 0.35, 0.14); break;
       case 'crash': this.burst('lowpass', 900, 0.5, 0.8); this.tone('sawtooth', 300, 70, 0.4, 0.16); break;

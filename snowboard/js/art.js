@@ -134,3 +134,15 @@ export function iceBridge(c, g, grow) {
   c.save(); c.translate(g.x0, g.y0); c.rotate(a); c.translate(-14, 1); sprite(c, 'icebridge', len / ATLAS.icebridge.end[0] * grow, 0.85); c.restore();
   for (const [x, y, s] of [[g.x0 - 16, g.y0 + 3, 0.8], [g.x1 + 18, g.y1 + 3, -0.9]]) { c.save(); c.translate(x, y); sprite(c, 'crystals', s * grow, Math.abs(s) * grow); c.restore(); }
 }
+
+/** Gleitschirm über dem Kopf; der Nullpunkt liegt an den Schultern. */
+export function canopy(c, open) {
+  const s = ATLAS.canopy; c.save(); c.scale(0.45 + 0.55 * open, open);
+  c.lineCap = 'round';
+  for (const [col, w] of [['#3a2130', 1.7], ['#e9d7b4', 0.8]]) {
+    c.strokeStyle = col; c.lineWidth = w; c.beginPath();
+    for (const p of [s.l0, s.l1, s.l2, s.l3, s.l4, s.l5]) { c.moveTo(p[0] < 0 ? -4 : 4, 0); c.lineTo(p[0], p[1]); }
+    c.stroke();
+  }
+  sprite(c, 'canopy'); c.restore();
+}

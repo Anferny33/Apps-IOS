@@ -4,7 +4,7 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 
 **Installieren:** Seite in Safari öffnen, Teilen-Symbol, „Zum Home-Bildschirm“. Danach läuft das Spiel im Vollbild und ohne Netz.
 
-**Steuern:** Tippen springt. In der Luft halten dreht einen Backflip, vor der Landung loslassen. Am Computer geht auch die Leertaste. Tricks laden die Superkraft auf; ist der Ring um das Symbol unten links voll, löst ein Tipp darauf sie aus (Computer: E oder Umschalttaste).
+**Steuern:** Tippen springt. In der Luft halten dreht einen Backflip, vor der Landung loslassen. Am Computer geht auch die Leertaste. Tricks, Münzen und Fahrzeit laden die Superkraft auf; ist der Ring um das Symbol unten links voll, löst ein Tipp darauf sie aus (Computer: E oder Umschalttaste). „Jetzt!“ über dem Symbol zeigt einen günstigen Moment.
 
 ## Entwickeln
 - Lokal starten: `python3 -m http.server` in diesem Ordner. Mit `?debug` ohne Offline-Cache, mit `?seed=5` immer dieselbe Strecke.

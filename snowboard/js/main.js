@@ -126,7 +126,7 @@ function updateHud(dt) {
   const ring = `${Math.round((live ? live.left / POWERS[live.kind].time : game.charge) * 100)}%`;
   if (shown.ring !== ring) btn.style.setProperty('--p', shown.ring = ring);
   if (shown.ready !== ready) { shown.ready = ready; btn.disabled = !ready; btn.classList.toggle('ready', ready); }
-  btn.classList.toggle('live', !!live);
+  btn.classList.toggle('live', !!live); btn.classList.toggle('now', ready && game.goodMoment);
   if (toastTime > 0 && (toastTime -= dt) <= 0) $('toast').classList.remove('on');
   save.missions.forEach(m => { if (!doneToasts.has(m) && missionProgress(m, s).done) { doneToasts.add(m); toast(`Geschafft: ${missionText(m)}`); sound.play({ type: 'win' }); } });
   // Kurze Anleitung, bis der erste Lauf vorbei ist

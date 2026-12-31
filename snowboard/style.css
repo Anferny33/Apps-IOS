@@ -41,6 +41,8 @@ h1 { font-size: min(21vh, (100vw - 312px) * .158, (62vw - 62px) * .158); line-he
 #hud .power:disabled { pointer-events: none; }
 .power.live canvas { filter: none; }
 .power.ready { animation: ready .8s ease-in-out infinite alternate; } .power.ready canvas { filter: none; }
+.power::before { content: "Jetzt!"; position: absolute; left: 50%; bottom: calc(100% + 8px); translate: -50% 0; padding: 3px 10px; border: 3px solid var(--ink); border-radius: 10px; background: var(--red); color: #fff; font-size: 19px; font-weight: 900; font-style: italic; opacity: 0; transition: opacity .15s; }
+.power.now::before { opacity: 1; }
 .power::after { content: ""; position: absolute; inset: -14px; border-radius: 50%; }
 @keyframes ready { to { transform: scale(1.1); box-shadow: 0 0 0 3px var(--ink), 0 0 20px 7px rgba(255, 214, 90, .9); } }
 .best { display: flex; align-items: center; gap: 6px; font-size: 19px; font-weight: 700; color: var(--paper); margin-top: 8px; text-shadow: 0 1px 0 var(--ink), 0 0 5px rgba(58, 33, 48, .8); }

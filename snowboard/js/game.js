@@ -25,10 +25,18 @@ const MOUNTS = {
 const MOUNT_NAMES = { marmot: 'Murmeltier-Rutsche', yeti: 'Yeti-Ritt', snowmobile: 'Schneemobil' };
 /** Superkräfte der Figuren; time = Wirkdauer in Sekunden, cost = Trickpunkte (ohne Multiplikator) bis zur vollen Anzeige. */
 export const POWERS = {
-  rakete: { name: 'Raketenschub', time: 2, cost: 1600 },
-  eis: { name: 'Eisbrücke', time: 9, cost: 800 },
-  bruell: { name: 'Yeti-Brüller', time: 2.6, cost: 1100 },
+  rakete: { name: 'Raketenschub', time: 3.5, cost: 1000 },
+  eis: { name: 'Eisbrücke', time: 7, cost: 1000 },
+  bruell: { name: 'Yeti-Brüller', time: 3, cost: 900 },
+  schirm: { name: 'Gleitschirm', time: 5, cost: 1000 },
+  mond: { name: 'Mondsprung', time: 6, cost: 900 },
 };
+const COIN_CHARGE = 14;   // auch Münzen und Fahrzeit laden auf, gerechnet in Trickpunkten
+const TIME_CHARGE = 14;   // je Sekunde
+const CLOSE = 600;        // ab hier sitzt die Lawine spürbar im Nacken
+const GLIDE = { height: 185, speed: 640 };
+const MOON = 0.3;         // Anteil der Schwerkraft beim Mondsprung
+const CARRIES = ['rakete', 'schirm', 'mond']; // tragen weiter, als man sehen kann
 const ROCKET = 900;
 const ROAR = 950;         // Abstand, auf den der Brüller die Lawine mindestens zurückwirft
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -48,8 +56,10 @@ export class Game {
     this.comboTime = 0;
     this.boost = 0;
     this.ability = power;
-    this.charge = power ? 0.35 : 0; // die erste Kraft kommt früh im Lauf
+    this.charge = power ? 0.5 : 0; // die erste Kraft kommt früh im Lauf
     this.active = null; // { kind, left }
+    this.spent = false;
+    this.slack = 1000; // weiter bleibt die Lawine nicht zurück
     this.over = false;
     this.overReason = null;
     this.holding = false;
@@ -92,11 +102,39 @@ export class Game {
 
   release() { this.holding = false; }
 
+  get gravity() { return this.active?.kind === 'mond' ? G * MOON : G; }
+
+  /** Lohnt sich die Superkraft gerade? Dafür zeigt der Knopf „Jetzt!“. */
+  get goodMoment() {
+    const r = this.rider, w = this.world, near = r.x - this.avalanche.x < CLOSE;
+    if (this.over || this.active || this.charge < 1) return false;
+    if (near || r.state === 'crash') return true;
+    if (this.ability === 'rakete') return w.coins.filter(c => !c.taken && c.x > r.x && c.x < r.x + 1000).length >= 6;
+    const big = r.mount && r.mount !== 'marmot';
+    return (this.ability !== 'bruell' && w.gaps.some(g => !g.ice && g.x1 > r.x && g.x0 < r.x + 800)) || (!big && w.rocks.some(k => !k.hit && k.x > r.x && k.x < r.x + 450));
+  }
+
+  gain(points) {
+    if (!this.ability || this.active || this.spent || this.charge >= 1) return;
+    this.charge = Math.min(1, this.charge + points / POWERS[this.ability].cost);
+    if (this.charge === 1) this.emit('charged');
+  }
+
+  /** Höhe und Neigung der Piste, über Abgründen die gedachte Linie von Kante zu Kante. */
+  line(x) {
+    const g = this.world.gapAt(x);
+    if (!g) return { y: this.world.groundAt(x), k: this.world.slopeAt(x) };
+    const k = (g.y1 - g.y0) / (g.x1 - g.x0);
+    return { y: g.y0 + k * (x - g.x0), k };
+  }
+
   /** Superkraft auslösen; true, wenn sie bereit war. */
   usePower() {
     const kind = this.ability, r = this.rider;
     if (!kind || this.over || this.charge < 1) return false;
     this.charge = 0;
+    this.slack = 1900; // der Vorsprung aus einer Superkraft schmilzt nur langsam
+    this.spent = true; // geladen wird erst wieder, wenn der Fahrer danach auf dem Boden steht
     this.active = { kind, left: POWERS[kind].time };
     this.stats.powers++;
     r.invuln = Math.max(r.invuln, 0.8);
@@ -106,14 +144,34 @@ export class Game {
       this.avalanche.x = Math.min(this.avalanche.x, r.x - ROAR);
       for (const k of this.world.rocks) if (!k.hit && k.x > r.x - 60 && k.x < r.x + 900) this.smash(k);
     }
+    if (kind === 'mond' && r.state !== 'crash') this.moonJump();
     return true;
+  }
+
+  moonJump() {
+    const r = this.rider;
+    if (r.state === 'air') r.vy = Math.min(r.vy, -480); else this.jump();
+    r.vx = Math.max(r.vx, 520); r.speed = Math.max(r.speed, 520);
+    this.active.up = true;
   }
 
   stepPower(dt) {
     const a = this.active, r = this.rider;
-    if (!a) return;
+    if (!a) return this.gain(TIME_CHARGE * dt);
+    if (CARRIES.includes(a.kind)) r.rocketed = true;
+    if (a.kind === 'mond' && r.state === 'air') { r.vx = Math.max(r.vx, Math.min(GLIDE.speed, r.vx + 500 * dt)); r.speed = Math.max(r.speed, r.vx); }
+    if (a.kind === 'mond' && !a.up && r.state === 'ground') this.moonJump(); // nach einem Sturz erst aufstehen, dann springen
+    if (a.kind === 'schirm') {
+      r.invuln = Math.max(r.invuln, 0.3);
+      if (r.state === 'ground' || r.state === 'grind') { if (r.state === 'grind') this.endGrind(); this.takeOff(); r.vy -= 420; this.armed = true; }
+      if (r.state === 'air') { r.vx = Math.max(r.vx, Math.min(GLIDE.speed, r.vx + 500 * dt)); r.speed = Math.max(r.speed, r.vx); }
+      if (a.left <= dt) { // erst loslassen, wenn unten Schnee liegt
+        for (let t = 0; t <= 1.1; t += 0.05) if (this.world.gapAt(r.x + r.vx * t)) return;
+        r.invuln = 1.2;
+      }
+    }
     if (a.kind === 'rakete') {
-      r.invuln = Math.max(r.invuln, 0.3); r.rocketed = true;
+      r.invuln = Math.max(r.invuln, 0.3);
       if (r.state === 'air') r.vx = Math.max(r.vx, Math.min(ROCKET, r.vx + 1100 * dt));
       r.speed = Math.max(r.speed, Math.min(ROCKET, r.speed + 1300 * dt));
     }
@@ -130,7 +188,7 @@ export class Game {
   jump() {
     const r = this.rider;
     if (r.state === 'grind') this.endGrind();
-    r.vy = Math.min(r.vy, 220) - JUMP * this.mod('jump');
+    r.vy = Math.min(r.vy, 220) - JUMP * this.mod('jump') * (this.active?.kind === 'mond' ? 1.1 : 1);
     this.takeOff();
     r.jumped = true;
     this.buffer = 0;
@@ -164,7 +222,7 @@ export class Game {
     else if (r.state === 'grind') this.stepGrind(dt);
     else if (r.state === 'crash') this.stepCrash(dt);
 
-    if (!this.over) this.touchObjects();
+    if (!this.over) this.touchObjects(dt);
     if (!this.over) this.stepAvalanche(dt);
 
     if (r.state === 'ground' && this.comboTime > 0) {
@@ -191,7 +249,8 @@ export class Game {
   stepGround(dt) {
     const r = this.rider, w = this.world;
     const th = this.accelerate(w.slopeAt(r.x), dt);
-    if (r.speed < 650 && this.active?.kind !== 'rakete') r.rocketed = false;
+    if ((r.speed < 650 || this.ability !== 'rakete') && !CARRIES.includes(this.active?.kind)) r.rocketed = false;
+    if (!this.active) this.spent = false;
     r.angle += wrap(th - r.angle) * Math.min(1, dt * 22);
     const x = r.x + r.vx * dt, g = w.groundAt(x);
     const freeY = r.y + r.vy * dt;
@@ -208,11 +267,14 @@ export class Game {
     const r = this.rider, w = this.world;
     const px = r.x, py = r.y;
     r.airTime += dt;
-    r.vy += G * dt;
+    const glide = this.active?.kind === 'schirm' && this.line(r.x);
+    if (glide) r.vy = toward(r.vy, glide.k * r.vx + clamp((glide.y - GLIDE.height - r.y) * 4, -620, 260), 3000 * dt);
+    else r.vy += this.gravity * dt;
     r.x += r.vx * dt;
     r.y += r.vy * dt;
     if (r.vy >= 0) r.ghost = false;
     this.rotate(dt);
+    if (glide) { r.y = Math.min(r.y, Math.max(this.line(r.x).y - 6, py - 700 * dt)); return; }
 
     for (const rail of w.rails) {
       if (r.x < rail.x0 || r.x > rail.x1 || px > rail.x1) continue;
@@ -279,6 +341,10 @@ export class Game {
     r.angle = th + wrap(r.angle - th);
     r.rot = 0; r.flips = 0; r.spin = 0;
     this.armed = false;
+    if (this.active?.kind === 'mond') {
+      this.emit('stomp');
+      for (const k of this.world.rocks) if (!k.hit && k.x > r.x - 80 && k.x < r.x + 320) this.smash(k);
+    }
     return true;
   }
 
@@ -359,14 +425,11 @@ export class Game {
     r.vx = (tx - r.x) / T; r.vy = (ty - r.y) / T - G * T / 2;
     r.speed = 380; r.angle = 0; r.spin = 0; r.rot = 0; r.flips = 0;
     r.state = 'air'; r.airTime = 0; r.jumped = true;
-    this.emit('dismount', { kind });
+    this.emit('dismount', { kind, by: this.ability });
   }
 
   trick(name, points, clean = false) {
-    if (this.ability && !this.active && this.charge < 1) {
-      this.charge = Math.min(1, this.charge + points / POWERS[this.ability].cost);
-      if (this.charge === 1) this.emit('charged');
-    }
+    this.gain(points);
     const gained = points * this.mult;
     this.trickPoints += gained;
     this.emit('trick', { name, points: gained, clean });
@@ -375,13 +438,17 @@ export class Game {
     this.comboTime = this.comboMax = COMBO_TIME * this.mods.combo;
   }
 
-  touchObjects() {
+  touchObjects(dt) {
     const r = this.rider, w = this.world, cy = r.y - 26;
-    const reach = 40 * this.mods.magnet;
+    const pull = { rakete: 170, schirm: 260 }[this.active?.kind] ?? 0, reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {
-      if (c.x > r.x + 120) break;
-      if (!c.taken && Math.hypot(c.x - r.x, c.y - cy) < reach) {
-        c.taken = true; this.stats.coins++;
+      if (c.x > r.x + 300) break;
+      if (c.taken) continue;
+      let d = Math.hypot(c.x - r.x, c.y - cy);
+      if (d < pull) c.pulled = true; // fliegt ab jetzt von selbst heran
+      if (c.pulled) { const f = Math.min(1, (r.speed + 700) * dt / (d || 1)); c.x += (r.x - c.x) * f; c.y += (cy - c.y) * f; d *= 1 - f; }
+      if (d < (pull ? 40 * this.mods.magnet : reach)) {
+        c.taken = true; this.stats.coins++; this.gain(COIN_CHARGE);
         this.emit('coin', { x: c.x, y: c.y });
       }
     }
@@ -415,7 +482,9 @@ export class Game {
     const m = this.stats.distance;
     // Rollt langsam an, wird mit der Strecke schneller und bleibt nie weit zurück.
     const base = (430 + Math.min(300, m * 0.12) + m * 0.012) * Math.min(1, 0.55 + this.time * 0.09);
-    a.speed = this.active?.kind === 'bruell' ? 60 : base + (d > 1000 ? (d - 1000) * 0.9 : 0); // erschrocken bleibt sie kurz fast stehen
+    // Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
+    a.speed = this.active?.kind === 'bruell' ? 60 : base * (this.active?.kind === 'eis' ? 0.8 : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
+    if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
     a.x += a.speed * dt;
     if (r.x - a.x < 30) this.end('avalanche');
   }

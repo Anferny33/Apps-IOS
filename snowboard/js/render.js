@@ -55,7 +55,7 @@ export class Renderer {
 
   reset() {
     this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
-    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0; this.front = null; this.waves = [];
+    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0; this.front = null; this.waves = []; this.moon = 0; this.chute = 0;
   }
 
   resize() {
@@ -71,11 +71,12 @@ export class Renderer {
     if (e.type === 'land') { this.squash = clamp(e.impact / 600, 0.2, 1); this.puff(e.x, e.y, 6 + e.impact / 50, 130); }
     if (e.type === 'jump') this.puff(e.x, e.y, 7, 90);
     if (e.type === 'crash') { this.puff(e.x, e.y, 26, 260); this.shake = 0.5; say('Autsch!', 'Tippen zum Aufstehen', '#ffd9d9'); }
-    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : 'Die Rakete zündet noch einmal'); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
+    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber' }[e.by] ?? 'Die Rakete zündet noch einmal')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
     if (e.type === 'power') {
       say(e.name + '!', 'Superkraft', '#8df0ff'); this.shake = e.kind === 'bruell' ? 0.9 : 0.3; this.puff(e.x, e.y, 18, 260); this.turbo = 1;
       if (e.kind === 'bruell') this.waves = [0, -0.14, -0.28, -0.42, -0.9, -1.04, -1.18].map(age => ({ age }));
     }
+    if (e.type === 'stomp') { this.puff(e.x, e.y, 30, 330); this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 70 + 200, -120 - Math.random() * 220, 0.7, 2 + Math.random() * 3, i % 2 ? '#ffe9a8' : '#b9a6ff', 500); }
     if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
@@ -101,8 +102,10 @@ export class Renderer {
     const { x: cx, y: cy, viewH } = this.cam, scale = this.h / viewH, viewW = this.w / scale;
 
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.moon += clamp((game.active?.kind === 'mond' && !game.over ? 1 : 0) - this.moon, -dt * 0.8, dt * 1.6);
     this.sky(pal);
     this.mountains(pal, cx);
+    if (this.moon > 0) { const g = c.createLinearGradient(0, this.h * 0.3, 0, this.h * 0.75); g.addColorStop(0, 'rgba(43,35,112,0)'); g.addColorStop(1, `rgba(43,35,112,${0.5 * this.moon})`); c.fillStyle = g; c.fillRect(0, 0, this.w, this.h); }
 
     let sx = 0, sy = 0;
     if (this.shake > 0 && !this.calm) { this.shake -= dt; const m = Math.max(0, this.shake) * 14; sx = (Math.random() - 0.5) * m; sy = (Math.random() - 0.5) * m; }
@@ -173,6 +176,17 @@ export class Renderer {
     c.fillStyle = sg; c.fillRect(x - glow, y - glow, glow * 2, glow * 2);
     c.fillStyle = rgb(pal.sun); c.beginPath(); c.arc(x, y, rad, 0, TAU); c.fill();
     if (moon) { c.globalAlpha = 0.16; c.fillStyle = '#41579a'; c.beginPath(); c.arc(x - rad * 0.3, y - rad * 0.2, rad * 0.24, 0, TAU); c.arc(x + rad * 0.35, y + rad * 0.3, rad * 0.16, 0, TAU); c.fill(); }
+    if (this.moon > 0) { // Mondsprung: der Himmel wird dunkel und ein riesiger Mond geht auf
+      const m = this.moon * this.moon * (3 - 2 * this.moon), my = lerp(h * 0.95, h * 0.34, m), big = h * 0.0053;
+      c.globalAlpha = m * 0.62; c.fillStyle = '#2b2370'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#fff';
+      for (let i = 0; i < 60; i++) { c.globalAlpha = m * (0.35 + 0.6 * Math.abs(Math.sin(this.t * 1.3 + i))); const s = 1 + hash(i + 3) * 1.8; c.fillRect(hash(i) * w, hash(i + 50) * h * 0.6, s, s); }
+      const mg = c.createRadialGradient(w * 0.5, my, big * 40, w * 0.5, my, big * 105);
+      mg.addColorStop(0, 'rgba(255,240,190,.75)'); mg.addColorStop(1, 'rgba(255,240,190,0)');
+      c.globalAlpha = m; c.fillStyle = mg; c.fillRect(w * 0.5 - big * 105, my - big * 105, big * 210, big * 210);
+      this.at(w * 0.5, my, () => art.sprite(c, 'moon', big));
+      c.globalAlpha = 1;
+    }
     // Wolken: hinten kleiner und langsamer
     for (let i = 0; i < 6; i++) {
       const z = 0.45 + hash(i + 4) * 0.55, span = w + h * 1.6, px = ((hash(i + 20) * span - this.t * 5 * z - (this.cam.x ?? 0) * 0.014 * z) % span + span) % span - h * 0.8;
@@ -334,8 +348,9 @@ export class Renderer {
     const kind = game.active?.kind;
     if (kind === 'rakete') { colors = ['#ff7a2f', '#ffd94f']; if (dt) for (let i = 0; i < 2; i++) this.add(r.x - 34, r.y - 22, r.vx * 0.3 - 120 - Math.random() * 160, 60 + Math.random() * 90, 0.35 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe066', '#ff9d3c', 'snow'][i + (Math.random() < 0.3 ? 1 : 0)], -120); }
     if (kind === 'eis') { colors = ['#7fe0ee', '#e4fbff']; if (dt && Math.random() < 0.7) this.add(r.x - 20, r.y - 4, r.vx * 0.4, -60 - Math.random() * 120, 0.5, 2 + Math.random() * 2.5, Math.random() < 0.5 ? '#c9f7ff' : '#7fe0ee', 380); }
+    if (kind === 'mond') { colors = ['#8f7bff', '#ffe9a8']; if (dt && Math.random() < 0.6) this.add(r.x - 14, r.y - 20 - Math.random() * 20, r.vx * 0.5, -20 + Math.random() * 60, 0.8, 1.5 + Math.random() * 2, Math.random() < 0.5 ? '#ffe9a8' : '#cabfff', 40); }
     // Farbband bei Extratempo
-    if (dt) { this.ribbon.push((game.boost > 0 || kind === 'rakete' || kind === 'eis') && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
+    if (dt) { this.ribbon.push((game.boost > 0 || kind === 'rakete' || kind === 'eis' || kind === 'mond') && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
     const c = this.c, rb = this.ribbon; c.lineCap = 'round';
     for (let i = 1; i < rb.length; i++) {
       const a = rb[i - 1], b = rb[i]; if (!a || !b) continue;
@@ -384,6 +399,8 @@ export class Renderer {
     if (r.invuln > 0 && !r.mount && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt);
     const pivot = big ? 40 : 28;
+    this.chute = clamp(this.chute + (game.active?.kind === 'schirm' && air ? dt * 4 : -dt * 3.5), 0, 1);
+    if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
     let m, neck;
     c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);
     if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Yeti davor

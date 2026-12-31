@@ -27,6 +27,7 @@ test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
   for (let i = 0; i < 12; i++) assert.ok(art.marmot(c, i * 0.37 - 2) < 0);
   art.herd(c, 1, 0.3); art.sprite(c, 'marmotBall');
   for (const h of HEROES) art.sprite(c, `power-${h.power}`);
+  art.canopy(c, 0.5); art.sprite(c, 'moon');
   art.iceBridge(c, { x0: 0, y0: 0, x1: 200, y1: 90 }, 0.5);
   art.yeti(c, null, 1); art.snowmobile(c, 1);
   for (const f of ['cabin', 'snowman', 'fence', 'warning']) art[f](c);

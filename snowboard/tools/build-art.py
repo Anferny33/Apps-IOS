@@ -35,7 +35,8 @@ def shrink(a, w, h):
 
 
 sheets = {n: load(n) for n in ('parts', 'marmot', 'boards', 'yetirun', 'props', 'things', 'puffs', 'clouds',
-                               'ice', 'yetikid', 'fx', 'emblems')}
+                               'ice', 'yetikid', 'fx', 'emblems',
+                               'oma', 'astro', 'fx2', 'emblems2')}
 sheets['flames'] = np.array(Image.open(SRC / 'fx.png').convert('RGBA')).astype(np.float32)  # Glut bleibt weich
 sprites = {}
 
@@ -81,21 +82,23 @@ for k in ('', '2'):
 # Weitere Figuren: gleicher Bogenaufbau, nur kleiner gemalt
 Q = 2048 / 2720
 q = lambda *v: tuple(round(i * Q) for i in v)
-for look, sheet, neck, sole in (('ice-', 'ice', (372, 470), 1084), ('kid-', 'yetikid', (358, 492), 1052)):
+for look, sheet, neck, sole in (('ice-', 'ice', (372, 470), 1084), ('kid-', 'yetikid', (358, 492), 1052),
+                                ('oma-', 'oma', (380, 470), 1084), ('astro-', 'astro', (376, 484), 1084)):
     round_top(sheet + 'fore', sheet, *q(428, 1095, 84))
     round_top(sheet + 'boot', sheet, *q(2245, 1185, 105))
     for n in ('', 'fore', 'boot'):
         d = sheets[sheet + n].copy()
         d[..., :3] *= np.array([0.8, 0.78, 0.86], np.float32)
         sheets[sheet + n + '2'] = d
-    add(look + 'head', sheet, {'ice': (119, 53, 544, 517), 'yetikid': (153, 89, 528, 518)}[sheet], 21.8 * Q, neck)
-    add(look + 'torso', sheet, (862, 100, 1197, 513), B * Q, q(1365, 640), neck=q(1372, 205), rear=q(1205, 335), front=q(1530, 310))
+    add(look + 'head', sheet, {'ice': (119, 53, 544, 517), 'yetikid': (153, 89, 528, 518),
+                               'oma': (129, 82, 532, 511), 'astro': (135, 65, 547, 518)}[sheet], 21.8 * Q, neck)
+    add(look + 'torso', sheet, (849, 100, 1197, 513), B * Q, q(1365, 640), neck=q(1372, 205), rear=q(1205, 335), front=q(1530, 310))
     for k in ('', '2'):
         add(look + 'upper' + k, sheet + k, (1617, 170, 1759, 459), B * Q, q(2243, 312), end=q(2243, 535))
         add(look + 'fore' + k, sheet + 'fore' + k, (248, 761, 413, 1094), B * Q, q(428, 1095), end=q(445, 1390))
         add(look + 'thigh' + k, sheet + k, (939, 693, 1112, 1016), B * Q, q(1360, 1035), end=q(1360, 1250))
         add(look + 'shin' + k, sheet + k, (1604, 690, 1777, 881), B * Q, q(2248, 1018), end=q(2248, 1200))
-        add(look + 'boot' + k, sheet + 'boot' + k, (1604, 813, 1838, 1094), B * Q, (1703, sole), ankle=(1690, 900 - 1084 + sole))
+        add(look + 'boot' + k, sheet + 'boot' + k, (1595, 813, 1838, 1094), B * Q, (1703, sole), ankle=(1690, 900 - 1084 + sole))
 add('rocket', 'fx', (216, 98, 692, 689), 27, (400, 400), nozzle=(410, 672))
 add('flame0', 'flames', (1194, 105, 1523, 684), 24, (1358, 150))
 add('flame1', 'flames', (2136, 93, 2374, 709), 24, (2262, 135))
@@ -103,6 +106,11 @@ add('icebridge', 'fx', (153, 1071, 1692, 1378), 6, (160, 1096), end=(1684, 1096)
 add('crystals', 'fx', (1986, 880, 2535, 1425), 13, (2260, 1405))
 for n, x in (('rakete', 129), ('eis', 985), ('bruell', 1841)):
     add('power-' + n, 'emblems', (x, 390, x + 750, 1140), 750 / 64, (x + 375, 765))
+# Gleitschirm: Anker ist der Punkt, an dem die Leinen zusammenlaufen, l0 bis l5 sind ihre Enden am Stoff
+add('canopy', 'fx2', (171, 334, 1507, 1126), 8.4, (880, 1420), l0=(300, 1105), l1=(489, 858), l2=(655, 712), l3=(1084, 516), l4=(1243, 632), l5=(1402, 780))
+add('moon', 'fx2', (1780, 150, 2440, 800), 6.24, (2110, 471))
+for n, x in (('schirm', 158), ('mond', 1446)):
+    add('power-' + n, 'emblems2', (x, 225, x + 1116, 1321), 1106 / 64, (x + 558, 773))
 for i, n in enumerate(('klassik', 'pulver', 'magnet', 'feder', 'blitz')):
     y = [82, 373, 665, 956, 1248][i]
     add('board-' + n, 'boards', (392, y, 2329, y + 208), 24.2, (1360, y + 196), px=5)

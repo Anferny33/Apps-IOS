@@ -90,7 +90,7 @@ test('Es gibt eine Aufgabe für Murmeltiere, und sie zählt nur Murmeltiere', ()
 
 test('Figuren freischalten und auswählen', () => {
   const h = HEROES[1], s = loadSave(mem());
-  assert.equal(HEROES.length, 3); assert.equal(HEROES[0].price, 0); assert.equal(s.hero, HEROES[0].id);
+  assert.equal(HEROES.length, 5); assert.equal(HEROES[0].price, 0); assert.equal(s.hero, HEROES[0].id);
   assert.equal(buyHero(s, h.id), s, 'zu teuer');
   const rich = { ...s, coins: h.price + 5 }, b = buyHero(rich, h.id);
   assert.equal(b.coins, 5); assert.equal(b.hero, h.id); assert.deepEqual(b.heroes, [HEROES[0].id, h.id]);
@@ -109,7 +109,7 @@ test('Ein Spielstand ohne Figuren bleibt erhalten und startet mit der ersten', (
 });
 
 test('Jede Figur hat eine Superkraft, die das Spiel kennt', () => {
-  assert.equal(new Set(HEROES.map(h => h.power)).size, 3);
+  assert.equal(new Set(HEROES.map(h => h.power)).size, HEROES.length);
   for (const h of HEROES) assert.ok(POWERS[h.power] && h.name && h.perk && h.scarf.length === 2);
   assert.match(missionText({ type: 'powers', goal: 2 }), /Superkraft/);
 });

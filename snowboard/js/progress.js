@@ -12,9 +12,11 @@ export const BOARDS = [
 
 // look: Kürzel der gemalten Einzelteile im Bildbogen; scarf: zwei Schalfarben
 export const HEROES = [
-  { id: 'kind', name: 'Rotmütze', price: 0, power: 'rakete', look: '', perk: 'Raketenschub: ein paar Sekunden Höchsttempo', scarf: ['#d23c50', '#fff1e2'] },
-  { id: 'eis', name: 'Eisprinzessin', price: 500, power: 'eis', look: 'ice-', perk: 'Eisbrücke: Abgründe frieren zu, Felsen zerspringen', scarf: ['#8a63c9', '#dff8ff'] },
-  { id: 'yeti', name: 'Yeti-Kind', price: 900, power: 'bruell', look: 'kid-', perk: 'Brüller: wirft die Lawine ein Stück zurück', scarf: ['#f07f1f', '#ffe9a8'] },
+  { id: 'kind', name: 'Rotmütze', price: 0, power: 'rakete', look: '', perk: 'Raketenschub: Höchsttempo, saugt Münzen an, rammt Felsen', scarf: ['#d23c50', '#fff1e2'] },
+  { id: 'eis', name: 'Eisprinzessin', price: 500, power: 'eis', look: 'ice-', perk: 'Eisbrücke: Abgründe frieren zu, die Lawine wird langsam', scarf: ['#8a63c9', '#dff8ff'] },
+  { id: 'yeti', name: 'Yeti-Kind', price: 900, power: 'bruell', look: 'kid-', perk: 'Brüller: wirft die Lawine weit zurück, sprengt Felsen', scarf: ['#f07f1f', '#ffe9a8'] },
+  { id: 'oma', name: 'Erfinder-Oma', price: 1300, power: 'schirm', look: 'oma-', perk: 'Gleitschirm: schwebt über alles und saugt Münzen an', scarf: ['#e0a526', '#2f8f8b'] },
+  { id: 'astro', name: 'Astronaut', price: 1700, power: 'mond', look: 'astro-', perk: 'Mondsprung: riesige Sprünge, Landung sprengt Felsen', scarf: ['#f2762e', '#ffffff'] },
 ];
 
 // Jede Aufgabe gilt für einen einzelnen Lauf. goals wächst mit der Anzahl erledigter Aufgaben.
