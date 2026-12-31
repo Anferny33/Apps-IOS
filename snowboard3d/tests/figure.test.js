@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { POSES, KEYS, Puppet, knee, blend } from '../js/figure.js';
+import { POSES, POWER_POSE, KEYS, Puppet, knee, blend, upper } from '../js/figure.js';
+import { POWERS } from '../js/game.js';
 
 const dist = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
@@ -33,3 +34,13 @@ test('Reicht das Bein nicht bis zum Knöchel, wird es gestreckt statt abgerissen
 });
 
 test('Mischen liefert an den Enden die Haltungen selbst', () => { assert.deepEqual(blend(POSES.toe, POSES.heel, 0), POSES.toe); assert.equal(blend(POSES.toe, POSES.heel, 1).hy, POSES.heel.hy); });
+
+test('Superkräfte bestimmen Arme und Blick, die Beine lenken weiter', () => {
+  for (const [power, pose] of Object.entries(POWER_POSE)) {
+    assert.ok(POWERS[power], power); assert.ok(POSES[pose], pose);
+    const p = upper(POSES.toe, POSES[pose]);
+    for (const k of KEYS) assert.ok(Number.isFinite(p[k]), `${pose}.${k}`);
+    for (const k of ['hy', 'hx', 'feet', 'bt']) assert.equal(p[k], POSES.toe[k]);
+    for (const k of ['f1', 'r3', 'yaw']) assert.equal(p[k], POSES[pose][k]);
+  }
+});

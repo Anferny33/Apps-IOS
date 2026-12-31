@@ -4,12 +4,14 @@ import { Terrain, S, AHEAD, CUT, nearOld } from './terrain.js';
 import { Rider } from './rider.js';
 import { HALF, bank } from './world.js';
 import { Light, model, paint, picture, sky, loading } from './look.js';
-import { Puffs, Powder } from './effects.js';
+import { Puffs, Powder, hue } from './effects.js';
+import { Powers } from './powers.js';
 import { coin, pole, sign, snowman } from './props.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
-const NEAR = 470, MID = 1300, FRONT = 84; // Entfernung, ab der Bäume einfacher werden; Wolken in der Lawine
+const NEAR = 470, MID = 1100, FRONT = 84; // Entfernung, ab der Bäume einfacher werden; Wolken in der Lawine
 const LEVELS = [[2, 2048], [1.75, 2048], [1.5, 1024], [1.25, 1024], [1, 1024], [1, 0]]; // Bildpunkte je Punkt, Feinheit der Schatten
+const COLD = hue('#a9e4ff'), WHITE = hue('#ffffff');
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
 export class View {
@@ -29,10 +31,16 @@ export class View {
     this.huts = [this.many(model('huette'), hut, 6, true), this.many(model('huette1'), hut, 10)];
     this.signs = this.many(sign(), tint, 16, true); this.snowmen = this.many(snowman(), tint, 10, true); this.poles = this.many(pole(), tint, 64);
     this.coins = this.many(coin(), paint({ vertexColors: true, emissive: '#7a4300' }, 1.6), 160);
-    this.front = new Puffs(this.scene, FRONT, { near: 3 }); this.powder = new Powder(this.scene);
+    this.front = new Puffs(this.scene, FRONT, { near: 3 }); this.powder = new Powder(this.scene); this.powers = new Powers(this.scene, this.rider);
     this.puffSeed = Array.from({ length: FRONT }, (_, i) => [(i * 0.618) % 1, (i * 0.377) % 1, (i * 0.241) % 1]);
     this.dome = sky(); this.scene.add(this.dome); this.trailInit();
     this.ready = Promise.all(loading);
+  }
+
+  /** Figur wechseln; ein Schneewirbel verdeckt den Augenblick des Tauschs. */
+  async wear(hero) {
+    const old = this.rider.hero; await this.rider.wear(hero);
+    if (old && this.rider.hero === hero && old !== hero && this.game) { const c = this.powers.center(); for (let i = 0; i < 7; i++) this.powder.cloud([c.x + Math.random() - 0.5, c.y - 0.7 + Math.random() * 0.9, c.z + Math.random() - 0.5], [(Math.random() - 0.5) * 2, 0.4 + Math.random(), (Math.random() - 0.5) * 2], 0.7 + Math.random() * 0.4, 0.5 + Math.random() * 0.3, 0.85); }
   }
 
   many(geo, mat, n, cast = false) { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; m.castShadow = cast; m.receiveShadow = true; this.scene.add(m); return m; }
@@ -42,12 +50,12 @@ export class View {
 
   resize(w, h) {
     this.w = w; this.h = h; this.gl.setPixelRatio(this.quality); this.gl.setSize(w, h, false);
-    this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.powder.scale.value = h * this.quality;
+    this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.powder.scale.value = this.powers.dust.scale.value = h * this.quality;
   }
 
   reset(game) {
     this.game = game; this.course = game.course; this.terrain.reset(game.world, this.course); this.rider.reset?.();
-    this.window = null; this.turn = this.turn ?? 1; this.shake = 0; this.trailN = 0; this.powder.reset();
+    this.window = null; this.turn = this.turn ?? 1; this.shake = 0; this.trailN = 0; this.powder.reset(); this.powers.reset(game); this.cold = 0;
     this.c = { z: 0, y: game.rider.y, slope: 0.3, lookY: game.rider.y, fov: 56, roll: 0, look: 0 };
   }
 
@@ -65,7 +73,7 @@ export class View {
     this.window = key;
     const all = [...this.trees, this.shade, ...this.huts, this.signs, this.snowmen, this.rocks, this.poles]; for (const m of all) m.count = 0;
     const set = (m, mat) => { if (m.count < m.instanceMatrix.count) m.setMatrixAt(m.count++, mat); };
-    const tree = (tx, y, z, size) => { const d = Math.hypot(tx - x, z * 0.8), lod = d < NEAR && tx > x - 260 && this.trees[0].count < 11 ? 0 : d < MID ? 1 : 2, m = this.put(tx, y + 15 * size, z, tx * 1.7, 5.6 * size); set(this.trees[lod], m); if (d < 2300) set(this.shade, m); };
+    const tree = (tx, y, z, size) => { const d = Math.hypot(tx - x, z * 0.8), lod = d < NEAR && tx > x - 260 && this.trees[0].count < 11 ? 0 : d < MID ? 1 : 2, m = this.put(tx, y + 15 * size, z, tx * 1.7, 5.6 * size); set(this.trees[lod], m); if (d < 2100) set(this.shade, m); };
     for (const d of w.decor) {
       if (d.x < from) continue; if (d.x > to) break;
       if (d.kind === 'pine') tree(d.x, d.y, d.z, d.size);
@@ -91,7 +99,7 @@ export class View {
 
   /** Lawine: rollende Wolkenfront über die ganze Breite. */
   wave(x) {
-    const a = this.game.avalanche.x, w = this.game.world, f = this.front; f.begin();
+    const a = this.game.avalanche.x, w = this.game.world, f = this.front, tint = this.cold > 0.01 ? WHITE.map((c, i) => c + (COLD[i] - c) * this.cold) : WHITE; f.begin();
     if (x - a < 1700) this.puffSeed.forEach(([u, v, q], i) => {
       const roll = (this.t * (0.34 + q * 0.4) + v) % 1, side = this.live && x - a < 520, s = a - 190 + roll * (side ? 350 : 210), hump = Math.sin(roll * Math.PI);
       let z = (u - 0.5) * 1150;
@@ -99,7 +107,7 @@ export class View {
       if (side && s > x - 330) z = this.c.z + (u < 0.5 ? -1 : 1) * (135 + Math.max(0, s - x + 170) * 0.95 + Math.abs(u - 0.5) * 300);
       const g = w.groundAt(s, z) ?? w.baseAt(s) ?? this.lastWave ?? 0, size = 2.6 + q * 3.4 + hump * 1.8; this.lastWave = g;
       const [px, pz] = this.course.place(s, z);
-      f.add(px * S, -g * S + size * 0.35 + hump * (2.2 + q * 4.2), pz * S, size, i % 4, i + this.t * (0.5 + q) * (i % 2 ? 1 : -1), Math.min(1, roll * 6, (1 - roll) * 5) * 0.96, 0.94 + v * 0.1);
+      f.add(px * S, -g * S + size * 0.35 + hump * (2.2 + q * 4.2), pz * S, size, i % 4, i + this.t * (0.5 + q) * (i % 2 ? 1 : -1), Math.min(1, roll * 6, (1 - roll) * 5) * 0.96, 0.94 + v * 0.1, tint);
     });
     f.flush(this.cam);
   }
@@ -148,7 +156,7 @@ export class View {
   // ---- Ereignisse und Bild ----
 
   event(e) {
-    this.rider.event(e);
+    this.rider.event(e); this.shake = Math.max(this.shake, this.powers.event(e));
     if (e.type === 'land') { const k = Math.min(1, e.impact / 700); this.spray(12 + k * 50, 0, 2 + k * 2.5, 6, 3 + k * 9, 0.8 + k * 0.7); this.shake = Math.max(this.shake, Math.min(0.5, e.impact / 1600)); }
     if (e.type === 'crash' || e.type === 'hit') { this.spray(80, 0, 5, 6, 16, 1.7); this.shake = 0.8; }
     if (e.type === 'lip') this.spray(18, 0, 2, 8, 3, 0.8);
@@ -157,7 +165,7 @@ export class View {
   camera(p, dt, running) {
     const g = this.game, r = g.rider, w = g.world, c = this.c, k = rate => 1 - Math.exp(-rate * dt), fast = clamp((r.speed - 300) / 700, 0, 1);
     this.turn += ((running ? 0 : 1) - this.turn) * k(running ? 3.4 : 2.2); if (this.turn < 0.002) this.turn = 0;
-    const f = this.turn, D = mix(132, 160, fast) + f * 38, slope = (((w.baseAt(p.x + 300) ?? NaN) - (w.baseAt(p.x - 100) ?? NaN)) / 400);
+    const f = this.turn, wing = this.powers.open, high = this.powers.high, D = mix(132, 160, fast) - f * 6 + wing * 100 + high * 18, slope = (((w.baseAt(p.x + 300) ?? NaN) - (w.baseAt(p.x - 100) ?? NaN)) / 400);
     if (Number.isFinite(slope)) c.slope += (slope - c.slope) * k(3);
     const base = w.baseAt(p.x + 300) ?? c.base ?? p.y; c.base = base;
     c.z += (p.z - c.z) * k(4.5); c.look += (p.head - c.look) * k(3.2);
@@ -165,15 +173,15 @@ export class View {
     c.y += (p.y - c.y) * k(r.state === 'air' ? 7 : 13);
     const phi = Math.PI * f, s = p.x - D * Math.cos(phi), z = c.z + D * 0.8 * Math.sin(phi) - c.look * 50 * (1 - f);
     const g0 = w.groundAt(s, clamp(z, -900, 900)) ?? Infinity;
-    const y = Math.min(c.y - mix(92, 46, f) - c.slope * D * Math.cos(phi), g0 - 40);
-    const [cx, cz] = this.course.place(s, z), ahead = mix(300, 0, f), lz = mix(c.z, p.z, 0.45) + c.look * 90 * (1 - f) + f * 62, [lx, ly] = this.course.place(p.x + ahead, lz);
+    const y = Math.min(c.y - mix(mix(92, 22, wing), 40, f) - c.slope * D * Math.cos(phi), g0 - 40);
+    const [cx, cz] = this.course.place(s, z), ahead = mix(300, 0, f), lz = mix(c.z, p.z, 0.45) + c.look * 90 * (1 - f) + f * 50, [lx, ly] = this.course.place(p.x + ahead, lz);
     c.lookY += (mix(p.y + c.slope * ahead, base, 0.3) - c.lookY) * k(10);
     this.cam.position.set(cx * S, -y * S, cz * S); this.cam.up.set(0, 1, 0);
-    this.cam.lookAt(lx * S, -(mix(c.lookY - 14, p.y - 34, f)) * S, ly * S);
+    this.cam.lookAt(lx * S, -(mix(c.lookY - 14 - wing * 40, p.y - 34, f)) * S, ly * S);
     const near = running ? clamp(1 - (r.x - g.avalanche.x - 60) / 420, 0, 1) : 0; this.shake = Math.max(near * 0.22, this.shake - dt * 1.6);
     c.roll += (-g.steer * 0.05 * (1 - f) - c.roll) * k(4);
     this.cam.rotateZ(c.roll + this.shake * 0.03 * Math.sin(this.t * 41)); this.cam.position.y += this.shake * 0.12 * Math.sin(this.t * 53); this.cam.position.x += this.shake * 0.1 * Math.sin(this.t * 47);
-    c.fov += (mix(54, 68, fast) + (g.boost > 0 ? 5 : 0) - f * 8 - c.fov) * k(3); this.cam.fov = c.fov; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
+    c.fov += (mix(54, 68, fast) + (g.boost > 0 ? 5 : 0) + this.powers.push * 9 + wing * 4 - f * 8 - c.fov) * k(3); this.cam.fov = c.fov; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     this.dome.position.copy(this.cam.position);
     const [fx, fz] = this.course.place(p.x + mix(760, 200, f), p.z * 0.5); this.light.follow(fx * S, -(w.baseAt(p.x + mix(760, 200, f)) ?? base) * S, fz * S);
   }
@@ -183,7 +191,9 @@ export class View {
     this.terrain.update(p.x); this.scenery(p.x); this.gold(p.x);
     this.rider.update(g, p, this.course, dt, this.t, running);
     if (running && dt && r.state === 'ground') { const turn = Math.abs(p.head), deep = Math.abs(r.z) > HALF ? 1 : 0, chance = v => Math.floor(v * dt * 60 + Math.random()); this.spray(chance(turn * 6 + r.speed / 900 + deep * 3), -Math.sign(p.head) * turn * 3.4, 1.1 + turn * 2.6, r.speed * S * 0.55, chance(turn * 1.5 + r.speed / 4200 + deep * 0.6), 0.65 + turn * 0.8 + deep * 0.4); }
-    this.groove(p, r.state === 'ground'); this.camera(p, dt, running); this.powder.update(dt, this.cam); this.wave(p.x);
+    this.groove(p, r.state === 'ground'); this.terrain.grow(dt); this.camera(p, dt, running); this.powder.update(dt, this.cam);
+    this.cold += ((running && g.active?.kind === 'eis' ? 1 : 0) - this.cold) * (1 - Math.exp(-3 * dt)); this.powers.update(dt, p, running, this.cam); this.wave(p.x);
+    if (!this.warmed) { const { metal, wood, flag, glass } = this.terrain; this.warmed = true; this.powers.warm(this.gl, this.cam, [metal, wood, flag, glass]); }
     this.gl.render(this.scene, this.cam);
   }
 }

@@ -1,53 +1,80 @@
-// Rotmütze auf dem Board: setzt die Haltungen aus figure.js auf das 3D-Modell um, dazu Schal und Bodenschatten.
+// Die Figur auf dem Board: setzt die Haltungen aus figure.js auf das 3D-Modell um, dazu Schal und Bodenschatten.
 import * as THREE from '../vendor/three.min.js';
-import DATA from '../assets/modelle.js';
 import { S, nearOld } from './terrain.js';
-import { model, paint, picture } from './look.js';
-import { POSES, Puppet, blend, knee } from './figure.js';
+import { unpack, paint, picture } from './look.js';
+import { POSES, POWER_POSE, Puppet, blend, knee, upper } from './figure.js';
 import { board } from './props.js';
 
-const H = 1.72, DECK = 0.075; // Größe der Figur und Höhe der Trittfläche in Metern
+const DECK = 0.075; // Höhe der Trittfläche in Metern
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const UP = V(0, 1, 0), TAIL = 7;
 
 export class Rider {
   constructor(scene) {
     this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; scene.add(this.root);
-    const tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.6, false, 0.2);
-    this.deck = new THREE.Group(); this.root.add(this.deck);
-    const plank = new THREE.Mesh(board(), tint); plank.castShadow = plank.receiveShadow = true; this.deck.add(plank);
-    this.skeleton(); this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.rise = 0; this.yaw = 0;
-    this.scarf(paint({ vertexColors: true, side: THREE.DoubleSide }, 0.25, false, 0.25), scene); this.blob(scene);
+    this.tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.6, false, 0.2); this.cloth = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.25, false, 0.25);
+    this.deck = new THREE.Group(); this.root.add(this.deck); this.figures = new Map();
+    this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.rise = 0;
+    this.tassels(scene); this.blob(scene);
+  }
+
+  /** Netz und Bild einer Figur holen, je Figur nur einmal. Schlägt es fehl, geht der nächste Versuch von vorn los. */
+  load(hero) {
+    let f = this.figures.get(hero.id);
+    if (!f) {
+      f = (async () => {
+        const map = picture(hero.id), [{ default: data }, ok] = await Promise.all([import(`../assets/${hero.id}.js`), map.ready]);
+        if (!ok) throw new Error(`Bild fehlt: ${hero.id}`);
+        return this.skeleton(data, map, hero);
+      })();
+      this.figures.set(hero.id, f); f.catch(() => this.figures.delete(hero.id));
+    }
+    return f;
+  }
+
+  /** Figur wechseln; zeigt am Ende nur die zuletzt gewünschte. */
+  async wear(hero) {
+    this.wanted = hero.id;
+    const f = await this.load(hero);
+    if (this.wanted !== hero.id || this.hero === hero) return;
+    this.fig?.removeFromParent(); this.plank?.removeFromParent();
+    Object.assign(this, f); this.hero = hero; this.root.add(f.fig); this.deck.add(f.plank); this.dye(hero.scarf);
   }
 
   // ---- Aufbau ----
 
-  skeleton() {
-    const at = this.at = Object.fromEntries(DATA.held.bones.map(([n, ...p]) => [n, V(...p)])), bone = this.bone = {}, names = DATA.held.bones.map(b => b[0]).filter(n => !n.startsWith('tip'));
-    this.fig = new THREE.Group(); this.fig.scale.setScalar(H); this.root.add(this.fig);
+  skeleton(data, map, hero) {
+    const at = Object.fromEntries(data.bones.map(([n, ...p]) => [n, V(...p)])), bone = {}, names = data.bones.map(b => b[0]).filter(n => !n.startsWith('tip')), size = hero.size ?? 1.72, fig = new THREE.Group();
+    fig.scale.setScalar(size);
     const parent = { chest: 'hips', head: 'chest', armL: 'chest', armR: 'chest', handL: 'armL', handR: 'armR' };
-    for (const n of names) { const b = bone[n] = new THREE.Bone(), p = parent[n]; b.position.copy(at[n]); if (p) { b.position.sub(at[p]); bone[p].add(b); } else this.fig.add(b); }
-    const mesh = this.mesh = new THREE.SkinnedMesh(model('held'), paint({ map: picture('held') }, 0.9, false, 0.32)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.fig.add(mesh);
+    for (const n of names) { const b = bone[n] = new THREE.Bone(), p = parent[n]; b.position.copy(at[n]); if (p) { b.position.sub(at[p]); bone[p].add(b); } else fig.add(b); }
+    const mesh = new THREE.SkinnedMesh(unpack(data), paint({ map }, 0.9, false, 0.32)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; fig.add(mesh);
     mesh.bind(new THREE.Skeleton(names.map(n => bone[n]), names.map(n => new THREE.Matrix4().makeTranslation(-at[n].x, -at[n].y, -at[n].z))), new THREE.Matrix4());
     const dir = (a, b) => at[b].clone().sub(at[a]);
-    this.rest = { armL: dir('armL', 'handL').normalize(), armR: dir('armR', 'handR').normalize(), handL: dir('handL', 'tipL').normalize(), handR: dir('handR', 'tipR').normalize(), thighL: dir('thighL', 'shinL'), thighR: dir('thighR', 'shinR'), shinL: dir('shinL', 'footL'), shinR: dir('shinR', 'footR') };
+    const rest = { armL: dir('armL', 'handL').normalize(), armR: dir('armR', 'handR').normalize(), handL: dir('handL', 'tipL').normalize(), handR: dir('handR', 'tipR').normalize(), thighL: dir('thighL', 'shinL'), thighR: dir('thighR', 'shinR'), shinL: dir('shinL', 'footL'), shinR: dir('shinR', 'footR') };
+    const plank = new THREE.Mesh(board(hero.board), this.tint); plank.castShadow = plank.receiveShadow = true;
+    // Schal: Ring um den Hals, die flatternden Enden teilen sich alle Figuren
+    const [wide, deep, up, fore, thick] = data.neck, n = 40, ring = new THREE.TorusGeometry(1, thick / wide, 7, n).rotateX(Math.PI / 2).scale(wide, wide, deep), col = [], c = new THREE.Color();
+    for (let j = 0; j <= 7; j++) for (let i = 0; i <= n; i++) { c.set(hero.scarf[Math.floor(i / 4) % 2]); col.push(c.r, c.g, c.b); }
+    ring.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    const m = new THREE.Mesh(ring, this.cloth); m.position.set(0, at.head.y - at.chest.y + up, fore); m.rotation.x = 0.1; m.castShadow = true; bone.chest.add(m);
+    return { fig, bone, at, rest, plank, size, knot: V(wide * 0.52, at.head.y - at.chest.y + up + 0.005, fore - deep) };
   }
 
-  /** Schal: Ring um den Hals und zwei Enden, die im Fahrtwind flattern. */
-  scarf(mat, scene) {
-    const red = '#c9284d', white = '#fff4e4', ring = [], c = new THREE.Color(), n = 20, geo = new THREE.TorusGeometry(0.092, 0.03, 7, n * 2).rotateX(Math.PI / 2).scale(1.06, 0.95, 1);
-    for (let j = 0; j <= 7; j++) for (let i = 0; i <= n * 2; i++) { c.set(Math.floor(i / 4) % 2 ? red : white); ring.push(c.r, c.g, c.b); }
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(ring, 3));
-    const m = new THREE.Mesh(geo, mat); m.position.set(0, this.at.head.y - this.at.chest.y - 0.012, 0.004); m.rotation.x = 0.1; m.castShadow = true; this.bone.chest.add(m);
+  /** Zwei Schalenden, die im Fahrtwind flattern. */
+  tassels(scene) {
     this.tails = [[0.5, 0.0], [0.4, 0.9]].map(([len, ph], k) => {
-      const g = new THREE.BufferGeometry(), rows = TAIL * 2 + 1, idx = [], col = [], pos = new THREE.BufferAttribute(new Float32Array(rows * 4 * 3), 3);
-      for (let i = 0; i < rows; i++) for (let j = 0; j < 4; j++) { c.set(i % 2 ? red : white); col.push(c.r, c.g, c.b); }
-      // Jede Farbfläche hat eigene Ecken, damit die Streifen scharf bleiben
-      const p2 = [], c2 = []; for (let i = 0; i < TAIL; i++) { const a = p2.length; c.set(i % 2 ? red : white); for (let j = 0; j < 6; j++) { p2.push(0); c2.push(c.r, c.g, c.b); } idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4); }
-      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TAIL * 6 * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(TAIL * 6 * 3), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g.setIndex(idx);
-      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh);
+      const g = new THREE.BufferGeometry(), idx = [];
+      for (let i = 0; i < TAIL; i++) { const a = i * 6; idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4); } // jede Farbfläche mit eigenen Ecken, damit die Streifen scharf bleiben
+      for (const n of ['position', 'normal', 'color']) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(TAIL * 6 * 3), 3)); g.setIndex(idx);
+      const mesh = new THREE.Mesh(g, this.cloth); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh);
       return { mesh, len, ph, side: k ? 1 : -1, dirs: Array.from({ length: TAIL }, () => V(0, -0.4, 1).normalize()) };
     });
+  }
+
+  dye(colors) {
+    const c = new THREE.Color();
+    for (const { mesh } of this.tails) { const a = mesh.geometry.attributes.color; for (let i = 0; i < a.count; i++) { c.set(colors[Math.floor(i / 6) % 2 ? 0 : 1]); a.setXYZ(i, c.r, c.g, c.b); } a.needsUpdate = true; }
   }
 
   /** Weicher Fleck unter der Figur: zeigt im Flug, wo man landet. */
@@ -72,13 +99,17 @@ export class Rider {
     const r = game.rider, k = Math.max(-1, Math.min(1, this.lean / 0.48));
     if (!running) return POSES.stand;
     if (r.state === 'crash' || r.state === 'dead') return POSES.crash;
-    if (r.state === 'grind') return POSES.grind;
-    if (r.state === 'air') return Math.abs(r.spin) > 1 ? POSES.grab : POSES.air;
-    return k > 0 ? blend(POSES.ride, POSES.toe, k) : blend(POSES.ride, POSES.heel, -k);
+    const power = POSES[POWER_POSE[game.active?.kind]], fly = r.state === 'air';
+    if (r.state === 'grind') return power ? upper(POSES.grind, power) : POSES.grind;
+    if (fly && Math.abs(r.spin) > 1) return POSES.grab;
+    if (fly) return power ?? POSES.air;
+    const legs = k > 0 ? blend(POSES.ride, POSES.toe, k) : blend(POSES.ride, POSES.heel, -k);
+    return power ? { ...upper(legs, power), bend: (legs.bend + power.bend) / 2 } : legs;
   }
 
   /** p: Lage zwischen zwei Rechenschritten { x, y, z, angle, head }. */
   update(game, p, course, dt, t, running = true) {
+    if (!this.fig) return; // die erste Figur lädt noch
     const r = game.rider, at = course.at(p.x), [x, z] = course.place(p.x, p.z), air = r.state === 'air', crash = r.state === 'crash', yaw = at.th + p.head, turn = game.steer * (air ? 0.35 : 1), root = this.root;
     this.lean += (turn * 0.56 * Math.min(1, r.speed / 480) - this.lean) * ease(8, dt);
     this.pivot += ((air || crash ? 1 : 0) - this.pivot) * ease(14, dt);
@@ -92,7 +123,8 @@ export class Rider {
       ? { hy: r.state === 'ground' ? Math.sin(t * 17) * 0.004 * fast - fast * 0.018 : 0, bend: fast * 0.12, f1: Math.sin(t * 7) * 0.05 + wob * Math.sin(t * 21), r1: Math.sin(t * 6.1 + 1) * 0.06 + wob * Math.sin(t * 19 + 2), look: r.state === 'ground' ? this.lean * 0.3 : 0 }
       : { hy: sway * 0.004, bend: sway * 0.02, f1: sway * 0.03, r1: -sway * 0.03, look: Math.sin(t * 0.7) * 0.12 });
     this.pose(pose);
-    root.visible = r.invuln <= 0 || crash || !running || Math.floor(t * 16) % 3 !== 0;
+    root.visible = r.invuln <= 0 || crash || !running || game.over || !!game.active || // blinkt nur als Schutz nach einem Sturz
+      Math.floor(t * 16) % 3 !== 0;
     root.updateMatrixWorld(true); this.flutter(game, yaw, p, dt, t);
     const g = game.world.groundAt(p.x, p.z), up = g == null ? 999 : g - p.y; this.shadow.visible = up < 420 && up > 6;
     if (this.shadow.visible) {
@@ -105,7 +137,7 @@ export class Rider {
   pose(p) {
     const b = this.bone, at = this.at, SIDE = Math.PI / 2;
     this.deck.rotation.set(p.bp, p.bt, 0); this.deck.updateMatrix(); this.fig.position.y = 0;
-    b.hips.position.set(p.hx, p.hy + DECK / H, -p.hz); b.hips.rotation.set(p.bend * 0.3, SIDE + p.yaw, 0, 'YXZ');
+    b.hips.position.set(p.hx, p.hy + DECK / this.size, -p.hz); b.hips.rotation.set(p.bend * 0.3, SIDE + p.yaw, 0, 'YXZ');
     b.chest.rotation.set(p.bend * 0.7, p.tw, -p.side, 'YXZ'); b.hips.updateMatrix();
     // Der Blick bleibt fast waagerecht, egal wie weit sich der Oberkörper beugt
     const trunk = b.hips.quaternion.clone().multiply(b.chest.quaternion), level = Q().setFromEuler(new THREE.Euler(p.nod, SIDE + p.yaw + p.tw + p.look, 0, 'YXZ')), bent = trunk.clone().multiply(Q().setFromAxisAngle(UP, p.look));
@@ -118,7 +150,7 @@ export class Rider {
     const deck = this.deck.quaternion;
     for (const [s, sign] of [['L', -1], ['R', 1]]) {
       const turn = SIDE - sign * 0.22, foot = Q().setFromAxisAngle(UP, turn), f = b['foot' + s], a = at['foot' + s];
-      f.position.set(-0.028, DECK / H + a.y - 0.006, sign * p.feet).applyQuaternion(deck); f.quaternion.copy(deck).multiply(foot);
+      f.position.set(-0.028, DECK / this.size + a.y - 0.006, sign * p.feet).applyQuaternion(deck); f.quaternion.copy(deck).multiply(foot);
       const hip = at['thigh' + s].clone().sub(at.hips).applyMatrix4(b.hips.matrix), t0 = this.rest['thigh' + s], s0 = this.rest['shin' + s];
       const pole = V(1, 0, sign * 0.75).applyQuaternion(deck), { knee: n, stretch } = knee(hip.toArray(), f.position.toArray(), t0.length(), s0.length(), pole.toArray()), joint = V(...n), half = Q().setFromAxisAngle(UP, (turn + SIDE + p.yaw) / 2 + p.bt * 0.6);
       const set = (bone, from, to, rest) => { bone.position.copy(from); const d = to.clone().sub(from).normalize(), q = rest.clone().normalize().applyQuaternion(half); bone.quaternion.setFromUnitVectors(q, d).multiply(half); bone.scale.set(1, stretch, 1); };
@@ -126,11 +158,16 @@ export class Rider {
     }
   }
 
+  /** Ort eines Gelenks in der Welt, um (x, y, z) in Figurhöhen verschoben. */
+  joint(name, x = 0, y = 0, z = 0) { return this.bone[name].localToWorld(V(x, y, z)); }
+  /** Ort der Hand: L vorn, R hinten. */
+  hand(s) { const a = this.at[`hand${s}`], b = this.at[`tip${s}`]; return this.joint(`hand${s}`, ...b.clone().sub(a).multiplyScalar(0.7).toArray()); }
+
   /** Schalenden: Jedes Glied folgt träge dem Fahrtwind. */
   flutter(game, yaw, p, dt, t) {
     const r = game.rider, wind = Math.min(1, r.speed / 520), back = V(-Math.sin(yaw), 0, Math.cos(yaw)), right = V(Math.cos(yaw), 0, Math.sin(yaw)), rise = r.state === 'air' ? Math.max(-0.6, Math.min(0.8, r.vy / 700)) : 0.16;
     for (const q of this.tails) {
-      const at = this.bone.chest.localToWorld(V(q.side * 0.05, 0.158, -0.085)), a = q.mesh.geometry.attributes, seg = q.len / TAIL, dir = V(), wide = V(), prev = at.clone(), pts = [at.clone()], ws = [];
+      const at = this.bone.chest.localToWorld(V(q.side * this.knot.x, this.knot.y, this.knot.z)), a = q.mesh.geometry.attributes, seg = q.len / TAIL, dir = V(), wide = V(), prev = at.clone(), pts = [at.clone()], ws = [];
       q.dirs.forEach((d, i) => {
         const wave = Math.sin(t * (9 + wind * 9) - i * 0.95 + q.ph * 3) * (0.16 + i * 0.075) * (0.35 + wind * 0.65), lift = Math.cos(t * (7 + wind * 7) - i * 0.9 + q.ph) * (0.16 + i * 0.05) * wind;
         dir.copy(back).multiplyScalar(0.12 + wind).addScaledVector(right, wave - 0.34 * wind).addScaledVector(UP, (rise + lift) * wind - 0.9 * (1 - wind)).normalize();

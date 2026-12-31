@@ -44,16 +44,16 @@ export function sign() {
 /** Pistenstange mit Schneehäubchen. */
 export function pole() { return fuse([[rod(0.045, 0.04, 1.9, 0, 0.85, 0, 6), '#f0601c'], [rod(0.047, 0.047, 0.22, 0, 1.35, 0, 6), '#ffffff'], [ball(0.075, 0, 1.82, 0, [1, 0.7, 1]), '#ffffff']]); }
 
-/** Board mit hochgezogenen Enden, hellem Streifen und zwei Bindungen; −z ist die Nase, y = 0 die Lauffläche. Maße in Metern. */
-export function board() {
-  const L = 0.86, n = 30, m = 7, pos = [], nor = [], col = [], idx = [], c = new THREE.Color(), RED = '#d5264b', DARK = '#8f1435', CREAM = '#fff1dc', BASE = '#3a2a3c';
+/** Board mit hochgezogenen Enden, Streifen und zwei Bindungen; −z ist die Nase, y = 0 die Lauffläche. Maße in Metern. Farben: Fläche, Rand, Streifen. */
+export function board([TOP, DARK, CREAM]) {
+  const L = 0.86, n = 30, m = 7, pos = [], nor = [], col = [], idx = [], c = new THREE.Color(), BASE = '#3a2a3c';
   const lift = z => 0.16 * Math.max(0, (Math.abs(z) - 0.56) / 0.3) ** 2, wide = z => { const a = Math.abs(z), tip = Math.max(0, (a - 0.62) / 0.24); return (0.15 + 0.018 * (a / 0.6) ** 2 * (a < 0.6 ? 1 : 0) + (a >= 0.6 ? 0.018 : 0)) * Math.sqrt(Math.max(0, 1 - tip * tip)); };
   for (const top of [1, 0]) {
     const at = pos.length / 3;
     for (let i = 0; i <= n; i++) for (let j = 0; j < m; j++) {
       const z = -L * Math.cos(i / n * Math.PI), u = j / (m - 1) * 2 - 1, x = u * wide(z), k = lift(z);
       pos.push(x, k + (top ? 0.052 : 0.014), z); const dz = Math.sign(z) * Math.max(0, Math.abs(z) - 0.56) * 2.6, l = Math.hypot(1, dz); nor.push(0, (top ? 1 : -1) / l, (top ? -dz : dz) / l);
-      c.set(top ? (Math.abs(u) > 0.85 ? DARK : Math.abs(z + 0.02 - u * 0.12) < 0.05 || (Math.abs(z) > 0.5 && Math.abs(z) < 0.56) ? CREAM : RED) : BASE); col.push(c.r, c.g, c.b);
+      c.set(top ? (Math.abs(u) > 0.85 ? DARK : Math.abs(z + 0.02 - u * 0.12) < 0.05 || (Math.abs(z) > 0.5 && Math.abs(z) < 0.56) ? CREAM : TOP) : BASE); col.push(c.r, c.g, c.b);
     }
     for (let i = 0; i < n; i++) for (let j = 0; j < m - 1; j++) { const a = at + i * m + j, b = a + m; idx.push(...(top ? [a, b, a + 1, a + 1, b, b + 1] : [a, a + 1, b, a + 1, b + 1, b])); }
   }

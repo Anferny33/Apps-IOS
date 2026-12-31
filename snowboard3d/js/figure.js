@@ -18,7 +18,17 @@ export const POSES = {
   grind: { ...base, hy: 0.235, hx: -0.02, bend: 0.36, tw: 0.5, f1: 0.08, f2: 0.1, f3: 0.18, f4: 0.2, r1: 0.12, r2: -0.1, r3: 0.28, r4: 0, bt: 0.95 },
   crash: { ...base, hy: 0.23, hx: -0.03, bend: 0.5, tw: 0, look: 0.2, nod: 0.1, f1: 0.7, f2: 0.4, f3: 1.0, f4: 0.3, r1: 0.6, r2: 0.3, r3: 1.1, r4: 0.4 },
   stand: { ...base, hy: 0.298, bend: 0.1, yaw: 0.28, tw: 0.4, look: 0.42, nod: 0.02, side: 0, f1: -0.75, f2: 0.25, f3: -0.35, f4: 0.9, r1: -0.8, r2: 0.2, r3: -1.0, r4: 0.7, feet: 0.15 },
+  // Superkräfte: Brust nach vorn gedreht, damit die Ausrüstung in Fahrtrichtung zeigt
+  boost: { ...base, hy: 0.215, yaw: 0.72, tw: 0.68, look: 0.12, bend: 0.78, nod: -0.06, f1: -0.42, f2: -0.85, f3: -0.2, f4: -1.05, r1: -0.42, r2: -0.85, r3: -0.2, r4: -1.05 },   // Raketenschub: Arme nach hinten angelegt
+  hang: { ...base, hy: 0.305, yaw: 0.72, tw: 0.66, look: 0.1, bend: 0.06, nod: 0.12, f1: 0.75, f2: 0.25, f3: 1.3, f4: 0.5, r1: 0.75, r2: 0.25, r3: 1.3, r4: 0.5, feet: 0.14, bp: 0.16 },   // Gleitschirm: an den Leinen
+  leap: { ...base, hy: 0.2, yaw: 0.5, tw: 0.55, look: 0.3, bend: 0.16, nod: -0.12, f1: 0.2, f2: -0.15, f3: 0.5, f4: -0.2, r1: 0.25, r2: -0.25, r3: 0.55, r4: -0.3, bp: 0.1 },   // Mondsprung: schweben mit ausgebreiteten Armen
+  aim: { ...base, yaw: 0.68, tw: 0.66, look: 0.12, bend: 0.22, f1: 0.1, f2: 1.25, f3: 0.62, f4: 1.95, r1: -0.35, r2: 0.75, r3: 0.85, r4: 1.2 },   // Rocket Launcher: Rohr auf der Schulter
+  roar: { ...base, hy: 0.22, yaw: 0.72, tw: 0.68, look: 0.1, bend: 0.02, nod: -0.42, f1: 0.05, f2: -0.45, f3: 0.6, f4: -0.1, r1: 0.05, r2: -0.45, r3: 0.6, r4: -0.1 },   // Brüller: Brust raus, Arme auf
 };
+/** Haltung zu jeder Superkraft. Beim Lenken bestimmen Beine und Rumpf die Kurve, Arme und Blickrichtung die Kraft. */
+export const POWER_POSE = { rakete: 'boost', schirm: 'hang', mond: 'leap', werfer: 'aim', bruell: 'roar' };
+const UPPER = ['yaw', 'tw', 'look', 'nod', 'f1', 'f2', 'f3', 'f4', 'r1', 'r2', 'r3', 'r4'];
+export const upper = (legs, arms) => ({ ...legs, ...Object.fromEntries(UPPER.map(k => [k, arms[k]])) });
 export const KEYS = Object.keys(base);
 const ARM = new Set(['f1', 'f2', 'f3', 'f4', 'r1', 'r2', 'r3', 'r4']);
 

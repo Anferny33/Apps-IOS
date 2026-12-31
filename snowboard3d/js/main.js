@@ -1,40 +1,75 @@
-import { Game } from './game.js';
+import { Game, POWERS } from './game.js';
 import { World } from './world.js';
 import { Course } from './course.js';
 import { Touch } from './input.js';
 import { Sound } from './audio.js';
 import { Pace } from './pace.js';
+import { HEROES, read, owns, hero, pick, buy, book } from './heroes.js';
 
 const $ = id => document.getElementById(id), DT = 1 / 120, KEY = 'pulverjagd3d';
 const FEEL = [['Lenkung: sanft', 92], ['Lenkung: normal', 62], ['Lenkung: direkt', 42]];
-const save = { best: 0, muted: false, feel: 1, turned: false, jumped: false, flipped: false };
-try { Object.assign(save, JSON.parse(localStorage.getItem(KEY))); } catch { /* ohne Speicher läuft alles weiter */ }
+const ORDER = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer']; // Reihenfolge in assets/kraefte.webp
+let save = read(null);
+try { save = read(JSON.parse(localStorage.getItem(KEY))); } catch { /* ohne Speicher läuft alles weiter */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* dito */ } };
-if (!FEEL[save.feel]) save.feel = 1;
 
-let view, game, screen = 'loading', prev, last = 0, acc = 0, endTime = 0, trickTime = 0;
+let view, game, screen = 'loading', prev, last = 0, acc = 0, endTime = 0, trickTime = 0, shown = hero(save), paid = 0, best = false, failed = ''; // shown: Figur, die gerade im Menü steht; paid: schon gutgeschriebene Münzen dieses Laufs
 const sound = new Sound(), touch = new Touch(() => game), keys = new Set();
 sound.setMuted(save.muted);
 
 function show(name) { screen = name; document.body.dataset.screen = name; }
 function newGame() {
   const seed = Number(new URLSearchParams(location.search).get('seed')) || (Math.random() * 2 ** 31) | 0;
-  game = new Game({ seed, world: new World(seed), course: new Course(seed) });
+  game = new Game({ seed, world: new World(seed), course: new Course(seed), power: hero(save).power }); paid = trickTime = 0; best = false; equip();
   touch.reset(); keys.clear(); prev = snap(); acc = 0; endTime = 0; view.reset(game);
+}
+/** Superkraft der gewählten Figur einsetzen, ohne die Strecke hinter dem Menü auszutauschen. */
+function equip() {
+  game.ability = hero(save).power; game.charge = save.test ? 1 : 0.5; // im Testmodus gleich bereit
+  $('power').classList.add('has'); $('power').firstElementChild.style.setProperty('--k', ORDER.indexOf(game.ability));
 }
 const snap = () => { const { x, y, z, angle, head } = game.rider; return { x, y, z, angle, head }; };
 
-function start() { sound.unlock(); sound.play({ type: 'ui' }); if (game.time > 0) newGame(); show('run'); }
+function start() {
+  if (!owns(save, shown.id)) { // Knopf dient zugleich zum Freischalten
+    const next = buy(save, shown.id); if (next === save) return;
+    save = next; store(); sound.unlock(); sound.play({ type: 'win' }); equip(); return labels();
+  }
+  if (view.rider.hero !== hero(save)) return; // lädt noch
+  sound.unlock(); sound.play({ type: 'ui' }); if (game.time > 0) newGame(); else equip(); show('run');
+}
 function pause() { if (screen !== 'run' || game.over) return; touch.reset(); keys.clear(); stick(); show('pause'); sound.quiet(); }
-function menu() { newGame(); show('menu'); sound.quiet(); labels(); }
+/** Lauf gutschreiben, auch wenn er vorzeitig endet oder iOS die Seite schließt. Mehrfach erlaubt: Es zählen nur Münzen, die neu dazugekommen sind. */
+function credit() {
+  if (!game?.time) return false;
+  const r = book(save, { score: game.score, coins: game.stats.coins - paid }); save = r.save; paid = game.stats.coins; store(); return best ||= r.record;
+}
+function menu() { credit(); shown = hero(save); newGame(); show('menu'); sound.quiet(); labels(); choose(0); }
 function finish() {
-  const s = game.stats, record = game.score > save.best; if (record) { save.best = game.score; store(); }
+  const s = game.stats, record = credit(), next = HEROES.find(h => !owns(save, h.id) && h.price <= save.coins);
   $('reason').textContent = game.overReason === 'gap' ? 'In den Abgrund gefahren' : 'Die Lawine hat dich erwischt';
-  $('total').textContent = game.score.toLocaleString('de'); $('facts').textContent = `${record ? 'Neuer Rekord! ' : ''}${Math.floor(s.distance)} m · ${s.coins} Münzen · ${s.flips} ${s.flips === 1 ? 'Flip' : 'Flips'}`;
+  $('total').textContent = game.score.toLocaleString('de'); $('facts').textContent = `${record ? `Neuer ${save.test ? 'Testrekord' : 'Rekord'}! ` : ''}${Math.floor(s.distance)} m · ${s.coins} ${s.coins === 1 ? 'Münze' : 'Münzen'} · ${s.flips} ${s.flips === 1 ? 'Flip' : 'Flips'}`;
+  $('news').textContent = save.test ? 'Testlauf: Münzen und Rekord zählen nicht.' : next ? `Deine Münzen reichen für: ${next.name}!` : '';
   touch.reset(); stick(); sound.quiet(); if (record) sound.play({ type: 'win' }); show('result');
 }
+
+/** Figur im Menü wechseln: zeigt sie sofort in der Szene, auch wenn sie noch gesperrt ist. */
+async function choose(step) {
+  const n = HEROES.length, before = view.rider.hero, h = shown = HEROES[(HEROES.indexOf(shown) + step + n) % n]; failed = '';
+  if (owns(save, h.id)) { save = pick(save, h.id); store(); }
+  labels();
+  try { await view.wear(h); } catch { if (shown === h) { failed = h.id; view.rider.wanted = before?.id; } }
+  if (shown !== h) return;
+  labels(); if (step && !failed) view.rider.load(HEROES[(HEROES.indexOf(h) + step + n) % n]).catch(() => {}); // die nächste schon holen
+}
+
 function labels() {
-  $('feel').textContent = FEEL[save.feel][0]; touch.reach = FEEL[save.feel][1]; $('best').textContent = save.best ? `Rekord ${save.best.toLocaleString('de')}` : '';
+  const h = shown, mine = owns(save, h.id), ready = view?.rider.hero === h, record = save.test ? save.testBest : save.best, go = $('start'), missing = h.price - save.coins;
+  $('feel').textContent = FEEL[save.feel][0]; touch.reach = FEEL[save.feel][1]; $('wallet').textContent = save.coins.toLocaleString('de'); $('best').textContent = record ? `${save.test ? 'Testrekord' : 'Rekord'} ${record.toLocaleString('de')}` : '';
+  $('test').textContent = save.test ? 'Test: alles frei' : 'Test: aus'; $('test').setAttribute('aria-pressed', String(save.test));
+  text('heroName', h.name); text('heroPower', `${POWERS[h.power].name}:`); text('heroPerk', failed ? 'lädt gerade nicht. Bist du online?' : h.perk); $('emblem').style.setProperty('--k', ORDER.indexOf(h.power)); $('emblem').parentElement.classList.toggle('locked', !mine);
+  go.disabled = failed ? false : mine ? !ready : missing > 0;
+  if (failed) go.textContent = 'Nochmal laden'; else if (mine) go.textContent = ready ? 'Losfahren' : 'Lädt …'; else if (missing > 0) go.innerHTML = `Noch ${missing.toLocaleString('de')}<span class="coin" role="img" aria-label="Münzen"></span>`; else go.innerHTML = `Freischalten ${h.price.toLocaleString('de')}<span class="coin" role="img" aria-label="Münzen"></span>`;
   for (const b of document.querySelectorAll('[data-mute]')) { b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M3 9v6h4l6 5V4L7 9z"/>${save.muted ? '<path d="m15.5 8.5 6 7m0-7-6 7" stroke="#3a2130" stroke-width="2.2"/>' : '<path d="M16 8c2 2.200 2 5.800 0 8m2.600-11c4 4 4 10 0 14" fill="none" stroke="#3a2130" stroke-width="2"/>'}</svg>`; b.setAttribute('aria-pressed', String(save.muted)); }
 }
 
@@ -51,22 +86,39 @@ surface.addEventListener('pointermove', e => { if (screen === 'run') { touch.mov
 for (const t of ['pointerup', 'pointercancel']) surface.addEventListener(t, e => { if (screen === 'run') { touch.up(e.pointerId, t === 'pointerup' ? e.timeStamp : Infinity); stick(); } });
 for (const t of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, e => { if (!e.target.closest?.('button, .card')) e.preventDefault(); }, { passive: false });
 
-const LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], JUMP = ['Space', 'ArrowUp', 'KeyW'];
+const LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], JUMP = ['Space', 'ArrowUp', 'KeyW'], POWER = ['KeyE', 'ShiftLeft', 'ShiftRight'];
 const steerKeys = () => { if (!touch.steer) game.steer = (RIGHT.some(k => keys.has(k)) ? 1 : 0) - (LEFT.some(k => keys.has(k)) ? 1 : 0); };
+function usePower() {
+  if (screen !== 'run') return false;
+  sound.unlock(); const ok = game.usePower(); if (ok && !save.powered) { save.powered = true; store(); }
+  return ok;
+}
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') { if (screen === 'run') pause(); else if (screen === 'pause') show('run'); return; }
+  if (screen === 'run' && POWER.includes(e.code)) { e.preventDefault(); if (!e.repeat) usePower(); return; }
+  if (screen === 'menu' && !e.repeat && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) return choose(e.code === 'ArrowLeft' ? -1 : 1);
   if (screen !== 'run' || ![...LEFT, ...RIGHT, ...JUMP].includes(e.code)) return;
   e.preventDefault(); if (e.repeat) return;
   keys.add(e.code); if (JUMP.includes(e.code)) game.press(); steerKeys();
 });
 addEventListener('keyup', e => { if (!keys.delete(e.code) || !game) return; if (JUMP.includes(e.code)) game.release(); steerKeys(); });
 
-$('start').onclick = start; $('again').onclick = () => { newGame(); start(); }; $('home').onclick = $('quit').onclick = menu;
+$('start').onclick = () => failed ? choose(0) : start(); $('prev').onclick = () => choose(-1); $('next').onclick = () => choose(1); $('again').onclick = () => { newGame(); start(); }; $('home').onclick = $('quit').onclick = menu;
+// Sofort beim Aufsetzen auslösen, auch mit dem zweiten Finger; click nur für Tastatur und Bedienhilfen
+// Ist die Kraft noch nicht bereit, lenkt der Daumen dort wie überall sonst
+$('power').onpointerdown = e => {
+  e.preventDefault(); if (usePower() || screen !== 'run' || touch.steer || !['ground', 'grind'].includes(game.rider.state)) return;
+  try { surface.setPointerCapture(e.pointerId); } catch { return; }
+  touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp); touch.steer.tap = false; stick();
+};
+$('power').onclick = e => { if (e.detail === 0) usePower(); };
+$('test').onclick = () => { save = pick({ ...save, test: !save.test }, shown.id); store(); equip(); choose(0); }; // die gezeigte Figur bleibt stehen
 $('pause').onpointerdown = $('pause').onclick = pause; // sofort, auch wenn der andere Daumen noch lenkt
- $('resume').onclick = () => { sound.unlock(); show('run'); };
+$('resume').onclick = () => { sound.unlock(); show('run'); };
 $('feel').onclick = () => { save.feel = (save.feel + 1) % FEEL.length; store(); labels(); };
 for (const b of document.querySelectorAll('[data-mute]')) b.onclick = () => { save.muted = !save.muted; sound.unlock(); sound.setMuted(save.muted); store(); labels(); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); sound.suspend(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); credit(); sound.suspend(); } });
+addEventListener('pagehide', credit);
 addEventListener('blur', pause);
 
 // ---- Anzeige ----
@@ -78,8 +130,11 @@ function hud(dt) {
   $('combo').classList.toggle('on', game.mult > 1); $('comboBar').style.setProperty('--p', `${game.comboTime / 5 * 100}%`);
   $('chase').style.width = `${near * 100}%`; $('chase').parentElement.classList.toggle('near', near > 0.6);
   trickTime -= dt; $('trick').classList.toggle('on', trickTime > 0);
+  const a = game.active, full = !a && game.charge >= 1, b = $('power'); b.style.setProperty('--p', `${(a ? Math.max(0, a.left / POWERS[a.kind].time) : game.charge) * 100}%`);
+  b.classList.toggle('live', !!a); b.classList.toggle('ready', full); b.classList.toggle('now', full && game.goodMoment);
   let hint = '';
   if (!save.turned) hint = 'Finger ziehen: lenken'; else if (!save.jumped) hint = 'Kurz tippen: springen'; else if (!save.flipped && r.state === 'air' && r.airTime > 0.12) hint = 'Neu drücken und halten: Backflip';
+  else if (!save.powered && full) hint = `${POWERS[game.ability].name} bereit: Symbol links antippen`;
   if (hint) text('hint', hint); $('hint').classList.toggle('on', !!hint);
   if (!save.turned && Math.abs(game.steer) > 0.4 && game.time > 1) { save.turned = true; store(); }
 }
@@ -87,6 +142,7 @@ function hud(dt) {
 function react(e) {
   sound.play(e); view.event(e);
   if (e.type === 'jump' && save.turned && !save.jumped) { save.jumped = true; store(); }
+  if (e.type === 'power') { text('trick', `${e.name}!`); trickTime = 1.2; }
   if (e.type === 'trick') { text('trick', `${e.name} +${e.points}`); trickTime = 1.4; if (game.stats.flips && !save.flipped) { save.flipped = true; store(); } }
 }
 
@@ -125,8 +181,9 @@ async function boot() {
     const { View } = await import('./view.js');
     view = new View(surface); pace = new Pace(view.levels.length - 1);
   } catch (e) { $('loading').textContent = `3D startet auf diesem Gerät nicht (${String(e?.message ?? e).slice(0, 90)})`; return; }
-  await Promise.race([view.ready, new Promise(r => setTimeout(r, 12000))]); // Bilder; notfalls ohne sie starten
-  size(); addEventListener('resize', size); upright.addEventListener?.('change', size); newGame(); labels(); show('menu'); requestAnimationFrame(frame);
+  const late = new Promise(r => setTimeout(r, 12000));
+  await Promise.race([Promise.all([view.ready, view.wear(shown).catch(() => { failed = shown.id; })]), late]); // Bilder; notfalls ohne sie starten
+  size(); addEventListener('resize', size); upright.addEventListener?.('change', size); newGame(); labels(); show('menu'); requestAnimationFrame(frame); choose(0);
 }
 boot();
-if (new URLSearchParams(location.search).has('test')) window.__spiel = { touch, sound, get game() { return game; }, get view() { return view; }, get screen() { return screen; }, start, step(n) { for (let i = 0; i < n; i++) { prev = snap(); touch.update(); game.step(DT); for (const e of game.drainEvents()) react(e); } } };
+if (new URLSearchParams(location.search).has('test')) window.__spiel = { touch, sound, choose, get save() { return save; }, get game() { return game; }, get view() { return view; }, get screen() { return screen; }, start, step(n) { for (let i = 0; i < n; i++) { prev = snap(); touch.update(); game.step(DT); for (const e of game.drainEvents()) react(e); } } };

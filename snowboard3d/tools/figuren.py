@@ -1,4 +1,4 @@
-"""Rotmütze: Netz verkleinern und jede Ecke den Knochen zuordnen. Wird von modelle.py aufgerufen.
+"""Figuren: Netz verkleinern und jede Ecke den Knochen zuordnen. Wird von modelle.py aufgerufen.
 
 Die Knochen liegen ungedreht in ihren Gelenken; die Posen entstehen im Spiel (js/figure.js).
 """
@@ -34,18 +34,40 @@ def colours(o):
     return c / np.maximum(n, 1)[:, None]
 
 
-def weights(o, J):
+def gap(p, low, high):
+    """Mitte der Lücke zwischen Rumpf und Arm in jeder Höhe, von unten nach oben: [(Höhe, Abstand zur Mitte), …]"""
+    out = []
+    for y in np.arange(low, high, .008):
+        x = np.sort(p[np.abs(p[:, 1] - y) < .01, 0])
+        x = x[(x > .05) & (x < .36)]
+        if len(x) > 1 and np.diff(x).max() > .014:
+            i = np.diff(x).argmax()
+            out.append((y, (x[i] + x[i + 1]) / 2))
+    return out
+
+
+def weights(o, J, who):
     co = np.empty(len(o.data.vertices) * 3)
     o.data.vertices.foreach_get('co', co)
     co = co.reshape(-1, 3)
     p = np.stack([co[:, 0], co[:, 2], -co[:, 1]], 1)
     rgb = colours(o)
     hsv = np.array([colorsys.rgb_to_hsv(*c) for c in rgb])
-    yellow = (hsv[:, 0] > .07) & (hsv[:, 0] < .17) & (hsv[:, 1] > .5) & (hsv[:, 2] > .35)
+    # Die Jacke erkennt man an ihrer Farbe; unterhalb des Saums gehört alles zu den Beinen
+    coat = np.zeros(len(p), bool)
+    for h0, h1, s0, s1, v0 in who.get('coat', []):
+        coat |= (hsv[:, 0] >= h0) & (hsv[:, 0] <= h1) & (hsv[:, 1] >= s0) & (hsv[:, 1] <= s1) & (hsv[:, 2] >= v0)
+    coat &= p[:, 1] > who.get('hem', .28)
     n, W = len(p), np.zeros((len(p), len(BONES)))
     k = {b: i for i, b in enumerate(BONES)}
     neck = J['head'][1]
-    head = (p[:, 1] > neck + .035) | ((p[:, 1] > neck - .05) & ~yellow)
+    if 'coat' in who:
+        head = (p[:, 1] > neck + .035) | ((p[:, 1] > neck - .05) & ~coat)
+    else:  # ohne Farbunterschied: schräger Schnitt, vorn (Kinn, Bart) tiefer als im Nacken
+        head = p[:, 1] > neck - who.get('tilt', 0) * p[:, 2]
+    if 'hair' in who:  # Zöpfe hängen am Kopf, auch wenn sie auf der Schulter liegen
+        h0, h1, v1, low = who['hair']
+        head |= (hsv[:, 0] >= h0) & (hsv[:, 0] <= h1) & (hsv[:, 2] <= v1) & (p[:, 1] > low)
     # Rumpf: unten Hüfte, oben Brust
     t = smooth((p[:, 1] - J['hips'][1] - .03) / .10)
     W[:, k['hips']], W[:, k['chest']] = 1 - t, t
@@ -54,13 +76,17 @@ def weights(o, J):
         d, y = (h - a) / np.linalg.norm(h - a), p[:, 1]
         along, elbow = (p - a) @ d, (e - a) @ d
         side = np.linalg.norm(p - a - along[:, None] * d, axis=1)
-        arm = (along > -.02) & (side < .13) & (p[:, 0] * sx > abs(a[0]) - .013 + .022 * smooth((a[1] - .02 - y) / .05)) & ~head
+        inner = abs(a[0]) - .013 + .022 * smooth((a[1] - .02 - y) / .05)
+        gaps = gap(p[(p[:, 0] * sx > 0) & ~head] * [sx, 1, 1], h[1] - .07, a[1])
+        if len(gaps):  # unterhalb der Achsel trennt die Lücke zwischen Rumpf und Arm
+            inner = np.where(y <= gaps[-1][0] + .006, np.interp(y, *np.transpose(gaps)), inner)
+        arm = (along > -.02) & (side < .13) & (p[:, 0] * sx > inner) & ~head
         t, u = smooth((along + .02) / .07), smooth((along - elbow + .025) / .05)
         for b, v in (('arm' + s, t * (1 - u)), ('hand' + s, t * u)):
             W[arm, k[b]] = v[arm]
         W[arm, k['hips']] *= (1 - t)[arm]
         W[arm, k['chest']] *= (1 - t)[arm]
-        leg = (p[:, 1] < J['thigh' + s][1] + .03) & (p[:, 0] * sx > 0) & ~yellow & ~arm
+        leg = (p[:, 1] < J['thigh' + s][1] + .03) & (p[:, 0] * sx > 0) & ~coat & ~arm
         foot = J['foot' + s][1]
         t, u = smooth((J['thigh' + s][1] + .03 - y) / .05), smooth((J['shin' + s][1] + .02 - y) / .04)
         f = (y < foot + .004).astype(float)
@@ -91,8 +117,9 @@ def weights(o, J):
     return top, w
 
 
-def build(load, picture, pack, thin, BOX):
-    o = load('held')
+def build(name, load, picture, pack, thin, BOX):
+    who = FIGURES[name]
+    o = load(name)
     p = np.empty(len(o.data.vertices) * 3)  # das Rohmodell schaut zur Seite: nach vorn drehen
     o.data.vertices.foreach_get('co', p)
     p = p.reshape(-1, 3)[:, [1, 0, 2]] * [1, -1, 1]
@@ -106,15 +133,35 @@ def build(load, picture, pack, thin, BOX):
     bpy.ops.object.mode_set(mode='OBJECT')
     bpy.ops.object.shade_smooth()
     print('verschweißt:', len(o.data.vertices), 'Ecken')
-    picture('held', 1024, 90)
+    picture(name, 1024, 90)
     c = thin(o, FACES)
-    J = JOINTS
-    pack('held', c, weights(c, J))
-    BOX['held']['bones'] = [[b, *J[b]] for b in BONES] + [['tipL', *J['tipL']], ['tipR', *J['tipR']]]
+    J = who['joints']
+    pack(name, c, weights(c, J, who))
+    BOX[name]['bones'] = [[b, *J[b]] for b in BONES] + [['tipL', *J['tipL']], ['tipR', *J['tipR']]]
+    BOX[name]['neck'] = who['neck']
 
 
 def pair(name, x, y, z):
     return {name + 'L': (x, y, z), name + 'R': (-x, y, z)}
 
 
-JOINTS = {'hips': (0, .315, 0), 'chest': (0, .42, 0), 'head': (0, .585, 0), **pair('arm', .118, .50, -.018), **pair('hand', .205, .43, -.014), **pair('tip', .325, .338, 0), **pair('thigh', .064, .30, -.004), **pair('shin', .07, .226, .002), **pair('foot', .078, .152, -.004)}
+def joints(hips, chest, head, arm, hand, tip, thigh, shin, foot):
+    return {'hips': (0, hips, 0), 'chest': (0, chest, 0), 'head': (0, head, 0), **pair('arm', *arm), **pair('hand', *hand), **pair('tip', *tip), **pair('thigh', *thigh), **pair('shin', *shin), **pair('foot', *foot)}
+
+
+# joints: Gelenke · coat: Jackenfarben als (Farbton von, bis, Sättigung von, bis, Helligkeit ab) · hem: Saum
+# neck: Schalring als [halbe Breite, halbe Tiefe, Höhe über dem Kopfgelenk, nach vorn, Dicke]
+FIGURES = {
+    'kind': {'coat': [(.07, .17, .5, 1, .35)], 'neck': [.098, .087, -.012, .004, .03],
+             'joints': joints(.315, .42, .585, (.118, .50, -.018), (.205, .43, -.014), (.325, .338, 0), (.064, .30, -.004), (.07, .226, .002), (.078, .152, -.004))},
+    'eis': {'coat': [(.70, .78, .25, 1, .45), (.44, .56, .25, 1, .35), (0, 1, 0, .16, .6)], 'hair': (.70, .95, .36, .45), 'neck': [.098, .087, -.012, .004, .03],
+            'joints': joints(.315, .42, .583, (.112, .505, -.012), (.205, .425, -.012), (.32, .338, 0), (.062, .30, -.004), (.068, .226, .002), (.076, .152, -.004))},
+    'yeti': {'neck': [.122, .109, -.02, .0, .032],
+             'joints': joints(.32, .43, .60, (.118, .52, -.01), (.225, .435, -.006), (.345, .35, .004), (.07, .30, 0), (.08, .19, .002), (.085, .085, -.012))},
+    'oma': {'coat': [(.85, 1, .2, 1, .15), (.44, .54, .25, 1, .2)], 'neck': [.093, .084, -.014, .0, .03],
+            'joints': joints(.32, .43, .598, (.115, .53, -.01), (.225, .445, -.008), (.36, .35, 0), (.062, .31, -.004), (.068, .235, .002), (.077, .162, -.006))},
+    'astro': {'neck': [.122, .109, -.03, .0, .028],
+              'joints': joints(.32, .43, .598, (.112, .515, -.008), (.215, .435, -.006), (.345, .345, 0), (.062, .305, -.004), (.07, .23, .002), (.078, .158, -.006))},
+    'spreng': {'tilt': .5, 'neck': [.152, .128, .0, .004, .033],
+               'joints': joints(.335, .46, .655, (.135, .585, -.008), (.25, .465, -.006), (.385, .355, .002), (.066, .315, -.002), (.072, .238, .002), (.08, .165, -.004))},
+}

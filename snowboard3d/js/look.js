@@ -36,9 +36,11 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 
 const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer;
 
-/** Entpackt ein Netz aus assets/modelle.js. */
-export function model(name) {
-  const d = DATA[name], g = new THREE.BufferGeometry(), q = new Uint16Array(bytes(d.p)), pos = new Float32Array(d.n * 3);
+/** Netz der Kulisse aus assets/modelle.js. */
+export const model = name => unpack(DATA[name]);
+
+export function unpack(d) {
+  const g = new THREE.BufferGeometry(), q = new Uint16Array(bytes(d.p)), pos = new Float32Array(d.n * 3);
   for (let i = 0; i < pos.length; i++) { const k = i % 3; pos[i] = d.lo[k] + (d.hi[k] - d.lo[k]) * q[i] / 65535; }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(bytes(d.u)), 2, true));
@@ -50,10 +52,10 @@ export function model(name) {
 
 export const loading = []; // Bilder, auf die der Start wartet
 export function picture(name, { repeat = false, raw = false } = {}) { // raw: für eigene Schattierer, die fertige Farben ausgeben
-  let done; loading.push(new Promise(r => { done = r; }));
+  let done; const ready = new Promise(r => { done = r; }); loading.push(ready);
   const t = new THREE.TextureLoader().load(new URL(`../assets/${name}.webp`, import.meta.url).href, () => done(true), undefined, () => done(false));
   t.colorSpace = raw ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.anisotropy = 4; if (repeat) t.wrapS = THREE.MirroredRepeatWrapping;
-  t.flipY = false;
+  t.flipY = false; t.ready = ready; // true, sobald das Bild da ist; false, wenn es fehlt
   return t;
 }
 
@@ -181,7 +183,6 @@ export class Light {
     this.right.crossVectors(SUN, this.up.set(0, 1, 0)).normalize(); this.up.crossVectors(this.right, SUN);
   }
 
-  /** Feinheit der Schatten; 0 schaltet sie ab. */
   /** Feinheit der Schatten; 0 schaltet sie ab, ohne dass die Grafik alle Oberflächen neu übersetzen muss. */
   detail(size) { const s = this.sun.shadow; s.autoUpdate = size > 0; s.intensity = size ? 1 : 0; if (size && s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; } }
 

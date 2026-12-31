@@ -1,9 +1,10 @@
 """Macht aus den Rohmodellen (GLB) kleine Spielmodelle.
 
-Aufruf: python modelle.py rohordner ../assets     (Python-Pakete bpy 5.3 und pillow)
+Aufruf: python modelle.py rohordner ../assets [figur …]     (Python-Pakete bpy 5.3 und pillow)
+Mit Namen werden nur diese Figuren neu gebaut.
 
 Ergebnis:
-  assets/modelle.js   alle Netze als gepackte Zahlen. Bewusst kein GLB: Der geteilte Link liefert
+  assets/modelle.js   Netze der Kulisse als gepackte Zahlen, je Figur dazu eine eigene Datei (kind.js, eis.js …). Bewusst kein GLB: Der geteilte Link liefert
                       GLB-Dateien nur als Download aus, und nicht an jeden.
   assets/*.webp       die Farbbilder dazu
 """
@@ -12,7 +13,7 @@ import bpy
 import numpy as np
 from PIL import Image
 
-raw, out = sys.argv[-2:]
+raw, out, *only = sys.argv[1:]
 BOX = {}      # Name → gepacktes Netz
 
 
@@ -101,16 +102,22 @@ def pack(name, o, skin=None):
     print(f'{name}: {len(idx) // 3} Dreiecke, {len(pick)} Ecken')
 
 
+def write(name, data):
+    with open(os.path.join(out, name + '.js'), 'w') as f:
+        f.write('// Erzeugt von tools/modelle.py, nicht von Hand ändern.\nexport default ' + json.dumps(data, separators=(',', ':')) + ';\n')
+
+
 if __name__ == '__main__':
+    import figuren
     os.makedirs(out, exist_ok=True)
-    o = load('tanne'); picture('tanne', 512)
-    for i, faces in enumerate((3200, 620, 170)):
-        pack(f'tanne{i}', thin(o, faces))
-    o = load('fels'); picture('fels', 512); pack('fels', o)
-    o = load('huette'); picture('huette', 1024, 84); pack('huette', o); pack('huette1', thin(o, 1100))
-    if os.path.exists(os.path.join(raw, 'held.glb')):
-        import held
-        held.build(load, picture, pack, thin, BOX)
-    with open(os.path.join(out, 'modelle.js'), 'w') as f:
-        f.write('// Erzeugt von tools/modelle.py, nicht von Hand ändern.\nexport default ' + json.dumps(BOX, separators=(',', ':')) + ';\n')
+    if not only:
+        o = load('tanne'); picture('tanne', 512)
+        for i, faces in enumerate((3200, 620, 170)):
+            pack(f'tanne{i}', thin(o, faces))
+        o = load('fels'); picture('fels', 512); pack('fels', o)
+        o = load('huette'); picture('huette', 1024, 84); pack('huette', o); pack('huette1', thin(o, 1100))
+        write('modelle', BOX)
+    for name in only or figuren.FIGURES:  # je Figur eine eigene Datei: Geladen wird nur die gewählte
+        figuren.build(name, load, picture, pack, thin, BOX)
+        write(name, BOX[name])
     print({f: os.path.getsize(os.path.join(out, f)) // 1024 for f in sorted(os.listdir(out))})
