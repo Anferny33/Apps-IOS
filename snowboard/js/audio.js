@@ -161,6 +161,8 @@ export class Sound {
       }
       case 'trick': [0, 4, 7].forEach((n, i) => { const f = 440 * 2 ** (n / 12); this.tone('triangle', f, f, 0.2, 0.18, i * 0.06); }); break;
       case 'herd': [0, 0.16, 0.3].forEach((d, i) => { this.tone('sawtooth', 620 - i * 40, 330, 0.12, 0.13, d); this.tone('square', 930 - i * 60, 500, 0.1, 0.05, d); }); break;
+      case 'secret': [0, 5, 7, 12, 17, 19, 24].forEach((n, i) => { const f = 523 * 2 ** (n / 12); this.tone('sine', f, f, 0.7, 0.16, i * 0.09); }); this.sweep(400, 3000, 1, 0.35); break;
+      case 'secretEnd': this.sweep(2600, 500, 0.7, 0.4); break;
       case 'showStart': [0, 4, 7, 12, 16].forEach((n, i) => { const f = 659 * 2 ** (n / 12); this.tone('triangle', f, f, 0.24, 0.17, i * 0.06); }); break;
       case 'showDone': [0, 4, 7, 12, 7, 12, 16].forEach((n, i) => { const f = 523 * 2 ** (n / 12); this.tone('triangle', f, f, 0.26, 0.2, i * 0.08); }); break;
       case 'surge': this.burst('lowpass', 300, 1.1, 1); this.tone('sawtooth', 70, 50, 0.9, 0.2); break;

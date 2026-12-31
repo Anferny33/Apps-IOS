@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick } from '../js/progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret } from '../js/progress.js';
 import { MAPS } from '../js/maps.js';
-import { WEAR, SLOTS } from '../js/wear.js';
+import { WEAR, SLOTS, wearOf } from '../js/wear.js';
+import { SECRETS } from '../js/secrets.js';
 import { TRICKS } from '../js/tricks.js';
 
 const mem = (init = {}) => ({ d: { ...init }, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); } });
@@ -175,9 +176,9 @@ test('Kleidung: kaufen, anlegen, ablegen; jede Figur merkt sich ihr Outfit', () 
 });
 
 test('Vier Bereiche mit je acht Teilen, bezahlbar und eindeutig', () => {
-  for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id).length, 8);
+  for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id && !w.found).length, 8);
   assert.equal(new Set(WEAR.map(w => w.id)).size, WEAR.length);
-  for (const w of WEAR) assert.ok(w.price >= 40 && w.price <= 250 && (w.slot !== 'scarf' || w.colors.length > 1), w.id);
+  for (const w of WEAR.filter(x => !x.found)) assert.ok(w.price >= 40 && w.price <= 250 && (w.slot !== 'scarf' || w.colors.length > 1), w.id);
 });
 
 test('Tricks kaufen; sie bleiben gespeichert, Unbekanntes fliegt raus', () => {
@@ -185,4 +186,13 @@ test('Tricks kaufen; sie bleiben gespeichert, Unbekanntes fliegt raus', () => {
   s = buyTrick(s, t.id); assert.deepEqual([s.coins, s.tricks], [7, [t.id]]); assert.equal(buyTrick(s, t.id), s); assert.equal(buyTrick(s, TRICKS[1].id), s);
   writeSave(m, { ...s, tricks: [t.id, 'quatsch'], landed: [t.id, 5] }); assert.deepEqual([loadSave(m).tricks, loadSave(m).landed], [[t.id], [t.id]]);
   assert.deepEqual(unlockAll(s).tricks.length, TRICKS.length); assert.equal(new Set(TRICKS.map(x => x.dir)).size, TRICKS.length);
+});
+
+test('Geheime Orte: beim ersten Mal ein Kleidungsstück, das man nicht kaufen kann', () => {
+  for (const [kind, { wear }] of Object.entries(SECRETS)) {
+    assert.ok(MAPS.some(m => m.id === kind && m.course.secret === kind)); assert.equal(wearOf(wear).found, kind);
+    let s = { ...loadSave(mem()), coins: 1e9 }; assert.equal(buyWear(s, HEROES[0].id, wear), s);
+    s = findSecret(s, kind); assert.deepEqual([s.secrets, s.wear], [[kind], [wear]]); assert.equal(findSecret(s, kind), s);
+    const m = mem(); writeSave(m, s); assert.deepEqual([loadSave(m).secrets, loadSave(m).wear], [[kind], [wear]]);
+  }
 });

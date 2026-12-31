@@ -35,8 +35,13 @@ export const WEAR = [
   { id: 'scarf-bonbon', slot: 'scarf', name: 'Bonbon', price: 80, colors: ['#ff8fc7', '#8fe3ff'] },
   { id: 'scarf-feuer', slot: 'scarf', name: 'Flammen', price: 120, colors: ['#c81e1e', '#ff7a1c', '#ffd23f'] },
   { id: 'scarf-ozean', slot: 'scarf', name: 'Ozean', price: 120, colors: ['#123a7a', '#2a8fd6', '#7fe0e6', '#f2fbff'] },
+  // Fundstücke aus den geheimen Orten (secrets.js), nicht zu kaufen
+  { id: 'hat-kristall', slot: 'hat', name: 'Kristallkrone', price: Infinity, found: 'berg' },
+  { id: 'hat-drache', slot: 'hat', name: 'Drachenmütze', price: Infinity, found: 'vulkan' },
+  { id: 'hat-pharao', slot: 'hat', name: 'Pharaonentuch', price: Infinity, found: 'wueste' },
+  { id: 'goggles-visier', slot: 'goggles', name: 'Neon-Visier', price: Infinity, found: 'stadt' },
 ];
-WEAR.sort((a, b) => a.price - b.price); // im Shop vom günstigsten zum teuersten
+WEAR.sort((a, b) => (a.price === b.price ? 0 : a.price - b.price)); // im Shop vom günstigsten zum teuersten
 export const wearOf = id => WEAR.find(w => w.id === id);
 
 /**
@@ -52,4 +57,4 @@ export const FIT = {
   'spreng-': { rim: [-0.6, -13.4, 0.8, 0.1], eyes: [1.7, -9.8, 0.82, 0.06] },
 };
 /** Feinabstimmung einzelner Mützen: Verschiebung, Größe, Drehung. */
-export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0], 'hat-nikolaus': [-0.5, 0.4, 0.92, 0], 'hat-panda': [-0.6, 0.2, 0.9, 0], 'hat-wikinger': [0, -1, 0.86, 0], 'hat-zauber': [0, -1, 0.9, 0] };
+export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0], 'hat-nikolaus': [-0.5, 0.4, 0.92, 0], 'hat-panda': [-0.6, 0.2, 0.9, 0], 'hat-wikinger': [0, -1, 0.86, 0], 'hat-zauber': [0, -1, 0.9, 0], 'hat-kristall': [0, -1, 0.8, 0], 'hat-drache': [-0.6, 0.2, 0.9, 0], 'hat-pharao': [2.2, -1.6, 1.3, 0] };

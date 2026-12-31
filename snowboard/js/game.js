@@ -1,6 +1,6 @@
 // Spielregeln und Fahrphysik. Kein DOM; Darstellung und Ton lesen den Zustand
 // und die Ereignisse aus drainEvents().
-import { World, GEYSER } from './world.js';
+import { World, Cave, GEYSER } from './world.js';
 import { mapOf } from './maps.js';
 import { TRICKS, trickOf } from './tricks.js';
 
@@ -73,6 +73,8 @@ export class Game {
     this.boost = 0;
     this.ability = power;
     this.strength = power && powerAt(power, level);
+    this.hidden = null; // geheimer Ort: { kind, outer, lead }
+    this.pending = null; // Eingang gefunden, gewechselt wird am Ende des Schritts
     this.tricks = tricks; // gekaufte Tricks
     this.lastStunt = null;
     this.wait = 0; // Sprung von der Schiene, der noch ein Trick werden kann
@@ -91,7 +93,7 @@ export class Game {
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
       distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0,
-      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0,
+      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, secrets: 0,
     };
     this.cleanStart = 0;
     const slope = this.world.slopeAt(0);
@@ -99,6 +101,7 @@ export class Game {
       x: 0, y: this.world.groundAt(0), vx: 0, vy: 0, speed: 260, angle: Math.atan(slope),
       spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
       rail: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0,
+      blue: false, over: null, leap: false, // Spuren der geheimen Eingänge
       stunt: null, done: [], // laufender Trick { id, left, time } und geschaffte, die auf die Landung warten
     };
   }
@@ -148,6 +151,46 @@ export class Game {
     r.stunt = { id: t.id, left: t.time, time: t.time };
     this.emit('stuntStart', { id: t.id });
     return true;
+  }
+
+  /** Hinein in den geheimen Ort der Map. Die Lawine wartet draußen. */
+  enterSecret(kind) {
+    const r = this.rider, outer = this.world, cave = new Cave(r.x, Math.round(r.x));
+    r.done.push(...(r.stunt ? [r.stunt.id] : [])); r.stunt = null; this.settle();
+    if (r.mount === 'glider') r.mount = null;
+    this.hidden = { kind, outer, lead: clamp(r.x - this.avalanche.x, 700, 1000) };
+    this.world = cave; this.shots = [];
+    this.drop(cave.groundAt(r.x) - 230, clamp(r.vx, 480, 620));
+    this.stats.secrets++;
+    this.emit('secret', { kind });
+  }
+
+  /** Zurück auf die Piste, an eine Stelle ohne Fels und Abgrund. */
+  leaveSecret() {
+    const r = this.rider, { outer, lead, kind } = this.hidden;
+    let x = r.x;
+    const clear = () => { outer.ensure(x + 2400); return outer.groundAt(x) != null && !outer.gaps.some(g => g.x1 > x - 200 && g.x0 < x + 1100) && !outer.rocks.some(k => k.x > x - 50 && k.x < x + 700) && !outer.rails.some(k => k.x1 > x - 50 && k.x0 < x + 300); };
+    while (!clear()) x += 60;
+    for (const g of outer.gaps) if (g.x1 < x) g.counted = true; // nicht selbst übersprungen
+    this.hidden = null; this.world = outer; r.x = x;
+    this.drop(outer.groundAt(x) - 150, clamp(r.vx, 480, 620));
+    this.avalanche.x = x - Math.max(lead, 900);
+    this.emit('secretEnd', { kind });
+  }
+
+  drop(y, vx) {
+    const r = this.rider;
+    Object.assign(r, { y, vx, vy: 0, speed: vx, state: 'air', angle: 0.3, spin: 0, rot: 0, flips: 0, rail: null, airTime: 0, jumped: true, ghost: false, blue: false, over: null, leap: false, crashTime: 0 });
+    r.invuln = Math.max(r.invuln, 1.6); this.wait = 0; this.armed = false; this.holding = false;
+  }
+
+  stepSecrets() {
+    const r = this.rider;
+    if (this.hidden) { if (r.x > this.world.exit) this.leaveSecret(); return; }
+    for (const o of this.world.obelisks) if (!o.done && r.x > o.x) { o.done = true; if (r.state === 'air') r.over = o; }
+    if (r.blue && r.flips > 0) this.pending = 'vulkan';
+    if (r.leap && r.state === 'air' && r.airTime > 0.28) this.pending = 'stadt';
+    if (this.pending) { const kind = this.pending; this.pending = null; this.enterSecret(kind); }
   }
 
   /** Paradestrecken: Symbol einsammeln, Anfang, Belohnung am Ende. */
@@ -356,14 +399,14 @@ export class Game {
       if (v.x > r.x) break;
       if (v.x <= from || r.mount === 'glider' || this.active?.kind === 'schirm' || !['ground', 'air'].includes(r.state) || r.y < v.y - 110) continue;
       this.takeOff();
-      r.vy = this.world.slopeAt(v.x) * r.vx - GEYSER; r.jumped = true; r.ghost = false;
+      r.vy = this.world.slopeAt(v.x) * r.vx - GEYSER; r.jumped = true; r.ghost = false; r.blue = !!v.secret;
       this.emit('geyser', { x: v.x, y: v.y });
     }
   }
 
   jump() {
     const r = this.rider;
-    if (r.state === 'grind') this.endGrind();
+    if (r.state === 'grind') { r.leap = !!r.rail.secret && r.x > r.rail.x1 - 190; this.endGrind(); }
     r.vy = Math.min(r.vy, 220) - JUMP * this.mod('jump') * (this.active?.kind === 'mond' ? 1.1 : 1);
     this.takeOff();
     r.jumped = true;
@@ -402,7 +445,7 @@ export class Game {
     else if (r.state === 'crash') this.stepCrash(dt);
 
     this.touchVents(from);
-    if (!this.over) this.stepShows();
+    if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
     if (!this.over) this.stepAvalanche(dt);
 
@@ -561,6 +604,8 @@ export class Game {
     const along = r.vx * Math.cos(th) + r.vy * Math.sin(th);
     r.speed = clamp(along, 220, Math.max(r.speed, 300) + (r.flips ? 90 : 15));
     const flips = r.flips, clean = diff < 0.24 && r.airTime > 0.5;
+    if (r.over && (flips > 0 || r.done.length)) this.pending = 'wueste';
+    r.over = null; r.blue = false; r.leap = false;
     if (flips > 0) this.scoreFlips(flips, clean);
     else if (r.airTime > 1.6) this.trick('Big Air', 100, clean);
     this.settle();
@@ -620,7 +665,7 @@ export class Game {
   /** Sturz; ein Reittier fängt ihn ab. */
   bail() {
     const r = this.rider;
-    r.stunt = null; r.done = []; this.wait = 0;
+    r.stunt = null; r.done = []; this.wait = 0; r.over = null; r.blue = false; r.leap = false;
     if (r.mount) {
       const kind = r.mount;
       r.mount = null; r.herd = false; r.invuln = 1;
@@ -642,6 +687,7 @@ export class Game {
   fall(gap) {
     const r = this.rider;
     gap.counted = true; // auch mit Rettung nicht überquert
+    if (gap.secret) { this.pending = 'berg'; return; }
     // Raketentempo trägt weiter, als man sehen kann. Dafür soll niemand verlieren.
     if (!r.mount && !r.rocketed) return this.end('gap');
     r.rocketed = false;
@@ -710,6 +756,7 @@ export class Game {
 
   stepAvalanche(dt) {
     const a = this.avalanche, r = this.rider, d = r.x - a.x;
+    if (this.hidden) { a.speed = 0; a.x = r.x - this.hidden.lead; return; }
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
     a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);

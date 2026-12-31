@@ -104,6 +104,8 @@ body[data-screen=pause] :is(.hint, .toast) { visibility: hidden; }
 /* Hochformat: iOS kann die Ausrichtung nicht sperren */
 .board.trick { flex: 1 0 210px; max-width: 300px; } .board.trick .deck { grid-template-rows: minmax(0, 1fr); grid-template-columns: auto auto; justify-content: center; gap: 10px; } .board.trick .deck canvas { transform: none; height: 100%; min-height: 0; max-height: 150px; }
 .dir { width: 44px; height: 44px; border: 3px solid var(--ink); border-radius: 50%; background: var(--sun); display: grid; place-items: center; } .dir svg { width: 26px; } .dir.to-down { rotate: 90deg; } .dir.to-left { rotate: 180deg; } .dir.to-up { rotate: -90deg; }
+.riddle { display: block; font-size: 14px; font-weight: 800; color: #6a4fb0; margin-top: 2px; }
+.tile.locked canvas { filter: brightness(0); opacity: .3; }
 .pair { display: flex; gap: 6px; } .pair button { flex: 1 1 auto; padding: 0 6px; font-size: 17px; }
 #dress { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 8px; background: linear-gradient(rgba(44, 28, 62, .82), rgba(58, 44, 92, .78)); }
 #dress h2 { color: #fff; margin: 0; }

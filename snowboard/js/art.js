@@ -25,6 +25,7 @@ export async function loadArt({ id, look }) {
   const [sprites, wear, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), ...names.map(n => fetchImage(pre + n))]);
   return () => {
     for (const n of Object.keys(images)) delete images[n];
+    fetchImage(`secret-${id}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
     images.sprites = sprites; images.wear = wear; names.forEach((n, i) => { images[n] = loaded[i]; });
     useTheme(id, look);
     // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
@@ -59,11 +60,11 @@ export function pine(c, size, seed) {
 export function cabin(c) { shadow(c, -8, 2, 66); sprite(c, 'cabin'); }
 export function snowman(c) { shadow(c, -5, 0, 20); sprite(c, 'snowman'); }
 /** Geysir: der Krater, darüber eine Fontäne, die auf und ab schwillt. */
-export function geyser(c, t) {
+export function geyser(c, t, blue = false) {
   const h = 125 + Math.sin(t * 5) * 20;
   for (let i = 0; i < 14; i++) {
     const f = (i / 14 + t * 1.5) % 1, w = 11 + f * 21;
-    c.globalAlpha = (1 - f) * 0.85; c.fillStyle = f < 0.22 ? '#fff0b0' : f < 0.5 ? '#ffb347' : '#e0673a';
+    c.globalAlpha = (1 - f) * 0.85; c.fillStyle = (blue ? ['#e9fbff', '#6fd3ff', '#3f7fe0'] : ['#fff0b0', '#ffb347', '#e0673a'])[f < 0.22 ? 0 : f < 0.5 ? 1 : 2];
     c.beginPath(); c.ellipse(Math.sin(i * 2.4 + t * 7) * 5 * f, -18 - f * h, w * 0.6, w * 0.75, 0, 0, TAU); c.fill();
   }
   c.globalAlpha = 1; sprite(c, 'geyser');

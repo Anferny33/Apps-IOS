@@ -10,7 +10,7 @@ const DT = 1 / 120;
 /** Gerader Hang ohne Hindernisse, in den Tests einzelne Dinge gesetzt werden. */
 function slopeWorld(extra = {}) {
   const w = {
-    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [],
+    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [], obelisks: [],
     ensure() {}, trim() {},
     gapAt(x) { return this.gaps.find(g => x > g.x0 && x < g.x1) ?? null; },
     groundAt(x) { return this.gapAt(x) ? null : x * 0.32; },
@@ -722,4 +722,40 @@ test('Paradestrecke ohne Superkraft oder mit Sturz bringt keinen Bonus', () => {
 test('Brüller: Auf seiner Paradestrecke holt die Lawine auf, der Brüller wirft sie zurück', () => {
   const g = stage('bruell'); g.avalanche.x = -1000; const ev = run(g, 10, x => x.rider.x > 1510); assert.ok(has(ev, 'surge'));
   assert.ok(g.rider.x - g.avalanche.x < 640); assert.ok(g.goodMoment); g.usePower(); assert.ok(g.rider.x - g.avalanche.x > 900);
+});
+
+/** Echte Strecke bis kurz vor den geheimen Eingang. */
+function atSecret(id, find) {
+  for (let seed = 1; seed < 60; seed++) {
+    const g = new Game({ seed, map: id, tricks: ALL }), w = g.world; if (w.nextSecretX === Infinity) continue;
+    w.ensure(w.nextSecretX + 9000); const o = find(w); if (!o) continue;
+    const x = (o.x0 ?? o.x) - 300; Object.assign(g.rider, { x, y: w.groundAt(x), speed: 520, vx: 500, state: 'ground', mount: null }); g.avalanche.x = x - 900; w.rocks = w.rocks.filter(k => k.x < x || k.x > x + 1500); w.mounts = [];
+    return { g, o };
+  }
+  assert.fail('kein Eingang gefunden');
+}
+const through = (g, id) => {
+  assert.equal(g.hidden?.kind, id); const outer = g.hidden.outer, x = g.rider.x, coins = g.stats.coins, ev = run(g, 25, y => !y.hidden);
+  assert.ok(has(ev, 'secretEnd') && !has(ev, 'crash') && !g.over, id); assert.equal(g.world, outer); assert.ok(g.rider.x - x > 5000); assert.ok(g.stats.coins > coins + 15, `${g.stats.coins - coins}`);
+  assert.ok(g.rider.x - g.avalanche.x >= 850); const after = run(g, 1.2); assert.ok(!g.over && !has(after, 'crash'), `${id}: sicher zurück`); assert.equal(g.stats.secrets, 1);
+};
+
+test('Schneeberg: In den glitzernden Abgrund fallen führt in die Kristallhöhle, in andere nicht', () => {
+  const { g } = atSecret('berg', w => w.gaps.find(x => x.secret)); run(g, 4, x => x.hidden || x.over); through(g, 'berg');
+  const h = make({ gaps: [{ x0: 700, y0: 224, x1: 1000, y1: 320, counted: false }] }); run(h, 5); assert.ok(h.over && !h.hidden);
+});
+
+test('Vulkan: Der blaue Geysir führt nur mit Backflip in den Drachenhort', () => {
+  let { g } = atSecret('vulkan', w => w.vents.find(x => x.secret)); run(g, 2, x => x.rider.blue); assert.ok(g.rider.blue); g.press(); run(g, 2, x => x.hidden); g.release(); through(g, 'vulkan');
+  ({ g } = atSecret('vulkan', w => w.vents.find(x => x.secret))); run(g, 4); assert.ok(!g.hidden);
+});
+
+test('Wüste: Trick über dem Obelisken gelandet öffnet das Pharaonengrab, ohne Trick nicht', () => {
+  let { g, o } = atSecret('wueste', w => w.obelisks[0]); run(g, 3, x => x.rider.x > o.x - 190); g.press(); g.release(); assert.ok(g.stunt('down')); run(g, 3, x => x.hidden); through(g, 'wueste');
+  ({ g, o } = atSecret('wueste', w => w.obelisks[0])); run(g, 3, x => x.rider.x > o.x - 190); g.press(); g.release(); run(g, 3); assert.ok(!g.hidden);
+});
+
+test('Neonstadt: Am Ende der goldenen Schiene abspringen führt in die Spielhalle, zu früh nicht', () => {
+  const ride = at => { const { g, o } = atSecret('stadt', w => w.rails.find(x => x.secret)); g.tricks = []; Object.assign(g.rider, { x: o.x0 + 10, y: o.y0 - 30, state: 'air', vy: 150, vx: 500 }); run(g, 1, x => x.rider.state === 'grind'); assert.equal(g.rider.state, 'grind'); run(g, 4, x => x.rider.x > o.x0 + at); g.press(); g.release(); run(g, 1, x => x.hidden); return g; };
+  through(ride(580), 'stadt'); assert.ok(!ride(250).hidden);
 });

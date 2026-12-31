@@ -8,7 +8,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows'];
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks'];
 
 export function createRng(seed) {
   let a = seed >>> 0;
@@ -29,6 +29,9 @@ export class World {
     this.course = course; this.power = power;
     this.nextShowX = power ? 15000 : Infinity;
     this.lastFlight = -Infinity;
+    // Eigener Würfel, damit die übrige Strecke dieselbe bleibt; nicht jeder Lauf hat einen geheimen Eingang
+    const luck = createRng(seed * 31 + 7);
+    this.nextSecretX = course.secret && luck() < 0.7 ? 20000 + luck() * 20000 : Infinity;
     this.rng = createRng(seed);
     this.base = START_X / STEP; // Index des ersten gespeicherten Punkts
     this.heights = [START_X * START_SLOPE];
@@ -130,6 +133,7 @@ export class World {
 
   pick(x, hard) {
     if (this.intro.length) return this.intro.shift() + 'Segment';
+    if (x > this.nextSecretX && x - this.lastFlight > 6500) { this.nextSecretX = Infinity; return 'secretSegment'; }
     if (x > this.nextShowX && x - this.lastFlight > 6500) return 'showSegment';
     if (x > this.nextMountX) return 'mountSegment';
     if (x > this.nextGliderX) return 'gliderSegment';
@@ -258,6 +262,26 @@ export class World {
     this.nextShowX = this.endX + this.range(21000, 27000);
     for (const k of ['nextMountX', 'nextDuckX']) this[k] = Math.max(this[k], this.endX + 900);
     this.nextGliderX = Math.max(this.nextGliderX, this.endX + 1500);
+  }
+
+  /** Versteckter Eingang der Map: unauffällig, aber mit einem Zeichen. */
+  secretSegment(hard) {
+    const kind = this.course.secret;
+    if (kind === 'berg') { // ein Abgrund, in dem es glitzert
+      const missing = RUNOUT - 460 - (this.endX - this.lastLip);
+      if (missing > 0) this.emit(missing + STEP, 0.34);
+      this.showGap(230 + 40 * hard, g => { g.secret = true; });
+    } else if (kind === 'vulkan') { this.geyserSegment(); this.vents.at(-1).secret = true; } // blauer Dampf
+    else if (kind === 'wueste') { // kleine Schanze vor einem Obelisken
+      this.emit(300, 0.55); this.emit(170, -0.16); this.emit(40, this.s); this.s = 0.62;
+      const x = this.endX + 210; this.emit(460, 0.4); this.emit(420, 0.34);
+      this.obelisks.push({ x, y: this.groundAt(x), done: false });
+    } else { // goldene Schiene
+      this.emit(220, 0.3);
+      const slope = this.s, x0 = this.endX + 40, len = 700, y0 = this.h + slope * 40 - 50;
+      this.rails.push({ x0, y0, x1: x0 + len, y1: y0 + slope * len, secret: true });
+      this.emit(40 + len, slope); this.emit(500, 0.34);
+    }
   }
 
   /** Felsgasse: alle paar Meter ein Fels, dazwischen durchgehend Münzen. */
@@ -397,4 +421,24 @@ export class World {
     this.decor.push(...added);
     this.decor.sort((a, b) => a.x - b.x);
   }
+}
+
+/** Geheimer Ort: eine kurze Strecke ohne Gefahren, die bei `from` beginnt und bei `exit` endet. */
+export class Cave extends World {
+  constructor(from, seed = 1) {
+    super(seed, { intro: [] });
+    for (const k of LISTS) this[k] = [];
+    this.base = Math.round((from - 2000) / STEP); this.h = 0; this.s = 0.3; this.heights = [0]; this.slopes = [0.3];
+    this.emit(2500, 0.32);
+    for (let i = 0; i < 5; i++) {
+      this.emit(330, 0.5); this.coinLine(this.endX - 270, 6);
+      this.emit(170, -0.12); this.emit(40, this.s);
+      this.coinArc(this.endX, this.h, this.s, 7, i % 2 ? 540 : 0);
+      this.s = 0.55; this.emit(420, 0.36); this.emit(260, 0.32);
+    }
+    this.exit = this.endX;
+    this.ensure(this.exit + 3500);
+  }
+
+  ensure(x) { while (this.endX < x + 400) this.emit(400, 0.32); }
 }

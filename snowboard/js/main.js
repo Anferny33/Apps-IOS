@@ -2,12 +2,13 @@
 import { Game, POWERS, powerAt } from './game.js';
 import { loadArt, sprite, cut, rider, head, stripes } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
+import { SECRETS } from './secrets.js';
 import { TRICKS, trickOf, swipe } from './tricks.js';
 import { POSES, STUNT_POSE } from './pose.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
 import { MAPS, mapOf } from './maps.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick } from './progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret } from './progress.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 120;
@@ -154,7 +155,7 @@ const SHELVES = {
   maps: { tab: 'tabMaps', items: MAPS, own: 'maps', on: 'map', buy: buyMap, select: selectMap, look: 'map', show: photo },
   tricks: { tab: 'tabTricks', items: TRICKS, own: 'tricks', buy: buyTrick, look: 'trick', show: stuntPicture },
 };
-let tab = 'heroes';
+let tab = 'heroes', gift = null; // gift: eben entdeckter Ort, sein Fundstück wird danach gemeldet
 function renderShop() {
   const shelf = SHELVES[tab];
   for (const k in SHELVES) $(SHELVES[k].tab).setAttribute('aria-pressed', k === tab);
@@ -164,6 +165,7 @@ function renderShop() {
     const deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), btn = document.createElement('button');
     deck.className = 'deck'; deck.append(...shelf.show(b));
     h.textContent = b.name; p.textContent = b.how ? `${b.how}. Bringt ${b.coins} Münzen und Boost.` : b.perk;
+    if (tab === 'maps' && own) { const s = document.createElement('small'), known = save.secrets.includes(b.id); s.className = 'riddle'; s.textContent = `Geheimnis: ${known ? SECRETS[b.id].name : '???'}`; p.append(s); }
     if (own && tab === 'tricks') { btn.textContent = 'Gelernt'; btn.className = 'own'; btn.disabled = true; }
     else if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; }
     else {
@@ -219,6 +221,7 @@ function renderDress() {
   $('tiles').replaceChildren(...[null, ...WEAR.filter(w => w.slot === dress.slot)].map(w => {
     const own = !w || save.wear.includes(w.id), on = trial ? trial === w : worn === (w?.id ?? null), b = document.createElement('button'), tag = document.createElement('span'), name = document.createElement('b');
     name.textContent = w ? w.name : 'Original'; b.className = `tile${on ? ' on' : ''}`; b.setAttribute('aria-pressed', on);
+    if (!own && w.found) { b.classList.add('locked'); name.textContent = '???'; tag.textContent = 'geheim'; b.append(wearPicture(h, dress.slot, w), name, tag); b.onclick = () => { sound.play({ type: 'ui' }); toast(`Versteckt auf der Map ${mapOf(w.found).name}`); setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 2500); }; return b; }
     if (own) tag.textContent = worn === (w?.id ?? null) ? 'angezogen' : 'gehört dir'; else { const c = document.createElement('span'); c.className = 'coin'; tag.append(c, num(w.price)); }
     b.append(wearPicture(h, dress.slot, w), name, tag);
     b.onclick = () => {
@@ -364,7 +367,7 @@ function frame(now) {
   if (screen === 'run') {
     acc += dt;
     while (acc >= DT) { acc -= DT; game.step(DT); }
-    for (const e of game.drainEvents()) { view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); }
+    for (const e of game.drainEvents()) { view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { toast(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } }
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }

@@ -1,5 +1,6 @@
 // Kamera, Landschaft, Partikel und Einblendungen auf dem Canvas.
 import * as art from './art.js';
+import { SECRETS } from './secrets.js';
 import { STEP } from './world.js';
 import { Puppet, trailPoint, STUNT_POSE } from './pose.js';
 
@@ -55,7 +56,7 @@ export class Renderer {
 
   reset() {
     this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
-    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.chute = 0;
+    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.chute = 0; this.flash = 0;
   }
 
   resize() {
@@ -86,6 +87,8 @@ export class Renderer {
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
     if (e.type === 'stunt') { say(e.name + '!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 14; i++) this.add(e.x, e.y - 30, (Math.random() - 0.3) * 360 + game.rider.vx * 0.6, -80 - Math.random() * 260, 0.6, 2.5 + Math.random() * 2, i % 3 ? '#ffd94f' : '#fff6cf', 420); }
+    if (e.type === 'secret' || e.type === 'secretEnd') { this.flash = 1.15; this.cam = null; this.trail = []; this.ribbon = []; this.scarf = null; this.path = []; this.parts = []; this.turbo = 1; }
+    if (e.type === 'secret') say(`${SECRETS[e.kind].name}!`, 'Geheimer Ort entdeckt', '#ffe066');
     if (e.type === 'showStart') { say('Paradestrecke!', e.used ? `${e.name} hält länger` : `${e.name} ist bereit`, '#ffe066'); this.turbo = Math.max(this.turbo, 0.6); for (let i = 0; i < 18; i++) this.add(e.x, e.y, Math.cos(i / 18 * TAU) * 260 + game.rider.vx * 0.7, Math.sin(i / 18 * TAU) * 260, 0.6, 3 + Math.random() * 2, i % 2 ? '#ffe066' : '#ffffff', 200); }
     if (e.type === 'surge') { say('Die Lawine holt auf!', 'Brüll sie zurück', '#ffd9d9'); this.shake = 0.6; }
     if (e.type === 'showDone') { say('Paradestrecke geschafft!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 26; i++) this.add(e.x, e.y - 40, (Math.random() - 0.3) * 460 + game.rider.vx * 0.6, -120 - Math.random() * 340, 0.8, 2.5 + Math.random() * 2.5, ['#ffd94f', '#ffffff', '#ff8fc7'][i % 3], 460); }
@@ -107,13 +110,14 @@ export class Renderer {
     const c = this.c, r = game.rider, w = game.world;
     this.t += dt; this.dt = dt;
     const pal = this.pal = paletteAt(game.stats.distance, timesOf(this.look));
+    if (game.hidden) { pal.tint = [255, 255, 255]; pal.night = 0; }
     this.updateCamera(game, dt, mode);
     const { x: cx, y: cy, viewH } = this.cam, scale = this.h / viewH, viewW = this.w / scale;
 
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.moon += clamp((game.active?.kind === 'mond' && !game.over ? 1 : 0) - this.moon, -dt * 0.8, dt * 1.6);
-    this.sky(pal);
-    this.mountains(pal, cx);
+    if (game.hidden) this.cave(pal, cx);
+    else { this.sky(pal); this.mountains(pal, cx); }
     if (this.moon > 0) { const g = c.createLinearGradient(0, this.h * 0.3, 0, this.h * 0.75); g.addColorStop(0, 'rgba(43,35,112,0)'); g.addColorStop(1, `rgba(43,35,112,${0.5 * this.moon})`); c.fillStyle = g; c.fillRect(0, 0, this.w, this.h); }
 
     let sx = 0, sy = 0;
@@ -124,21 +128,56 @@ export class Renderer {
     this.gapsBack(w, pal, cx, viewW, cy, viewH);
     this.decor(w, pal, cx, viewW);
     this.shows(w, cx, viewW);
+    this.omens(w, cx, viewW);
     this.terrain(w, pal, cx, viewW, cy, viewH);
     this.objects(w, pal, cx, viewW);
     this.updateTrails(game, dt, board.colors);
     this.roar(r, dt);
     this.player(game, dt, board.id, mode, hero);
     this.particles(pal, dt);
-    this.avalanche(game, cx, cy, viewH, dt);
+    if (!game.hidden) this.avalanche(game, cx, cy, viewH, dt);
 
     const world = c.getTransform();
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (Math.min(...pal.tint) < 254) { c.globalCompositeOperation = 'multiply'; c.fillStyle = rgb(pal.tint); c.fillRect(0, 0, this.w, this.h); c.globalCompositeOperation = 'source-over'; }
     if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
     this.streaks(game, dt);
-    this.snowfall(dt, r, mode);
+    if (!game.hidden) this.snowfall(dt, r, mode);
+    if (this.flash > 0) { this.flash -= dt * 1.6; c.fillStyle = `rgba(255,255,255,${clamp(this.flash, 0, 1)})`; c.fillRect(0, 0, this.w, this.h); }
     if (mode === 'run') this.captions(dt);
+  }
+
+  /** Hintergrund eines geheimen Orts: ein breites Bild, das langsam vorbeizieht und sich am Rand spiegelt. */
+  cave(pal, cx) {
+    const c = this.c, im = art.images.secret, { w, h } = this;
+    c.fillStyle = '#1a1430'; c.fillRect(0, 0, w, h);
+    if (im) {
+      const k = h * 1.04 / im.height, step = im.width * k, x = cx * 0.12, first = Math.floor(x / step);
+      for (let i = first; i * step - x < w; i++) { c.save(); c.translate(i * step - x + (i % 2 ? step : 0), -h * 0.02); c.scale(i % 2 ? -k : k, k); c.drawImage(im, 0, 0); c.restore(); }
+    }
+    const g = c.createLinearGradient(0, h * 0.45, 0, h); g.addColorStop(0, 'rgba(10,8,30,0)'); g.addColorStop(1, 'rgba(10,8,30,.45)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    const tones = SECRETS[this.map.id].glitter;
+    for (let i = 0; i < 36; i++) { // Funkeln
+      const a = Math.sin(this.t * (1.2 + hash(i) * 2) + i * 5); if (a < 0) continue;
+      const px = ((hash(i + 9) * w * 1.3 - cx * (0.1 + hash(i) * 0.2)) % w + w) % w, py = hash(i + 31) * h * 0.8, s = (1 + hash(i + 4) * 2.4) * a;
+      c.globalAlpha = a * 0.9; c.fillStyle = i % 3 ? tones[i % 2] : '#fff'; c.beginPath(); c.moveTo(px, py - s * 3); c.lineTo(px + s, py); c.lineTo(px, py + s * 3); c.lineTo(px - s, py); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Zeichen an den geheimen Eingängen. */
+  omens(w, cx, vw) {
+    const c = this.c, seen = x => x > cx - 200 && x < cx + vw + 200, star = (x, y, s, col) => { c.fillStyle = col; c.beginPath(); c.moveTo(x, y - s * 2.6); c.lineTo(x + s * 0.8, y); c.lineTo(x, y + s * 2.6); c.lineTo(x - s * 0.8, y); c.fill(); };
+    for (const g of w.gaps) if (g.secret && !g.ice && seen(g.x0)) for (let i = 0; i < 16; i++) {
+      const a = Math.sin(this.t * (2 + hash(i)) + i * 3); if (a < 0.1) continue;
+      c.globalAlpha = a; star(g.x0 + 20 + hash(i + 2) * (g.x1 - g.x0 - 40), Math.max(g.y0, g.y1) + 30 + hash(i + 7) * 130, 3 + a * 3, i % 2 ? '#8df0ff' : '#c9a6ff');
+    }
+    for (const o of w.obelisks) if (seen(o.x)) this.at(o.x, o.y + 4, () => {
+      art.sprite(c, 'pine2', 1.15); const a = 0.55 + Math.sin(this.t * 3) * 0.45, g = c.createRadialGradient(0, -78, 1, 0, -78, 24);
+      c.globalAlpha = o.done ? 0.25 : a; g.addColorStop(0, '#d6fff7'); g.addColorStop(0.4, 'rgba(60,220,200,.8)'); g.addColorStop(1, 'rgba(60,220,200,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, -78, 24, 0, TAU); c.fill();
+      c.globalAlpha = 1; c.strokeStyle = '#1b5c58'; c.lineWidth = 2; c.beginPath(); c.moveTo(-9, -78); c.quadraticCurveTo(0, -87, 9, -78); c.quadraticCurveTo(0, -71, -9, -78); c.stroke(); c.fillStyle = '#1b5c58'; c.beginPath(); c.arc(0, -78.5, 3, 0, TAU); c.fill();
+    });
+    c.globalAlpha = 1;
   }
 
   updateCamera(game, dt, mode) {
@@ -361,10 +400,10 @@ export class Renderer {
 
   objects(w, pal, cx, vw) {
     const c = this.c, seen = x => x > cx - 90 && x < cx + vw + 90, look = this.look.rail;
-    for (const v of w.vents) if (seen(v.x)) this.at(v.x, v.y + 13, () => art.geyser(c, this.t + v.x), Math.atan(w.slopeAt(v.x)));
+    for (const v of w.vents) if (seen(v.x)) this.at(v.x, v.y + 13, () => art.geyser(c, this.t + v.x, v.secret), Math.atan(w.slopeAt(v.x)));
     for (const r of w.rails) {
       if (r.x1 < cx || r.x0 > cx + vw) continue;
-      const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / (look.every ?? 90)), neon = look.neon?.[Math.floor(hash(r.x0) * 3)];
+      const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / (look.every ?? 90)), neon = r.secret ? (Math.sin(this.t * 23) + Math.sin(this.t * 9) > -0.9 ? '#ffd23f' : '#7a5a10') : look.neon?.[Math.floor(hash(r.x0) * 3)];
       c.lineCap = 'butt';
       for (let i = 0; i <= n; i++) {
         const x = r.x0 + 6 + (r.x1 - r.x0 - 12) * i / n, g = w.groundAt(x);

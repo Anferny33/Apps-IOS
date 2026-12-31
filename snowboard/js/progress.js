@@ -2,6 +2,7 @@
 import { MAPS } from './maps.js';
 import { WEAR, SLOTS, wearOf } from './wear.js';
 import { TRICKS } from './tricks.js';
+import { SECRETS } from './secrets.js';
 
 const KEY = 'pulverjagd.v1';
 export const TEST_KEY = 'pulverjagd.test'; // eigener Spielstand für den Testmodus
@@ -63,6 +64,7 @@ function newMission(level, taken) {
 
 const defaults = () => ({
   coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
+  secrets: [], // entdeckte geheime Orte
   tricks: [], landed: [], // gekaufte Tricks; schon einmal gestandene brauchen keinen Hinweis mehr
   levels: {}, wear: [], outfits: {}, // Stufe je Figur, gekaufte Kleidung, angelegte Kleidung je Figur
   missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
@@ -86,6 +88,7 @@ export function loadSave(storage, key = KEY) {
   if (s.maps.includes(raw.map)) s.map = raw.map;
   s.powerSeen = raw.powerSeen === true;
   for (const k of ['tricks', 'landed']) if (Array.isArray(raw[k])) s[k] = TRICKS.filter(t => raw[k].includes(t.id)).map(t => t.id);
+  if (Array.isArray(raw.secrets)) s.secrets = Object.keys(SECRETS).filter(k => raw.secrets.includes(k));
   if (Array.isArray(raw.wear)) s.wear = WEAR.filter(w => raw.wear.includes(w.id)).map(w => w.id);
   for (const h of HEROES) {
     const level = Math.min(count(raw.levels?.[h.id]), LEVELS.length + 1);
@@ -150,6 +153,12 @@ export function buyMap(save, id) {
 
 export function selectMap(save, id) {
   return save.maps.includes(id) ? { ...save, map: id } : save;
+}
+
+/** Geheimen Ort entdeckt: beim ersten Mal gibt es sein Kleidungsstück. */
+export function findSecret(save, kind) {
+  if (!SECRETS[kind] || save.secrets.includes(kind)) return save;
+  return { ...save, secrets: [...save.secrets, kind], wear: [...new Set([...save.wear, SECRETS[kind].wear])] };
 }
 
 export function buyTrick(save, id) {

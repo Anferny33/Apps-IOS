@@ -1,0 +1,7 @@
+// Geheime Orte: je Map einer, mit einem Kleidungsstück für die erste Entdeckung. Eingänge in world.js (secretSegment) und game.js (enterSecret).
+export const SECRETS = {
+  berg: { name: 'Kristallhöhle', wear: 'hat-kristall', glitter: ['#8df0ff', '#c9a6ff'] },
+  vulkan: { name: 'Drachenhort', wear: 'hat-drache', glitter: ['#ffd94f', '#ff8a24'] },
+  wueste: { name: 'Pharaonengrab', wear: 'hat-pharao', glitter: ['#ffe7a0', '#5fd6c8'] },
+  stadt: { name: 'Spielhalle', wear: 'goggles-visier', glitter: ['#ff4fd8', '#3fe6ff'] },
+};

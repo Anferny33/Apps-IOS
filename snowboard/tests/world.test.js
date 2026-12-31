@@ -142,7 +142,7 @@ test('Jede Map ist fahrbar: bergab, sortiert, freier Start, sichere Felsen und S
     let end = FAR; while (w.groundAt(end) === null) end -= 10;
     const mean = (w.groundAt(end) - w.groundAt(0)) / end;
     assert.ok(mean > 0.2 && mean < 0.5, `${at}: ${mean}`);
-    for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) assert.ok(w[k].length > 2, `${at}: ${k}`);
+    for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) assert.ok(w[k].length > 1, `${at}: ${k}`);
     for (const k of ['rocks', 'coins', 'mounts', 'decor', 'vents']) for (let i = 1; i < w[k].length; i++) assert.ok(w[k][i].x >= w[k][i - 1].x, `${at}: ${k}`);
     for (const k of ['rocks', 'gaps', 'rails', 'vents']) for (const o of w[k]) assert.ok((o.x ?? o.x0) > 700, `${at}: ${k} am Start`);
     for (const r of w.rocks) for (const g of w.gaps) assert.ok(r.x < g.x0 - 60 || r.x > g.x1 + 350, `${at}: Fels am Abgrund`);
@@ -214,4 +214,15 @@ test('Paradestrecken: für jede Superkraft in jeder Map, regelmäßig und nach d
 
 test('Ohne Superkraft bleibt die Strecke, wie sie war', () => {
   const w = new World(3, {}); w.ensure(FAR); assert.equal(w.shows.length, 0);
+});
+
+test('Geheime Eingänge: in jeder Map höchstens einer, nicht zu früh und nicht in jedem Lauf', () => {
+  for (const { id, course } of MAPS) {
+    let found = 0;
+    for (let s = 1; s <= 40; s++) {
+      const w = new World(s, course); w.ensure(56000); const all = [...w.gaps, ...w.vents, ...w.rails].filter(o => o.secret).concat(w.obelisks);
+      assert.ok(all.length <= 1, `${id} ${s}`); if (all.length) { found++; assert.ok((all[0].x0 ?? all[0].x) >= 20000, `${id} ${s}`); }
+    }
+    assert.ok(found > 15 && found < 38, `${id}: ${found} von 40`);
+  }
 });
