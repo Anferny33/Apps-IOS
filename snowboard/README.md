@@ -18,6 +18,7 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 - Glider: schwebt ab und zu über der Piste; Flugzeit und Flughöhen stehen in `FLY` (`js/game.js`), Halten steigt, Loslassen sinkt.
 - Neue Figur: Eintrag in `HEROES` (`js/progress.js`) mit Kürzel `look`, gleichnamige Einzelteile in `tools/build-art.py`, Superkraft in `POWERS` (`js/game.js`).
 - Stufen und Kleidung: Preise der Stufen in `LEVELS` (`js/progress.js`), ihre Wirkung in `powerAt` (`js/game.js`). Kleidungsstücke, ihr Sitz auf jedem Kopf (`FIT`) und Schalfarben stehen in `js/wear.js`, die Bilder entstehen mit `python3 tools/build-wear.py <Ordner>`. Eine neue Figur braucht dort Köpfe ohne Mütze und Brille. Entwurf: `docs/charakter-shop.md`.
+- Antippen: eigene, großzügige Erkennung in `js/tap.js`; Knöpfe weiter normal mit `onclick`
 - Tricks: Preis, Richtung, Dauer und Belohnung in `js/tricks.js`, Ablauf in `stunt` und `settle` (`js/game.js`), Haltungen in `STUNT_POSE` (`js/pose.js`). Entwurf: `docs/tricks.md`.
 - Paradestrecken: `showSegment` und je Superkraft ein `…Show` in `js/world.js`, Symbol und Belohnung in `stepShows` (`js/game.js`). Eine neue Superkraft braucht dort einen eigenen Abschnitt. Entwurf: `docs/paradestrecken.md`.
 - Geheime Orte (Spoiler): Namen und Fundstücke in `js/secrets.js`, Eingänge in `secretSegment`, die Strecke darin in `Cave` (`js/world.js`), Wechsel in `enterSecret` und `leaveSecret` (`js/game.js`), Hintergründe `assets/secret-<id>.webp`. Entwurf: `docs/geheimnisse.md`.

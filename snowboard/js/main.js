@@ -8,6 +8,7 @@ import { POSES, STUNT_POSE } from './pose.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
 import { MAPS, mapOf } from './maps.js';
+import { installTaps } from './tap.js';
 import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret } from './progress.js';
 
 const $ = id => document.getElementById(id);
@@ -339,6 +340,7 @@ addEventListener('keydown', e => {
   if (screen === 'run') { e.preventDefault(); if (!e.repeat) game.press(); }
 });
 addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'ArrowUp') game.release(); });
+installTaps({ skip: b => b.id === 'power', loose: () => screen !== 'run' });
 // iOS: kein Zoomen, Scrollen oder Kontextmenü während des Spiels
 document.addEventListener('touchmove', e => { if (!e.target.closest?.('.boards, .card, .tiles')) e.preventDefault(); }, { passive: false });
 for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
