@@ -1,0 +1,244 @@
+// Endlose, aus einem Seed erzeugte Strecke. Kein DOM, keine Darstellung.
+// 25 Einheiten = 1 m, y zeigt nach unten, Steigung = dy/dx (positiv = bergab).
+
+export const STEP = 10;
+const START_X = -2000;
+const START_SLOPE = 0.3;
+const FREE_START = 900;
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor'];
+
+export function createRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const smooth = t => t * t * (3 - 2 * t);
+
+export class World {
+  constructor(seed = 1) {
+    this.rng = createRng(seed);
+    this.base = START_X / STEP; // Index des ersten gespeicherten Punkts
+    this.heights = [START_X * START_SLOPE];
+    this.slopes = [START_SLOPE];
+    this.h = START_X * START_SLOPE;
+    this.s = START_SLOPE;
+    for (const k of LISTS) this[k] = [];
+    this.last = '';
+    this.nextMountX = 4200;
+    this.nextKind = this.rng() < 0.5 ? 'yeti' : 'snowmobile';
+    this.intro = ['kicker', 'rocks', 'rail', 'kicker'];
+    this.emit(-START_X + FREE_START, START_SLOPE);
+    this.coinLine(420, 8);
+    this.scatter(START_X);
+  }
+
+  get endX() { return (this.base + this.heights.length - 1) * STEP; }
+
+  // ---- Abfragen ----
+
+  groundAt(x) {
+    const f = x / STEP - this.base, i = Math.floor(f);
+    const a = this.heights[i], b = this.heights[i + 1];
+    if (a == null) return null;
+    if (f === i) return a;
+    return b == null ? null : a + (b - a) * (f - i);
+  }
+
+  slopeAt(x) {
+    const f = x / STEP - this.base, i = Math.floor(f);
+    const a = this.slopes[i] ?? START_SLOPE, b = this.slopes[i + 1] ?? a;
+    // An einer Schanzenkante springt die Steigung, dort wird nicht gemittelt.
+    if (Math.abs(b - a) > 0.4) return a;
+    return a + (b - a) * (f - i);
+  }
+
+  gapAt(x) {
+    return this.gaps.find(g => x > g.x0 && x < g.x1) ?? null;
+  }
+
+  // ---- Erzeugung ----
+
+  ensure(x) {
+    while (this.endX < x + 400) this.addSegment();
+  }
+
+  trim(x) {
+    const cut = Math.floor(x / STEP) - this.base - 1;
+    if (cut > 200) {
+      this.heights.splice(0, cut);
+      this.slopes.splice(0, cut);
+      this.base += cut;
+    }
+    for (const k of LISTS) {
+      const list = this[k];
+      let n = 0;
+      while (n < list.length && (list[n].x1 ?? list[n].x) < x) n++;
+      if (n) list.splice(0, n);
+    }
+  }
+
+  /** Gelände anhängen; die Steigung geht weich in `target` über. */
+  emit(len, target) {
+    const n = Math.max(1, Math.round(len / STEP)), from = this.s;
+    for (let i = 1; i <= n; i++) {
+      this.s = from + (target - from) * smooth(i / n);
+      this.h += this.s * STEP;
+      this.heights.push(this.h);
+      this.slopes.push(this.s);
+    }
+  }
+
+  range(a, b) { return a + (b - a) * this.rng(); }
+
+  addSegment() {
+    const from = this.endX;
+    const hard = Math.min(1, from / 60000);
+    const kind = this.pick(from, hard);
+    this.last = kind;
+    this[kind](hard);
+    for (const c of this.coins) { // Münzen nie im Schnee vergraben
+      const g = c.x >= from ? this.groundAt(c.x) : null;
+      if (g != null && c.y > g - 24) c.y = g - 24;
+    }
+    for (const k of ['rocks', 'coins']) this[k].sort((a, b) => a.x - b.x);
+    this.scatter(from);
+  }
+
+  pick(x, hard) {
+    if (this.intro.length) return this.intro.shift() + 'Segment';
+    if (x > this.nextMountX) return 'mountSegment';
+    const w = [
+      ['rollSegment', 2.4 - hard],
+      ['kickerSegment', 3],
+      ['rocksSegment', 2 + 1.5 * hard],
+      ['railSegment', 2.2],
+      ['gapSegment', x > 5000 ? 1 + 1.6 * hard : 0],
+    ].filter(([k]) => k !== this.last);
+    let r = this.rng() * w.reduce((s, e) => s + e[1], 0);
+    for (const [k, v] of w) if ((r -= v) <= 0) return k;
+    return w[0][0];
+  }
+
+  rollSegment() {
+    const n = 2 + Math.floor(this.rng() * 2);
+    for (let i = 0; i < n; i++) {
+      this.emit(this.range(180, 300), this.range(0.5, 0.72));
+      if (this.rng() < 0.6) this.coinLine(this.endX - 150, 5);
+      this.emit(this.range(160, 260), this.range(-0.08, 0.14));
+    }
+    this.emit(160, 0.32);
+  }
+
+  kickerSegment(hard) {
+    const big = this.rng() < 0.25 + 0.3 * hard;
+    this.emit(big ? 320 : 180, big ? 0.72 : 0.5);
+    this.emit(big ? 260 : 190, big ? -0.42 : -0.3);
+    this.emit(40, this.s);
+    this.coinArc(this.endX, this.h, this.s, 7, this.rng() < 0.5 ? 380 : 0);
+    this.s = big ? 0.85 : 0.7;
+    this.emit(big ? 420 : 300, 0.34);
+    this.emit(180, 0.32);
+  }
+
+  rocksSegment(hard) {
+    this.emit(300, this.range(0.26, 0.4));
+    const n = 1 + Math.floor(this.rng() * (1.6 + 1.6 * hard));
+    for (let i = 0; i < n; i++) {
+      this.addRock(this.endX);
+      if (this.rng() < 0.25 + 0.4 * hard) { this.emit(60, this.s); this.addRock(this.endX); }
+      if (this.rng() < 0.7) this.coinArc(this.endX - 200, this.groundAt(this.endX - 200), this.s, 6, 540);
+      this.emit(this.range(520, 640), this.range(0.24, 0.42));
+    }
+  }
+
+  railSegment(hard) {
+    this.emit(200, 0.3);
+    const n = 1 + Math.floor(this.rng() * 2.2);
+    for (let i = 0; i < n; i++) {
+      const slope = this.s, x0 = this.endX + 40, len = Math.round(this.range(380, 760));
+      const y0 = this.h + slope * 40 - 50, y1 = y0 + slope * len;
+      this.rails.push({ x0, y0, x1: x0 + len, y1 });
+      if (this.rng() < 0.75) for (let c = 80; c < len - 40; c += 62) this.addCoin(x0 + c, y0 + slope * c - 30);
+      const cut = hard > 0.12 && this.rng() < 0.45;
+      if (cut) {
+        // Schiene über einem Abgrund
+        this.emit(200, slope);
+        this.addGap(Math.min(300, len - 240), 0, slope);
+        this.emit(Math.max(60, x0 + len - this.endX), slope);
+      } else this.emit(40 + len, slope);
+      this.emit(i < n - 1 ? 230 : 360, slope);
+    }
+    this.emit(120, 0.32);
+  }
+
+  gapSegment(hard) {
+    this.emit(260, 0.42);
+    this.emit(160, -0.14);
+    this.emit(40, this.s);
+    const width = this.range(170, 220) + 100 * hard;
+    this.decor.push({ x: this.endX - 290, y: this.groundAt(this.endX - 290), kind: 'warning', size: 1 });
+    this.coinArc(this.endX, this.h, this.s, 7, 540);
+    this.addGap(width, this.range(45, 85), 0.5);
+    this.emit(380, 0.34);
+  }
+
+  mountSegment() {
+    this.emit(260, 0.28);
+    this.mounts.push({ x: this.endX, y: this.h, kind: this.nextKind, taken: false });
+    this.nextKind = this.rng() < 0.75 ? (this.nextKind === 'yeti' ? 'snowmobile' : 'yeti') : this.nextKind;
+    this.nextMountX = this.endX + this.range(5500, 9000);
+    this.emit(300, 0.34);
+  }
+
+  addGap(width, drop, landingSlope) {
+    const n = Math.round(width / STEP), x0 = this.endX, y0 = this.h;
+    const natural = Math.max(0, landingSlope) * n * STEP * (drop ? 0 : 1);
+    for (let i = 1; i < n; i++) { this.heights.push(null); this.slopes.push(landingSlope); }
+    this.h = y0 + drop + natural;
+    this.s = landingSlope;
+    this.heights.push(this.h);
+    this.slopes.push(this.s);
+    this.gaps.push({ x0, y0, x1: this.endX, y1: this.h, counted: false });
+  }
+
+  addRock(x) { this.rocks.push({ x, y: this.groundAt(x), hit: false, size: this.range(0.85, 1.2) }); }
+
+  addCoin(x, y) { this.coins.push({ x, y, taken: false }); }
+
+  coinLine(x, n) {
+    for (let i = 0; i < n; i++) {
+      const g = this.groundAt(x + i * 46);
+      if (g != null) this.addCoin(x + i * 46, g - 26);
+    }
+  }
+
+  /** Münzen entlang einer Flugbahn mit Absprungtempo 500 und Sprungimpuls `jump`. */
+  coinArc(x, y, slope, n, jump) {
+    const vx = 500, vy = slope * vx - jump, T = (jump ? 0.95 : 0.55) / n;
+    for (let i = 1; i <= n; i++) {
+      const t = i * T;
+      this.addCoin(x + vx * t, y - 26 + vy * t + 650 * t * t);
+    }
+  }
+
+  scatter(from) {
+    const added = [];
+    for (let x = from + this.range(20, 120); x < this.endX - 10; x += this.range(50, 260)) {
+      const y = this.groundAt(x);
+      if (y == null || Math.abs(this.slopeAt(x)) > 0.6) continue;
+      const near = o => Math.abs(o.x - x) < 90;
+      if (this.mounts.some(near) || this.decor.some(d => d.kind === 'warning' && Math.abs(d.x - x) < 50)) continue;
+      const r = this.rng();
+      const kind = r < 0.86 ? 'pine' : r < 0.91 ? 'cabin' : r < 0.96 ? 'snowman' : 'fence';
+      added.push({ x, y, kind, size: this.range(0.7, 1.5) });
+    }
+    this.decor.push(...added);
+    this.decor.sort((a, b) => a.x - b.x);
+  }
+}

@@ -1,0 +1,95 @@
+// Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards.
+const KEY = 'pulverjagd.v1';
+
+export const BOARDS = [
+  { id: 'klassik', name: 'Klassik', price: 0, perk: 'Ausgewogen, verzeiht fast alles', colors: ['#e8452c', '#ffd23f'], mods: {} },
+  { id: 'pulver', name: 'Pulverkissen', price: 150, perk: 'Fängt schiefe Landungen besser ab', colors: ['#2a9d8f', '#e9f5db'], mods: { tolerance: 1.25 } },
+  { id: 'magnet', name: 'Goldrausch', price: 350, perk: 'Zieht Münzen an', colors: ['#f4a300', '#5b2a86'], mods: { magnet: 2.4 } },
+  { id: 'feder', name: 'Bergziege', price: 700, perk: 'Springt höher und dreht schneller', colors: ['#7b2cbf', '#80ffdb'], mods: { jump: 1.12, flip: 1.1 } },
+  { id: 'blitz', name: 'Nordlicht', price: 1200, perk: 'Mehr Tempo, Serien halten länger', colors: ['#0b132b', '#5bf0b8'], mods: { speed: 1.08, combo: 1.4 } },
+];
+
+// Jede Aufgabe gilt für einen einzelnen Lauf. goals wächst mit der Anzahl erledigter Aufgaben.
+const n = (v, one, many) => (v === 1 ? one : `${v} ${many}`);
+const MISSIONS = {
+  distance: { goals: [300, 600, 1000, 1500, 2200, 3000], stat: 'distance', text: g => `Fahre ${g} m weit` },
+  coins: { goals: [25, 45, 70, 100, 150, 220], stat: 'coins', text: g => `Sammle ${g} Münzen` },
+  flips: { goals: [1, 3, 5, 8, 12, 18], stat: 'flips', text: g => `Steh ${n(g, 'einen Backflip', 'Backflips')}` },
+  bestFlip: { goals: [2, 2, 2, 3, 3, 3], stat: 'bestFlip', text: g => `Steh einen ${g}-fach-Backflip` },
+  grind: { goals: [20, 40, 70, 110, 160, 220], stat: 'grind', text: g => `Grinde insgesamt ${g} m` },
+  mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Spring auf ${n(g, 'ein Reittier', 'Reittiere')}` },
+  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} mit Reittier` },
+  gaps: { goals: [1, 2, 3, 5, 7, 10], stat: 'gaps', text: g => `Überquere ${n(g, 'einen Abgrund', 'Abgründe')}` },
+  maxMult: { goals: [3, 4, 6, 8, 10, 10], stat: 'maxMult', text: g => `Erreiche Multiplikator ×${g}` },
+  cleanRun: { goals: [200, 400, 700, 1000, 1500, 2000], stat: 'cleanRun', text: g => `Fahre ${g} m ohne Sturz` },
+};
+const TYPES = Object.keys(MISSIONS);
+const FIRST = ['flips', 'distance', 'coins'];
+
+export const missionText = m => MISSIONS[m.type].text(m.goal);
+
+export function missionProgress(m, stats) {
+  const v = Math.floor(stats[MISSIONS[m.type].stat] ?? 0);
+  return { value: Math.min(v, m.goal), goal: m.goal, done: v >= m.goal };
+}
+
+function newMission(level, taken) {
+  const free = TYPES.filter(t => !taken.includes(t));
+  const type = free[(level * 7 + 3) % free.length];
+  const { goals } = MISSIONS[type];
+  return { type, goal: goals[Math.min(goals.length - 1, Math.floor(level / 4))] };
+}
+
+const defaults = () => ({
+  coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], muted: false,
+  missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
+});
+
+const count = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+
+export function loadSave(storage) {
+  const s = defaults();
+  let raw;
+  try { raw = JSON.parse(storage.getItem(KEY)); } catch { return s; }
+  if (!raw || typeof raw !== 'object') return s;
+  s.coins = count(raw.coins); s.best = count(raw.best); s.level = count(raw.level);
+  s.muted = raw.muted === true;
+  if (Array.isArray(raw.owned)) s.owned = BOARDS.filter((b, i) => i === 0 || raw.owned.includes(b.id)).map(b => b.id);
+  if (s.owned.includes(raw.board)) s.board = raw.board;
+  const ok = Array.isArray(raw.missions) && raw.missions.length === 3
+    && raw.missions.every(m => m && Object.hasOwn(MISSIONS, m.type) && count(m.goal) > 0)
+    && new Set(raw.missions.map(m => m.type)).size === 3;
+  if (ok) s.missions = raw.missions.map(m => ({ type: m.type, goal: count(m.goal) }));
+  return s;
+}
+
+/** false, wenn der Browser das Speichern verweigert (z. B. voller Speicher). */
+export function writeSave(storage, save) {
+  try { storage.setItem(KEY, JSON.stringify(save)); return true; } catch { return false; }
+}
+
+export function finishRun(save, stats, score) {
+  const s = structuredClone(save), completed = [];
+  let earned = 0;
+  s.missions.forEach((m, i) => {
+    if (!missionProgress(m, stats).done) return;
+    completed.push(m);
+    earned += 30 + Math.min(70, s.level * 5);
+    s.level++;
+    s.missions[i] = newMission(s.level, s.missions.map(x => x.type));
+  });
+  s.coins += stats.coins + earned;
+  const newBest = score > s.best;
+  if (newBest) s.best = score;
+  return { save: s, newBest, completed, earned };
+}
+
+export function buyBoard(save, id) {
+  const b = BOARDS.find(x => x.id === id);
+  if (!b || save.owned.includes(id) || save.coins < b.price) return save;
+  return { ...save, coins: save.coins - b.price, owned: [...save.owned, id], board: id };
+}
+
+export function selectBoard(save, id) {
+  return save.owned.includes(id) ? { ...save, board: id } : save;
+}
