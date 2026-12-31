@@ -1,6 +1,6 @@
 // Bild: Kulisse, Münzen, Lawine, Schneestaub und die Kamera hinter dem Fahrer.
 import * as THREE from '../vendor/three.min.js';
-import { Terrain, S, AHEAD, CUT } from './terrain.js';
+import { Terrain, S, AHEAD, CUT, nearOld } from './terrain.js';
 import { Rider } from './rider.js';
 import { HALF, bank } from './world.js';
 import { Light, model, paint, picture, sky, loading } from './look.js';
@@ -112,7 +112,8 @@ export class View {
     const b = this.rider.root.position, th = this.course.at(this.game.rider.x).th + this.game.rider.head, c = Math.cos(th), s = Math.sin(th), r = () => Math.random() - 0.5;
     const dir = (lat, y, fwd) => [c * lat + s * fwd, y, s * lat - c * fwd], from = (lat, y, fwd) => { const d = dir(lat, y, fwd); return [b.x + d[0], b.y + d[1], b.z + d[2]]; };
     for (let k = 0; k < n; k++) this.powder.flake(from(r() * 0.8 + Math.sign(side) * 0.15, 0.1, -0.2 + r()), dir(side * (0.5 + Math.random() * 1.3) + r() * 1.8, up * (0.5 + Math.random() * 1.2), back * (0.4 + Math.random() * 0.6)), 0.05 + Math.random() ** 3 * 0.16, 0.45 + Math.random() * 0.5);
-    for (let k = 0; k < m; k++) this.powder.cloud(from(r() * 0.5 + Math.sign(side) * 0.2, 0.12, -0.35 + r() * 0.5), dir(side * (0.4 + Math.random() * 0.8) + r(), up * (0.2 + Math.random() * 0.5), back * (0.5 + Math.random() * 0.4)), (0.45 + Math.random() * 0.5) * big, 0.55 + Math.random() * 0.5, 0.78);
+    const away = Math.min(1, Math.abs(side) / 2) * Math.sign(side); // in Kurven neben der Figur aufwirbeln, nicht davor
+    for (let k = 0; k < m; k++) { const size = (0.4 + Math.random() * 0.5) * big; this.powder.cloud(from(away * (0.25 + size * 0.55) + r() * 0.4, 0.05, -0.5 - r() * 0.4), dir(side * (0.6 + Math.random() * 0.8) + r() * (1 - Math.abs(away) * 0.6), up * (0.12 + Math.random() * 0.4), back * (0.35 + Math.random() * 0.4)), size, 0.55 + Math.random() * 0.5, 0.74); }
   }
 
   trailInit() {
@@ -131,9 +132,11 @@ export class View {
     if (ground || last?.on) {
       const b = { pos: [], nor: [], uv: [], col: [], add(q, m, u, v, c) { this.pos.push(...q); this.nor.push(...m); this.uv.push(u * S, v * S); this.col.push(c.r, c.g, c.b); } };
       this.terrain.cut(b, p.x, p.z, p.head, 1.15 + Math.abs(p.head) * 0.7);
-      l.push({ x: p.x, on: ground, ...b }); if (l.length > this.trailMax) l.shift();
+      l.push({ x: p.x, on: ground, lift: nearOld(p.x, p.z) * 0.08, ...b }); if (l.length > this.trailMax) l.shift();
     }
     l.forEach((e, i) => { a.position.array.set(e.pos, i * n * 3); a.normal.array.set(e.nor, i * n * 3); a.uv.array.set(e.uv, i * n * 2); a.color.array.set(e.col, i * n * 3); });
+    // Über alten Spuren liegt die eigene obenauf; direkt unter dem Board bleibt sie flach
+    l.forEach((e, i) => { const up = e.lift * Math.min(1, (l.length - 1 - i) / 5); if (up) for (let j = 0; j < n; j++) a.position.array[(i * n + j) * 3 + 1] += up; });
     for (const k of ['position', 'normal', 'uv', 'color']) a[k].needsUpdate = true;
     // Unterbrochene Stücke (Flug) werden nicht verbunden
     const idx = this.trail.geometry.index; let m = 0;

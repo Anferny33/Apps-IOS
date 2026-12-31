@@ -35,7 +35,10 @@ class Builder {
 export const CUT = [[-1.9, 0.6, 0.2, SNOW], [-1.25, 2.4, 0.05, DEEP], [-0.85, 1.3, -1.1, GROOVE], [0, 1.0, 0, GROOVE], [0.85, 1.3, 1.1, GROOVE], [1.25, 2.4, -0.05, DEEP], [1.9, 0.6, -0.2, SNOW]];
 
 /** Spuren früherer Fahrer, in weiten Schwüngen über die ganze Strecke. */
-const OLD = [x => 120 * Math.sin(x * 0.0043) + 55 * Math.sin(x * 0.0017 + 2), x => 95 * Math.sin(x * 0.0031 + 1.7) - 75 + 40 * Math.sin(x * 0.0079), x => 80 * Math.sin(x * 0.0052 + 4) + 95];
+const SWAY = x => 72 * Math.sin(x * 0.0043) + 28 * Math.sin(x * 0.0017 + 2);
+const OLD = [[-100, 0.0071, 1], [0, 0.0059, 4], [100, 0.0083, 2.4]].map(([z, k, p]) => x => SWAY(x) + z + 22 * Math.sin(x * k + p)); // nebeneinander, kreuzen sich nie
+/** 0 bis 1: wie nah eine Stelle an einer alten Spur liegt. */
+export const nearOld = (x, z) => Math.max(0, Math.min(1, (80 - Math.min(...OLD.map(f => Math.abs(z - f(x))))) / 30));
 
 export class Terrain {
   constructor(scene) {
