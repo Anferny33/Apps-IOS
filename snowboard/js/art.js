@@ -1,35 +1,49 @@
 // Gemalte Figuren und Gegenstände aus dem Bildbogen. Ursprung ist jeweils der Bodenkontakt, y nach oben ist negativ.
-import { ATLAS } from './atlas.js';
+import { ATLAS, MAP_ATLAS } from './atlas.js';
 import { POSES, leg } from './pose.js';
 
 const TAU = Math.PI * 2;
 
 export function hash(n) { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); }
 
-/** Bilder laden; schlägt fehl, wenn eines fehlt. */
+/** Bilder der aktuellen Map; `props` und `wall` gibt es nur bei manchen. */
 export const images = {};
+/** Aussehen der aktuellen Map: eigene Ausschnitte und Schattenfarbe. */
+const theme = { id: 'berg', cuts: null, shadow: '62,98,160' };
 async function fetchImage(n) {
   const im = new Image();
   im.src = new URL(`../assets/${n}.webp`, import.meta.url).href;
   await im.decode();
-  images[n] = im;
+  return im;
 }
-export async function loadArt() {
-  await Promise.all(['sprites', 'far', 'forest', 'snow'].map(fetchImage));
-  // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
-  for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).catch(() => {});
+
+/** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
+export async function loadArt({ id, look }) {
+  const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])];
+  const [sprites, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), ...names.map(n => fetchImage(pre + n))]);
+  return () => {
+    for (const n of Object.keys(images)) delete images[n];
+    images.sprites = sprites; names.forEach((n, i) => { images[n] = loaded[i]; });
+    useTheme(id, look);
+    // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
+    if (!pre) for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
+  };
 }
+export function useTheme(id, look) { theme.id = id; theme.cuts = MAP_ATLAS[id] ?? null; theme.shadow = look.shadow; }
+
+/** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
+export const cut = name => theme.cuts?.[name] ?? ATLAS[name];
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
 export function sprite(c, name, sx = 1, sy = sx) {
   if (sx < 0) { c.save(); c.scale(-1, 1); sprite(c, name, -sx, sy); c.restore(); return; } // drawImage spiegelt nicht von selbst
-  const s = ATLAS[name], kx = sx / s.u, ky = sy / s.u;
-  c.drawImage(images.sprites, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
+  const s = cut(name), kx = sx / s.u, ky = sy / s.u;
+  c.drawImage(s === ATLAS[name] ? images.sprites : images.props, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
 }
 
 /** Weicher Schatten auf dem Schnee. */
 export function shadow(c, x, y, rx, a = 0.22) {
-  c.fillStyle = `rgba(62,98,160,${a})`;
+  c.fillStyle = `rgba(${theme.shadow},${a})`;
   c.beginPath(); c.ellipse(x, y, rx, Math.max(2, rx * 0.13), 0, 0, TAU); c.fill();
 }
 
@@ -42,6 +56,16 @@ export function pine(c, size, seed) {
 }
 export function cabin(c) { shadow(c, -8, 2, 66); sprite(c, 'cabin'); }
 export function snowman(c) { shadow(c, -5, 0, 20); sprite(c, 'snowman'); }
+/** Geysir: der Krater, darüber eine Fontäne, die auf und ab schwillt. */
+export function geyser(c, t) {
+  const h = 125 + Math.sin(t * 5) * 20;
+  for (let i = 0; i < 14; i++) {
+    const f = (i / 14 + t * 1.5) % 1, w = 11 + f * 21;
+    c.globalAlpha = (1 - f) * 0.85; c.fillStyle = f < 0.22 ? '#fff0b0' : f < 0.5 ? '#ffb347' : '#e0673a';
+    c.beginPath(); c.ellipse(Math.sin(i * 2.4 + t * 7) * 5 * f, -18 - f * h, w * 0.6, w * 0.75, 0, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1; sprite(c, 'geyser');
+}
 export function fence(c) { sprite(c, 'fence'); }
 export function warning(c) { shadow(c, -4, 1, 13); sprite(c, 'warning'); }
 export function rock(c, s, seed) { shadow(c, -3, 1, 32 * s, 0.3); sprite(c, hash(seed) > 0.5 ? 'rock0' : 'rock1', s * 1.05); }

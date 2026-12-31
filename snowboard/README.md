@@ -15,3 +15,4 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 - Testmodus (Knopf im Menü): schaltet über `unlockAll` in `js/progress.js` alles frei, startet jeden Lauf mit voller Superkraft und nutzt einen eigenen Spielstand. Neue Arten von Inhalten dort ergänzen; vor einer Veröffentlichung den Knopf entfernen.
 - Glider: schwebt ab und zu über der Piste; Flugzeit und Flughöhen stehen in `FLY` (`js/game.js`), Halten steigt, Loslassen sinkt.
 - Neue Figur: Eintrag in `HEROES` (`js/progress.js`) mit Kürzel `look`, gleichnamige Einzelteile in `tools/build-art.py`, Superkraft in `POWERS` (`js/game.js`).
+- Maps: Schneeberg, Vulkan, Wüste, Neonstadt. Eigenheiten der Strecke (`course`) und Aussehen (`look`) stehen in `js/maps.js`. Eine neue Map braucht dort einen Eintrag, ihre Bögen in `tools/build-art.py` (`PROPS`, `TOPS`, `PUFFS`; die Gegenstände heißen wie am Schneeberg) und ihre Bilder in der Liste in `sw.js`. Geladen werden nur die Bilder der gewählten Map.

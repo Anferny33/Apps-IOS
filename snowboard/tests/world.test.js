@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from '../js/world.js';
+import { MAPS } from '../js/maps.js';
 
 const FAR = 60000;
 const seeds = [1, 2, 3, 4, 5];
@@ -130,5 +131,34 @@ test('Der Glider schwebt über freiem Boden in Sprunghöhe', () => {
       assert.ok(up > 110 && up < 160, `${up}`);
       assert.ok(!w.gaps.some(g => g.x0 < m.x + 300 && g.x1 > m.x - 200));
     }
+  }
+});
+
+test('Jede Map ist fahrbar: bergab, sortiert, freier Start, sichere Felsen und Schienen', () => {
+  for (const { id, course } of MAPS) for (const s of [1, 2, 3, 4]) {
+    const w = new World(s, course); w.ensure(FAR); const at = `${id} ${s}`;
+    let end = FAR; while (w.groundAt(end) === null) end -= 10;
+    const mean = (w.groundAt(end) - w.groundAt(0)) / end;
+    assert.ok(mean > 0.2 && mean < 0.5, `${at}: ${mean}`);
+    for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) assert.ok(w[k].length > 2, `${at}: ${k}`);
+    for (const k of ['rocks', 'coins', 'mounts', 'decor', 'vents']) for (let i = 1; i < w[k].length; i++) assert.ok(w[k][i].x >= w[k][i - 1].x, `${at}: ${k}`);
+    for (const k of ['rocks', 'gaps', 'rails', 'vents']) for (const o of w[k]) assert.ok((o.x ?? o.x0) > 700, `${at}: ${k} am Start`);
+    for (const r of w.rocks) for (const g of w.gaps) assert.ok(r.x < g.x0 - 60 || r.x > g.x1 + 350, `${at}: Fels am Abgrund`);
+    for (const r of w.rails) for (let x = r.x0; x <= r.x1; x += 10) { const g = w.groundAt(x); assert.ok(g === null || g - (r.y0 + (r.y1 - r.y0) * (x - r.x0) / (r.x1 - r.x0)) > 20, `${at}: Schiene`); }
+    for (const c of w.coins) { const g = w.groundAt(c.x); assert.ok(g === null || c.y <= g - 20, `${at}: Münze im Boden`); }
+  }
+});
+
+test('Jede Map hat ihre Eigenheit: Geysire, viele Schienen, große Dünen', () => {
+  const sum = (id, f) => [1, 2, 3, 4].reduce((n, s) => { const w = new World(s, MAPS.find(m => m.id === id).course); w.ensure(FAR); return n + f(w); }, 0);
+  const rail = w => w.rails.reduce((n, r) => n + r.x1 - r.x0, 0), climb = w => { let n = 0; for (let x = 0; x < FAR; x += 10) if (w.slopeAt(x) < -0.15) n++; return n; };
+  assert.ok(sum('vulkan', w => w.vents.length) >= 16);
+  for (const id of ['berg', 'stadt', 'wueste']) assert.equal(sum(id, w => w.vents.length), 0);
+  assert.ok(sum('stadt', rail) > sum('berg', rail) * 1.8, `${sum('stadt', rail)} ${sum('berg', rail)}`);
+  assert.ok(sum('wueste', climb) > sum('berg', climb) * 1.8, `${sum('wueste', climb)} ${sum('berg', climb)}`);
+  for (const s of [1, 2, 3, 4]) { // nach einem Geysir bleibt genug Schnee zum Landen
+    const w = new World(s, MAPS.find(m => m.id === 'vulkan').course); w.ensure(FAR);
+    for (const v of w.vents) assert.ok(!w.gaps.some(g => g.x1 > v.x - 100 && g.x0 < v.x + 1500));
+    for (const v of w.vents) assert.ok(!w.rocks.some(k => k.x > v.x - 60 && k.x < v.x + 1850), `Fels in der Landezone ${s}`);
   }
 });

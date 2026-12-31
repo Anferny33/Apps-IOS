@@ -31,8 +31,8 @@
     </div>
     <button id="power" class="power" aria-label="Superkraft" disabled></button>
     <p id="hint" class="hint"></p>
-    <p id="toast" class="toast"></p>
   </div>
+  <p id="toast" class="toast" role="status"></p>
 
   <main id="menu" class="screen" data-on="menu">
     <header>
@@ -47,6 +47,7 @@
     <nav>
       <button class="ghost" id="toHeroes"><span class="swatch" id="face"></span>Figuren</button>
       <button class="ghost" id="toShop"><span class="swatch" id="swatch"></span>Boards</button>
+      <button class="ghost" id="toMaps"><span class="swatch place" id="place"></span>Maps</button>
       <button class="round" data-mute aria-label="Ton"></button>
       <button class="go capped" id="start">Los geht’s</button>
     </nav>
@@ -85,7 +86,7 @@
   <section id="shop" class="screen sheet" data-on="shop">
     <div class="shophead">
       <button class="ghost" id="back">Zurück</button>
-      <div class="tabs"><button id="tabHeroes">Figuren</button><button id="tabBoards">Boards</button></div>
+      <div class="tabs"><button id="tabHeroes">Figuren</button><button id="tabBoards">Boards</button><button id="tabMaps">Maps</button></div>
       <div class="purse"><span class="coin"></span><span data-purse></span></div>
     </div>
     <div class="boards" id="boards"></div>

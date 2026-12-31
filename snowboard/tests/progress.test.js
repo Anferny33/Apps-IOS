@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY } from '../js/progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap } from '../js/progress.js';
+import { MAPS } from '../js/maps.js';
 
 const mem = (init = {}) => ({ d: { ...init }, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); } });
 const stats = (o = {}) => ({ distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, ...o });
@@ -134,4 +135,15 @@ test('Es gibt eine Aufgabe für den Glider', () => {
   assert.match(missionText(m), /Glider/);
   assert.equal(missionProgress(m, { mounts: 3, flights: 0 }).done, false);
   assert.equal(missionProgress(m, { flights: 1 }).done, true);
+});
+
+test('Maps lassen sich kaufen, wählen und bleiben gespeichert; alte Spielstände starten am Schneeberg', () => {
+  const m = mem(), s = loadSave(m);
+  assert.equal(MAPS.length, 4); assert.equal(MAPS[0].price, 0); assert.equal(s.map, 'berg'); assert.deepEqual(s.maps, ['berg']);
+  const v = MAPS[1], b = buyMap({ ...s, coins: v.price + 3 }, v.id);
+  assert.equal(b.coins, 3); assert.equal(b.map, v.id); assert.equal(buyMap(b, v.id), b, 'schon im Besitz'); assert.equal(buyMap(s, v.id), s, 'zu teuer');
+  writeSave(m, b); assert.equal(loadSave(m).map, v.id);
+  assert.equal(selectMap(s, v.id), s); assert.equal(selectMap(b, 'berg').map, 'berg');
+  writeSave(m, { ...b, map: 'gibtsnicht', maps: ['gibtsnicht'] }); assert.equal(loadSave(m).map, 'berg');
+  assert.deepEqual(unlockAll(s).maps, MAPS.map(x => x.id));
 });

@@ -1,6 +1,5 @@
 // Kamera, Landschaft, Partikel und Einblendungen auf dem Canvas.
 import * as art from './art.js';
-import { ATLAS } from './atlas.js';
 import { STEP } from './world.js';
 import { Puppet, trailPoint } from './pose.js';
 
@@ -10,20 +9,14 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const FONT = '"Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif';
 
-// Vier Tageszeiten; dazwischen wird weich übergeblendet. Alles wird im Tageslicht gemalt und
-// am Ende mit `tint` multipliziert. Himmel und Sonne sind schon die fertigen Farben.
-const TIMES = [
-  { top: '#3f97df', low: '#f1f1e4', sun: '#fff6d8', tint: '#ffffff', night: 0 },
-  { top: '#8583bd', low: '#ffd596', sun: '#fff0b8', tint: '#ffe0c4', night: 0.2 },
-  { top: '#101d55', low: '#5684c4', sun: '#e8f0ff', tint: '#93a9e4', night: 1 },
-  { top: '#6f9ad6', low: '#ffd9cb', sun: '#ffeed0', tint: '#ffeaec', night: 0.08 },
-].map(t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])));
+const prepared = new Map(); // Farben je Map einmal in Zahlen umgewandelt
+const timesOf = look => prepared.get(look) ?? prepared.set(look, look.times.map(t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])))).get(look);
 
 const SETS = ['', '-dusk', '-night', '']; // welches gemalte Bild zu welcher Tageszeit gehört
 
 const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
-function paletteAt(distance) {
+function paletteAt(distance, TIMES) {
   const p = (distance / 750) % 4, i = Math.floor(p), f = clamp((p - i - 0.55) / 0.45, 0, 1), t = f * f * (3 - 2 * f);
   const a = TIMES[i], b = TIMES[(i + 1) % 4], out = {};
   for (const k in a) out[k] = Array.isArray(a[k]) ? a[k].map((v, j) => lerp(v, b[k][j], t)) : lerp(a[k], b[k], t);
@@ -32,25 +25,32 @@ function paletteAt(distance) {
 }
 
 /** Weicher Schneeball als kleines Bild, damit Pulverschnee keine harten Kanten hat. */
-function softDot() {
+function softDot([inner, mid, outer]) {
   const d = document.createElement('canvas'); d.width = d.height = 64;
   const c = d.getContext('2d'), g = c.createRadialGradient(28, 26, 2, 32, 32, 31);
-  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(240,247,255,.9)'); g.addColorStop(1, 'rgba(205,224,245,0)');
+  g.addColorStop(0, `rgba(${inner},1)`); g.addColorStop(0.55, `rgba(${mid},.9)`); g.addColorStop(1, `rgba(${outer},0)`);
   c.fillStyle = g; c.fillRect(0, 0, 64, 64);
   return d;
 }
 
 export class Renderer {
-  constructor(canvas) {
+  constructor(canvas, map) {
     this.canvas = canvas;
     this.c = canvas.getContext('2d', { alpha: false });
-    this.dot = softDot();
-    this.snow = this.c.createPattern(art.images.snow, 'repeat');
-    this.snow.setTransform(new DOMMatrix().scale(0.62));
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.flakes = Array.from({ length: 80 }, (_, i) => ({ x: hash(i), y: hash(i + 99), z: 0.35 + hash(i + 7) * 0.9 }));
-    this.reset();
+    this.setMap(map);
     this.resize();
+  }
+
+  /** Aussehen einer Map übernehmen; ihre Bilder müssen schon geladen sein. */
+  setMap(map) {
+    const look = this.look = map.look, tile = (img, k) => { const p = this.c.createPattern(img, 'repeat'); p.setTransform(new DOMMatrix().scale(k)); return p; };
+    this.map = map;
+    this.dot = softDot(look.dot);
+    this.snow = tile(art.images.snow, 0.62);
+    this.wall = look.wall ? tile(art.images.wall, 0.58) : null;
+    this.reset();
   }
 
   reset() {
@@ -82,9 +82,10 @@ export class Renderer {
     if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); }
     if (e.type === 'stomp') { this.puff(e.x, e.y, 30, 330); this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 70 + 200, -120 - Math.random() * 220, 0.7, 2 + Math.random() * 3, i % 2 ? '#ffe9a8' : '#b9a6ff', 500); }
     if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
+    if (e.type === 'geyser') { say('Geysir!', 'Halten für Backflips', '#ffd25a'); this.shake = 0.3; this.turbo = 1; for (let i = 0; i < 26; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10, (Math.random() - 0.3) * 260, -200 - Math.random() * 620, 0.6 + Math.random() * 0.5, 3 + Math.random() * 5, ['#ffd25a', '#ff8a24', 'snow'][i % 3], 700); }
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
-    if (e.type === 'gap') say('Abgrund!', `+${e.points}`);
+    if (e.type === 'gap') say(this.map.gap, `+${e.points}`);
     if (e.type === 'smash') { this.chunks(e.x, e.y); if (e.roar) return; this.shake = 0.3; if (game.active?.kind !== 'werfer') say('Zertrümmert!', `+${e.points}`); }
     if (e.type === 'hit') this.chunks(e.x, e.y);
     if (e.type === 'coin') for (let i = 0; i < 5; i++) this.add(e.x, e.y, (hash(i + this.t) - 0.5) * 220 + game.rider.vx * 0.6, -hash(i * 3 + this.t) * 200, 0.4, 2.5, '#ffd94f', 0);
@@ -101,7 +102,7 @@ export class Renderer {
   draw(game, dt, board, mode = 'run', hero = {}) {
     const c = this.c, r = game.rider, w = game.world;
     this.t += dt; this.dt = dt;
-    const pal = this.pal = paletteAt(game.stats.distance);
+    const pal = this.pal = paletteAt(game.stats.distance, timesOf(this.look));
     this.updateCamera(game, dt, mode);
     const { x: cx, y: cy, viewH } = this.cam, scale = this.h / viewH, viewW = this.w / scale;
 
@@ -142,12 +143,15 @@ export class Renderer {
     let wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
     if (r.mount === 'glider') wantH = Math.max(wantH, 560);
     if (this.moon > 0) wantH = Math.max(wantH, alt * 1.38 + 90); // beim Mondsprung bleibt die Piste im Bild
+    // Bei sehr hohen Flügen schon beim Abheben so weit herauszoomen, dass die Piste im Bild bleibt.
+    const rise = r.state === 'air' ? Math.max(0, w.slopeAt(r.x) * r.vx - r.vy) : 0, peak = alt + rise * rise / 2600, high = peak > 330;
+    if (high) wantH = Math.max(wantH, peak * 1.38 + 90);
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y };
     const ease = s => 1 - Math.exp(-dt * s);
-    cam.viewH = lerp(cam.viewH, wantH, ease(2.6));
+    cam.viewH = lerp(cam.viewH, wantH, ease(high ? 5 : 2.6));
     cam.anchor = lerp(cam.anchor, mode === 'menu' ? 0.3 : lead < 420 ? 0.4 : 0.27, ease(1.4));
     if (game.over && game.overReason === 'gap') return;
-    const focus = Math.min(ground, r.y + 90);
+    const focus = Math.min(ground, Math.max(r.y + 90, ground - cam.viewH * 0.42)); // so tief, dass die Piste unten im Bild liegt
     cam.focus += (focus - cam.focus) * ease(11);
     cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.3);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
@@ -165,7 +169,7 @@ export class Renderer {
         const s = 0.8 + hash(i + 3) * 1.4; c.fillRect(hash(i) * w, hash(i + 50) * h * 0.55, s, s);
       }
       // Nordlicht
-      for (let b = 0; b < 2; b++) {
+      for (let b = 0; b < (this.look.aurora ? 2 : 0); b++) {
         const a = (pal.night - 0.3) * 0.4, gy = h * (0.12 + b * 0.09), ag = c.createLinearGradient(0, gy, 0, gy + h * 0.26);
         ag.addColorStop(0, 'rgba(91,240,184,0)'); ag.addColorStop(0.35, b ? 'rgba(120,150,255,.8)' : 'rgba(91,240,184,.9)'); ag.addColorStop(1, 'rgba(91,240,184,0)');
         c.globalAlpha = a; c.fillStyle = ag; c.beginPath();
@@ -197,7 +201,7 @@ export class Renderer {
     for (let i = 0; i < 6; i++) {
       const z = 0.45 + hash(i + 4) * 0.55, span = w + h * 1.6, px = ((hash(i + 20) * span - this.t * 5 * z - (this.cam.x ?? 0) * 0.014 * z) % span + span) % span - h * 0.8;
       c.globalAlpha = (0.5 + z * 0.45) * (1 - pal.night * 0.72);
-      this.at(px, h * (0.08 + hash(i + 40) * 0.27), () => art.sprite(c, `cloud${i % 4}`, h * 0.00062 * z));
+      this.at(px, h * (0.08 + hash(i + 40) * 0.27), () => { c.globalAlpha *= this.look.clouds ?? 1; art.sprite(c, `cloud${i % 4}`, h * 0.00062 * z); });
     }
     c.globalAlpha = 1;
   }
@@ -216,7 +220,7 @@ export class Renderer {
   }
 
   haze(pal, y0, y1, a) {
-    const c = this.c, g = c.createLinearGradient(0, y0, 0, y1), mist = pal.low.map((v, i) => lerp(v, [226, 238, 250][i], 0.5 * (1 - pal.night)));
+    const c = this.c, g = c.createLinearGradient(0, y0, 0, y1), mist = pal.low.map((v, i) => lerp(v, this.look.mist[i], 0.5 * (1 - pal.night)));
     g.addColorStop(0, rgb(mist, 0)); g.addColorStop(1, rgb(mist, a));
     c.fillStyle = g; c.fillRect(0, y0, this.w, this.h - y0);
   }
@@ -225,7 +229,7 @@ export class Renderer {
     const { h } = this, lift = -clamp((this.cam.viewH - 425) * 0.05, -4, 40);
     this.layer(pal, 'far', cx * 0.035, h * 0.2 - lift * 0.4, h * 0.62);
     this.haze(pal, h * 0.36, h * 0.7, 0.75 - pal.night * 0.3);
-    this.gondola(pal, cx);
+    if (this.look.gondola) this.gondola(pal, cx);
     this.layer(pal, 'forest', cx * 0.12 + 300, h * 0.55 - lift, h * 0.5);
     this.haze(pal, h * 0.52, h * 0.95, 0.6 - pal.night * 0.3);
   }
@@ -265,10 +269,15 @@ export class Renderer {
         c.lineTo(p[p.length - 2], bottom); c.fill();
       }
     };
+    const { shade, edge, track, cliff } = this.look;
     layer(this.snow, 0, 0);
-    layer('rgba(120,164,214,.09)', 22, 8); layer('rgba(112,156,210,.08)', 58, 14); layer('rgba(100,146,204,.09)', 110, 20); layer('rgba(84,132,196,.12)', 180, 26);
+    if (this.wall) { // Hausfassade unter einer Schneedecke
+      layer(this.wall, 52, 7); layer('rgba(14,10,44,.28)', 52, 7); layer('rgba(14,10,44,.25)', 190, 0);
+      c.strokeStyle = 'rgba(24,18,60,.55)'; c.lineWidth = 7;
+      for (const p of runs) { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1] + 55 + Math.sin(p[i] * 0.011 + 52) * 7 + Math.sin(p[i] * 0.027) * 2.8); c.stroke(); }
+    } else for (const [a, dy, wob] of [[0.09, 22, 8], [0.08, 58, 14], [0.09, 110, 20], [0.12, 180, 26]]) layer(`rgba(${shade},${a})`, dy, wob);
     // Lichtkante auf der Piste, darunter ein Hauch Schatten
-    for (const [col, lw, dy] of [['rgba(136,176,220,.18)', 9, 9], ['#ffffff', 7, 3]]) {
+    for (const [col, lw, dy] of [[edge[0], 9, 9], [edge[1], 7, 3]]) {
       c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.lineCap = 'butt';
       for (const p of runs) { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1] + dy); c.stroke(); }
     }
@@ -278,26 +287,33 @@ export class Renderer {
       if (g.x1 < cx || g.x0 > cx + vw) continue;
       for (const [x, y, d] of [[g.x0, g.y0, -1], [g.x1, g.y1, 1]]) {
         const ice = c.createLinearGradient(x, 0, x + d * 34, 0);
-        ice.addColorStop(0, 'rgba(70,118,186,.85)'); ice.addColorStop(0.35, 'rgba(128,178,226,.55)'); ice.addColorStop(1, 'rgba(160,200,236,0)');
-        c.fillStyle = ice; c.beginPath(); c.moveTo(x, y + 7);
+        ice.addColorStop(0, `rgba(${cliff[0]},.85)`); ice.addColorStop(0.35, `rgba(${cliff[1]},.55)`); ice.addColorStop(1, `rgba(${cliff[2]},0)`);
+        c.fillStyle = ice;
+        if (this.wall) { c.fillRect(d < 0 ? x - 16 : x, y + 50, 16, 900); continue; } // Hauskante
+        c.beginPath(); c.moveTo(x, y + 7);
         for (let i = 0; i <= 12; i++) c.lineTo(x + d * (16 + hash(i + g.x0) * 20), y + 12 + i * 34);
         c.lineTo(x, y + 420); c.fill();
       }
     }
     // Fahrspur
-    c.strokeStyle = 'rgba(122,164,212,.6)'; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath();
+    c.strokeStyle = track; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath();
     let pen = false;
     for (const p of this.trail) { if (!p) { pen = false; continue; } pen ? c.lineTo(p.x, p.y + 2) : c.moveTo(p.x, p.y + 2); pen = true; }
     c.stroke();
   }
 
   gapsBack(w, pal, cx, vw, cy, vh) {
-    const c = this.c;
+    const c = this.c, [mid, deep] = this.look.abyss;
     for (const g of w.gaps) {
       if (g.x1 < cx || g.x0 > cx + vw) continue;
       const top = Math.max(g.y0, g.y1) - 10, grad = c.createLinearGradient(0, top, 0, top + 260);
-      grad.addColorStop(0, 'rgba(12,26,66,0)'); grad.addColorStop(0.35, 'rgba(12,26,66,.75)'); grad.addColorStop(1, 'rgba(7,14,42,1)');
+      grad.addColorStop(0, `rgba(${mid},0)`); grad.addColorStop(0.35, `rgba(${mid},.75)`); grad.addColorStop(1, `rgba(${deep},1)`);
       c.fillStyle = grad; c.fillRect(g.x0 - 6, top, g.x1 - g.x0 + 12, cy + vh + 40 - top);
+      if (this.look.lava) for (const [dy, col] of [[0, '#c8330c'], [9, '#ff7a1c'], [24, '#ffc23d'], [44, '#ff8f24']]) { // brodelnde Oberfläche
+        c.fillStyle = col; c.beginPath(); c.moveTo(g.x0 - 6, cy + vh + 40);
+        for (let x = g.x0 - 6; x <= g.x1 + 18; x += 12) c.lineTo(Math.min(x, g.x1 + 6), top + 62 + dy + Math.sin(x * 0.045 + this.t * 2.6 + dy) * 6 + Math.sin(x * 0.11 - this.t * 3.4) * 3);
+        c.lineTo(g.x1 + 6, cy + vh + 40); c.fill();
+      }
     }
   }
 
@@ -319,18 +335,20 @@ export class Renderer {
   }
 
   objects(w, pal, cx, vw) {
-    const c = this.c, seen = x => x > cx - 90 && x < cx + vw + 90;
+    const c = this.c, seen = x => x > cx - 90 && x < cx + vw + 90, look = this.look.rail;
+    for (const v of w.vents) if (seen(v.x)) this.at(v.x, v.y + 13, () => art.geyser(c, this.t + v.x), Math.atan(w.slopeAt(v.x)));
     for (const r of w.rails) {
       if (r.x1 < cx || r.x0 > cx + vw) continue;
-      const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / 90);
+      const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / (look.every ?? 90)), neon = look.neon?.[Math.floor(hash(r.x0) * 3)];
       c.lineCap = 'butt';
       for (let i = 0; i <= n; i++) {
         const x = r.x0 + 6 + (r.x1 - r.x0 - 12) * i / n, g = w.groundAt(x);
         if (g == null) continue;
-        for (const [col, lw] of [['#3a2f48', 7], ['#7d88a8', 4.4]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x, r.y0 + k * (x - r.x0)); c.lineTo(x, g + 5); c.stroke(); }
+        for (const [col, lw] of [[look.post[0], look.post[2]], [look.post[1], look.post[2] * 0.63]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x, r.y0 + k * (x - r.x0)); c.lineTo(x, g + 5); c.stroke(); }
       }
       c.lineCap = 'round';
-      for (const [col, lw, dy] of [['#3a2130', 10.5, 4], ['#cf3a50', 8, 4], ['#8f2440', 2.4, 6.4], ['#ffc9c4', 2, 1.8]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(r.x0, r.y0 + dy); c.lineTo(r.x1, r.y1 + dy); c.stroke(); }
+      const beam = look.beam ?? [[`${neon}2e`, 30, 4], [`${neon}55`, 18, 4], ['#1c1838', 11, 4], [neon, 8, 4], ['#ffffff', 2.6, 3]];
+      for (const [col, lw, dy] of beam) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(r.x0, r.y0 + dy); c.lineTo(r.x1, r.y1 + dy); c.stroke(); }
     }
     for (const k of w.rocks) if (!k.hit && seen(k.x)) this.at(k.x, k.y, () => art.rock(c, k.size, k.x), Math.atan(w.slopeAt(k.x)) * 0.5);
     for (const m of w.mounts) {
@@ -496,7 +514,7 @@ export class Renderer {
       p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       const f = p.life / p.max; c.globalAlpha = Math.min(1, f * 1.6);
       if (p.color === 'snow') { const q = p.size * (2.4 - f); c.drawImage(this.dot, p.x - q, p.y - q, q * 2, q * 2); continue; }
-      c.fillStyle = p.color === 'rock' ? '#7d8799' : p.color;
+      c.fillStyle = p.color === 'rock' ? this.look.rubble : p.color;
       c.beginPath(); c.arc(p.x, p.y, p.size, 0, TAU); c.fill();
     }
     c.globalAlpha = 1;
@@ -510,7 +528,8 @@ export class Renderer {
     const gy = x => w.groundAt(x) ?? (w.gapAt(x)?.y0 ?? 0);
     // Die Front lehnt nach hinten: jede höhere Reihe liegt weiter zurück.
     const base = gy(ax), rows = clamp(Math.ceil((base - cy) / 74) + 1, 3, 9), back = row => ax - 150 - row * 34;
-    c.fillStyle = this.snow; c.beginPath(); c.moveTo(back(rows), cy - 60); c.lineTo(cx - 60, cy - 60);
+    const { mass, spray } = this.look;
+    c.fillStyle = mass ?? this.snow; c.beginPath(); c.moveTo(back(rows), cy - 60); c.lineTo(cx - 60, cy - 60);
     for (let x = cx - 60; x < ax - 150; x += 24) c.lineTo(x, gy(x) + 14);
     c.lineTo(ax - 150, gy(ax - 150) + 14); c.fill();
     for (let row = rows - 1; row >= 0; row--) {
@@ -521,7 +540,7 @@ export class Renderer {
         this.at(x, y, () => art.sprite(c, `puff${i % 4}`, s), Math.sin(t * 2.4 + i * 1.3) * 0.09);
       }
     }
-    if (dt && Math.random() < 0.8) this.add(ax + 40, gy(ax + 40) - Math.random() * 160, 260 + Math.random() * 320, -Math.random() * 220, 0.5 + Math.random() * 0.5, 4 + Math.random() * 9, 'snow', 420);
+    if (dt && Math.random() < 0.8) this.add(ax + 40, gy(ax + 40) - Math.random() * 160, 260 + Math.random() * 320, -Math.random() * 220, 0.5 + Math.random() * 0.5, (4 + Math.random() * 9) * (this.look.lava ? 0.5 : 1), spray[Math.floor(Math.random() * spray.length)], 420);
   }
 
   /** Lichter, die nach der Abendtönung leuchten: Hüttenfenster, Scheinwerfer, Münzen. */
@@ -530,12 +549,12 @@ export class Renderer {
     const glow = (x, y, rad, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgb(col, a * k)); g.addColorStop(1, rgb(col, 0)); c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
     c.globalCompositeOperation = 'lighter';
     for (const d of w.decor) if (d.kind === 'cabin' && seen(d.x)) {
-      const low = Math.max(d.y, w.groundAt(d.x + 46) ?? d.y), [wx, wy] = ATLAS.cabin.window;
+      const low = Math.max(d.y, w.groundAt(d.x + 46) ?? d.y), [wx, wy] = art.cut('cabin').window;
       glow(d.x + wx, low + 3 + wy, 46, [255, 170, 60], 0.5);
     }
     for (const o of w.coins) if (!o.taken && seen(o.x)) glow(o.x, o.y, 22, [255, 190, 60], 0.4);
     if (r.mount === 'snowmobile' && r.state !== 'dead') this.at(r.x, r.y - 38, () => {
-      c.translate(ATLAS.sled.lamp[0], 40 + ATLAS.sled.lamp[1]);
+      c.translate(art.cut('sled').lamp[0], 40 + art.cut('sled').lamp[1]);
       for (const [open, a] of [[0.2, 0.1], [0.13, 0.12], [0.06, 0.14]]) { // drei Kegel ineinander geben einen weichen Rand
         const g = c.createRadialGradient(0, 0, 4, 0, 0, 260); g.addColorStop(0, `rgba(255,226,160,${a * k})`); g.addColorStop(1, 'rgba(255,226,160,0)');
         c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 260, 0.06 - open, 0.06 + open); c.fill();
@@ -546,11 +565,11 @@ export class Renderer {
   }
 
   snowfall(dt, r, mode) {
-    const c = this.c, { w, h } = this, v = mode === 'run' && r.state !== 'dead' ? r.vx : 40;
-    c.fillStyle = '#fff';
+    const c = this.c, { w, h } = this, v = mode === 'run' && r.state !== 'dead' ? r.vx : 40, { color, fall, size, alpha } = this.look.flakes;
+    c.fillStyle = color;
     for (const f of this.flakes) {
-      f.x = ((f.x - (v * 0.35 * f.z + 14) * dt / w) % 1 + 1) % 1; f.y = (f.y + (38 + 46 * f.z) * dt / h) % 1;
-      c.globalAlpha = 0.35 + f.z * 0.4; c.beginPath(); c.arc(f.x * w, f.y * h, f.z * 1.9, 0, TAU); c.fill();
+      f.x = ((f.x - (v * 0.35 * f.z + 14) * dt / w) % 1 + 1) % 1; f.y = ((f.y + (38 + 46 * f.z) * fall * dt / h) % 1 + 1) % 1;
+      c.globalAlpha = (0.35 + f.z * 0.4) * alpha; c.beginPath(); c.arc(f.x * w, f.y * h, f.z * size, 0, TAU); c.fill();
     }
     c.globalAlpha = 1;
   }

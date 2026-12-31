@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MAPS } from '../js/maps.js';
 import { Game, UNITS_PER_M } from '../js/game.js';
 import { botControl, runBot } from './bot.js';
 
@@ -8,7 +9,7 @@ const DT = 1 / 120;
 /** Gerader Hang ohne Hindernisse, in den Tests einzelne Dinge gesetzt werden. */
 function slopeWorld(extra = {}) {
   const w = {
-    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [],
+    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [],
     ensure() {}, trim() {},
     gapAt(x) { return this.gaps.find(g => x > g.x0 && x < g.x1) ?? null; },
     groundAt(x) { return this.gapAt(x) ? null : x * 0.32; },
@@ -610,4 +611,39 @@ test('Wer vom Yeti in den Glider steigt, lässt ihn sichtbar zurück', () => {
   const g = make(); run(g, 1); g.rider.mount = 'yeti'; g.world.mounts = [drone(g.rider.x + 150)]; g.press(); g.release();
   const ev = run(g, 1.5, y => y.rider.mount === 'glider');
   assert.equal(ev.find(e => e.type === 'mount').from, 'yeti');
+});
+
+const vent = x => ({ x, y: x * 0.32 });
+test('Ein Geysir schleudert hoch, ohne Tippen und genug für zwei Backflips', () => {
+  const g = make({ vents: [vent(600)] }); let top = 0;
+  const ev = run(g, 6, y => { if (y.rider.state === 'air') top = Math.max(top, y.line(y.rider.x).y - y.rider.y); return y.stats.distance * 25 > 640 && y.rider.state === 'ground'; });
+  assert.ok(has(ev, 'geyser')); assert.ok(top > 380 && top < 480, `${top}`); assert.equal(g.stats.crashes, 0);
+  const f = make({ vents: [vent(600)] }); run(f, 6, y => y.rider.airTime > 0.05 && y.rider.x > 600);
+  f.press(); run(f, 1.7, y => y.rider.flips >= 2 || y.rider.state !== 'air'); f.release();
+  assert.ok(f.rider.flips >= 2, `${f.rider.flips}`);
+});
+
+test('Auch flach darüber springen löst den Geysir aus, hoch darüber fliegen nicht', () => {
+  const g = make({ vents: [vent(600)] }); g.rider.x = 560; g.rider.y = 560 * 0.32 - 40; g.rider.state = 'air'; g.rider.vx = 500; g.rider.vy = 160;
+  assert.ok(has(run(g, 0.3), 'geyser'));
+  const h = make({ vents: [vent(600)] }); h.rider.x = 560; h.rider.y = 560 * 0.32 - 220; h.rider.state = 'air'; h.rider.vx = 500; h.rider.vy = 160;
+  assert.ok(!has(run(h, 0.15), 'geyser'));
+});
+
+test('Bots fahren auf jeder Map weit, mit jeder Superkraft und ohne hängen zu bleiben', () => {
+  const powers = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer'];
+  for (const { id } of MAPS) {
+    let sum = 0, geysers = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const g = new Game({ seed, map: id, power: powers[seed % 6] });
+      for (let i = 0; i < 60 * 120 && !g.over; i++) {
+        if (g.goodMoment) g.usePower();
+        botControl(g); g.step(DT); geysers += g.drainEvents().filter(e => e.type === 'geyser').length;
+        assert.ok(Number.isFinite(g.rider.x + g.rider.y) && g.rider.speed >= 0);
+      }
+      sum += g.stats.distance;
+    }
+    assert.ok(sum / 12 > 900, `${id}: ${sum / 12}`);
+    assert.equal(geysers > 5, id === 'vulkan', `${id}: ${geysers}`);
+  }
 });

@@ -1,6 +1,7 @@
 // Spielregeln und Fahrphysik. Kein DOM; Darstellung und Ton lesen den Zustand
 // und die Ereignisse aus drainEvents().
-import { World } from './world.js';
+import { World, GEYSER } from './world.js';
+import { mapOf } from './maps.js';
 
 export const UNITS_PER_M = 25;
 const G = 1300;
@@ -54,8 +55,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null } = {}) {
-    this.world = world ?? new World(seed);
+  constructor({ seed = 1, board = {}, world, power = null, map = 'berg' } = {}) {
+    this.world = world ?? new World(seed, mapOf(map).course);
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
     this.time = 0;
@@ -260,6 +261,18 @@ export class Game {
     this.emit('smash', { x: k.x, y: k.y, points: 50 * this.mult, roar: this.active?.kind === 'bruell' });
   }
 
+  /** Ein Geysir unter dem Board wirft hoch, auch wenn man flach darüber springt. */
+  touchVents(from) {
+    const r = this.rider;
+    for (const v of this.world.vents) {
+      if (v.x > r.x) break;
+      if (v.x <= from || r.mount === 'glider' || this.active?.kind === 'schirm' || !['ground', 'air'].includes(r.state) || r.y < v.y - 110) continue;
+      this.takeOff();
+      r.vy = this.world.slopeAt(v.x) * r.vx - GEYSER; r.jumped = true; r.ghost = false;
+      this.emit('geyser', { x: v.x, y: v.y });
+    }
+  }
+
   jump() {
     const r = this.rider;
     if (r.state === 'grind') this.endGrind();
@@ -293,11 +306,13 @@ export class Game {
     this.stepPower(dt);
     this.stepShots(dt);
 
+    const from = r.x;
     if (r.state === 'ground') this.stepGround(dt);
     else if (r.state === 'air') this.stepAir(dt);
     else if (r.state === 'grind') this.stepGrind(dt);
     else if (r.state === 'crash') this.stepCrash(dt);
 
+    this.touchVents(from);
     if (!this.over) this.touchObjects(dt);
     if (!this.over) this.stepAvalanche(dt);
 

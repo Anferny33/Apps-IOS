@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ATLAS } from '../js/atlas.js';
+import { ATLAS, MAP_ATLAS } from '../js/atlas.js';
 import * as art from '../js/art.js';
 import { POSES } from '../js/pose.js';
 import { BOARDS, HEROES } from '../js/progress.js';
+import { MAPS } from '../js/maps.js';
+import { existsSync } from 'node:fs';
 
 /** Zeichenfläche, die nur mitschreibt, welche Ausschnitte benutzt werden. */
 function recorder() {
@@ -38,9 +40,25 @@ test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
   assert.ok(used.every(u => u.to.every(Number.isFinite)));
 });
 
+test('Jede weitere Map tauscht genau ihre eigenen Gegenstände aus', () => {
+  for (const { id, look } of MAPS) {
+    art.useTheme(id, look);
+    const { c, used } = recorder(), own = MAP_ATLAS[id] ?? {};
+    for (let i = 0; i < 40; i++) { art.pine(c, 1, i * 37.5); art.rock(c, 1, i * 37.5); }
+    for (const f of ['cabin', 'snowman', 'fence', 'warning']) art[f](c);
+    for (let i = 0; i < 4; i++) art.sprite(c, `puff${i}`);
+    if (look.lava) art.geyser(c, 0.4);
+    const key = s => `${s.x},${s.y},${s.w},${s.h}`, hit = new Set(used.map(key));
+    for (const [n, s] of Object.entries(own)) assert.ok(hit.has(key(s)), `${id}: ${n} fehlt`);
+    if (id !== 'berg') assert.equal(hit.size, Object.keys(own).length, id);
+    for (const n of ['far', 'forest', 'snow']) assert.ok(existsSync(new URL(`../assets/${id === 'berg' ? '' : `${id}-`}${n}.webp`, import.meta.url)), `${id}-${n}`);
+    assert.ok(existsSync(new URL(`../assets/map-${id}.webp`, import.meta.url)));
+  }
+  art.useTheme('berg', MAPS[0].look);
+});
+
 test('Die Ausschnitte überlappen sich nicht', () => {
-  const all = Object.entries(ATLAS);
-  for (const [a, p] of all) for (const [b, q] of all) {
+  for (const all of [ATLAS, ...Object.values(MAP_ATLAS)].map(Object.entries)) for (const [a, p] of all) for (const [b, q] of all) {
     if (a < b) assert.ok(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, `${a} und ${b}`);
   }
 });

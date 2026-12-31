@@ -5,8 +5,10 @@ export const STEP = 10;
 const START_X = -2000;
 const START_SLOPE = 0.3;
 const FREE_START = 900;
+/** Schwung, mit dem ein Geysir nach oben wirft. */
+export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor'];
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents'];
 
 export function createRng(seed) {
   let a = seed >>> 0;
@@ -22,7 +24,9 @@ export function createRng(seed) {
 const smooth = t => t * t * (3 - 2 * t);
 
 export class World {
-  constructor(seed = 1) {
+  /** course: Eigenheiten einer Map aus maps.js; ohne Angaben entsteht der Schneeberg. */
+  constructor(seed = 1, course = {}) {
+    this.course = course;
     this.rng = createRng(seed);
     this.base = START_X / STEP; // Index des ersten gespeicherten Punkts
     this.heights = [START_X * START_SLOPE];
@@ -36,7 +40,7 @@ export class World {
     this.nextDuckX = 0;
     this.nextGliderX = 9000;
     this.nextKind = this.rng() < 0.5 ? 'yeti' : 'snowmobile';
-    this.intro = ['kicker', 'rocks', 'duck', 'rail', 'kicker', 'glider'];
+    this.intro = [...(course.intro ?? ['kicker', 'rocks', 'duck', 'rail', 'kicker', 'glider'])];
     this.emit(-START_X + FREE_START, START_SLOPE);
     this.coinLine(420, 8);
     this.scatter(START_X);
@@ -127,13 +131,16 @@ export class World {
     if (x > this.nextMountX) return 'mountSegment';
     if (x > this.nextGliderX) return 'gliderSegment';
     if (x > this.nextDuckX) return 'duckSegment';
+    const own = this.course.weights ?? {};
     const w = [
       ['rollSegment', 2.4 - hard],
       ['kickerSegment', 3],
       ['rocksSegment', 2 + 1.5 * hard],
       ['railSegment', 2.2],
-      ['gapSegment', x > 5000 ? 1 + 1.6 * hard : 0],
-    ].filter(([k]) => k !== this.last && !(k === 'gapSegment' && this.last === 'kickerSegment'));
+      ['gapSegment', x > (this.course.gapFrom ?? 5000) ? 1 + 1.6 * hard : 0],
+      ['geyserSegment', 0],
+      ['duneSegment', 0],
+    ].map(([k, v]) => [k, v ? v * (own[k] ?? 1) : k === 'gapSegment' ? 0 : own[k] ?? 0]).filter(([k, v]) => v > 0 && k !== this.last && !(k === 'gapSegment' && ['kickerSegment', 'geyserSegment'].includes(this.last)));
     let r = this.rng() * w.reduce((s, e) => s + e[1], 0);
     for (const [k, v] of w) if ((r -= v) <= 0) return k;
     return w[0][0];
@@ -161,6 +168,34 @@ export class World {
     this.emit(180, 0.32);
   }
 
+  /** Vulkan: ein Geysir wirft den Fahrer hoch, danach bleibt die Piste lange frei. */
+  geyserSegment() {
+    this.emit(260, 0.3);
+    const x = this.endX, slope = this.s;
+    this.vents.push({ x, y: this.h });
+    this.lastLip = x + 400; // man fliegt weiter als über eine Schanze
+    this.emit(700, 0.36);
+    this.emit(900, 0.34);
+    this.coinArc(x, this.groundAt(x), slope, 15, GEYSER, 1.6);
+  }
+
+  /** Wüste: hohe Dünen hintereinander, manche mit scharfer Kante. */
+  duneSegment(hard) {
+    const n = 2 + Math.floor(this.rng() * 2);
+    for (let i = 0; i < n; i++) {
+      this.emit(this.range(340, 440), this.range(0.68, 0.84));
+      this.emit(this.range(260, 340), this.range(-0.32, -0.2));
+      if (this.rng() < 0.55) {
+        this.emit(40, this.s);
+        this.coinArc(this.endX, this.h, this.s, 7, this.rng() < 0.5 ? 380 : 0);
+        this.s = 0.8;
+        this.emit(360, 0.5);
+      } else { this.coinLine(this.endX - 150, 5); this.emit(220, 0.5); }
+      this.lastLip = this.endX;
+    }
+    this.emit(200, 0.32);
+  }
+
   rocksSegment(hard) {
     this.emit(300, this.range(0.26, 0.4));
     const n = 1 + Math.floor(this.rng() * (1.6 + 1.6 * hard));
@@ -174,13 +209,14 @@ export class World {
 
   railSegment(hard) {
     this.emit(200, 0.3);
-    const n = 1 + Math.floor(this.rng() * 2.2);
+    const { min = 380, max = 760, more = 0, cutFrom = 0.12, cut: often = 0.45 } = this.course.rail ?? {};
+    const n = 1 + Math.floor(this.rng() * 2.2 + more);
     for (let i = 0; i < n; i++) {
-      const slope = this.s, x0 = this.endX + 40, len = Math.round(this.range(380, 760));
+      const slope = this.s, x0 = this.endX + 40, len = Math.round(this.range(min, max));
       const y0 = this.h + slope * 40 - 50, y1 = y0 + slope * len;
       this.rails.push({ x0, y0, x1: x0 + len, y1 });
       if (this.rng() < 0.75) for (let c = 80; c < len - 40; c += 62) this.addCoin(x0 + c, y0 + slope * c - 30);
-      const cut = hard > 0.12 && this.rng() < 0.45 && this.endX + 200 - this.lastLip >= RUNOUT;
+      const cut = hard > cutFrom && this.rng() < often && this.endX + 200 - this.lastLip >= RUNOUT;
       if (cut) {
         // Schiene über einem Abgrund
         this.emit(200, slope);
@@ -255,8 +291,8 @@ export class World {
   }
 
   /** Münzen entlang einer Flugbahn mit Absprungtempo 500 und Sprungimpuls `jump`. */
-  coinArc(x, y, slope, n, jump) {
-    const vx = 500, vy = slope * vx - jump, T = (jump ? 0.95 : 0.55) / n;
+  coinArc(x, y, slope, n, jump, time = jump ? 0.95 : 0.55) {
+    const vx = 500, vy = slope * vx - jump, T = time / n;
     for (let i = 1; i <= n; i++) {
       const t = i * T;
       this.addCoin(x + vx * t, y - 26 + vy * t + 650 * t * t);
@@ -264,12 +300,12 @@ export class World {
   }
 
   scatter(from) {
-    const added = [];
-    for (let x = from + this.range(20, 120); x < this.endX - 10; x += this.range(50, 260)) {
+    const added = [], wide = this.course.spacing ?? 1;
+    for (let x = from + this.range(20, 120); x < this.endX - 10; x += this.range(50, 260) * wide) {
       const y = this.groundAt(x);
       if (y == null || Math.abs(this.slopeAt(x)) > 0.6) continue;
       const near = o => Math.abs(o.x - x) < 90;
-      if (this.mounts.some(near) || this.decor.some(d => d.kind === 'warning' && Math.abs(d.x - x) < 50)) continue;
+      if (this.mounts.some(near) || this.vents.some(near) || this.decor.some(d => d.kind === 'warning' && Math.abs(d.x - x) < 50)) continue;
       const r = this.rng();
       const kind = r < 0.86 ? 'pine' : r < 0.91 ? 'cabin' : r < 0.96 ? 'snowman' : 'fence';
       added.push({ x, y, kind, size: this.range(0.7, 1.5) });

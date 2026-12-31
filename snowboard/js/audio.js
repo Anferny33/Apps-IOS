@@ -91,6 +91,7 @@ export class Sound {
       case 'gliderEnd': this.sweep(1800, 300, 0.6, 0.4); this.tone('triangle', 660, 330, 0.25, 0.14); break;
       case 'shot': this.sweep(900, 260, 0.3, 0.55); this.tone('square', 190, 70, 0.14, 0.16); break;
       case 'blast': this.burst('lowpass', 520, 0.45, 1); this.tone('sine', 140, 40, 0.35, 0.3); break;
+      case 'geyser': this.sweep(240, 2400, 0.9, 0.8); this.tone('sine', 70, 190, 0.5, 0.26); break;
       case 'stomp': this.burst('lowpass', 240, 0.4, 1); this.tone('sine', 120, 45, 0.35, 0.3); break;
       case 'freeze': this.burst('highpass', 4200, 0.35, 0.3); break;
       case 'boost': this.sweep(500, 3600, 0.55, 0.5); this.tone('sine', 220, 880, 0.35, 0.14); break;

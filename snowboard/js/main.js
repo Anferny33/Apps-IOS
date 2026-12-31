@@ -3,7 +3,8 @@ import { Game, POWERS } from './game.js';
 import { loadArt, sprite, rider } from './art.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY } from './progress.js';
+import { MAPS, mapOf } from './maps.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap } from './progress.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 120;
@@ -22,11 +23,13 @@ let save = profile(test), other = null; // other: der gerade nicht benutzte Spie
 let game, screen = 'menu', acc = 0, last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
 // Ohne die Bilder gibt es nichts zu sehen: erst laden, dann das Startbild zeigen.
-try { await loadArt(); } catch {
+try {
+  (await loadArt(mapOf(save.map)).catch(() => { save = { ...save, map: MAPS[0].id }; return loadArt(MAPS[0]); }))();
+} catch {
   document.getElementById('loading').textContent = 'Die Bilder konnten nicht geladen werden. Prüfe die Verbindung und öffne das Spiel neu.';
   throw new Error('Bilder fehlen');
 }
-const view = new Renderer($('view')), sound = new Sound();
+const view = new Renderer($('view'), mapOf(save.map)), sound = new Sound();
 sound.setMuted(save.muted);
 
 const board = () => BOARDS.find(b => b.id === save.board), hero = () => HEROES.find(h => h.id === save.hero);
@@ -38,10 +41,29 @@ const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods, power: hero().power });
+  game = new Game({ seed, board: board().mods, power: hero().power, map: view.map.id });
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
   view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
+}
+
+/** Zur gewählten Map wechseln, sobald ihre Bilder da sind; kommen sie nicht, bleibt die bisherige. */
+let trip = 0;
+async function travel() {
+  const map = mapOf(save.map), mine = ++trip;
+  const wait = on => { $('start').disabled = on; $('start').textContent = on ? 'Lädt …' : 'Los geht’s'; };
+  wait(map !== view.map);
+  if (map === view.map) return;
+  try {
+    const swap = await Promise.race([loadArt(map), new Promise((_, no) => setTimeout(no, 10000))]);
+    if (mine !== trip) return; // inzwischen wurde eine andere gewählt
+    swap(); view.setMap(map); newGame(); stale = true;
+  } catch {
+    if (mine !== trip) return;
+    persist({ ...save, map: view.map.id }); refresh(); renderShop();
+    toast('Diese Map konnte nicht geladen werden.'); setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 3000);
+  }
+  wait(false);
 }
 
 function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } }
@@ -74,7 +96,7 @@ function refresh() {
   $('test').setAttribute('aria-pressed', test); $('test').textContent = test ? 'Testmodus: alles frei' : 'Testmodus: aus';
   const b = board();
   $('best').textContent = save.best ? `Rekord ${num(save.best)}` : 'Fahr der Lawine davon.';
-  $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero()));
+  $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero())); $('place').style.backgroundImage = `url(assets/map-${save.map}.webp)`;
   $('power').replaceChildren(emblem(hero().power, 58)); $('power').classList.add('has');
   document.querySelectorAll('[data-purse]').forEach(e => { e.textContent = num(save.coins); });
   document.querySelectorAll('[data-missions]').forEach(ul => renderMissions(ul, save.missions, game.stats));
@@ -84,16 +106,22 @@ function refresh() {
   });
 }
 
+const face = b => { const body = heroPicture(b); body.className = 'body'; return [body, emblem(b.power, 58)]; };
+const photo = b => { const im = new Image(); im.src = `assets/map-${b.id}.webp`; im.alt = ''; return [im]; };
+const SHELVES = {
+  heroes: { tab: 'tabHeroes', items: HEROES, own: 'heroes', on: 'hero', buy: buyHero, select: selectHero, look: 'hero', show: face },
+  boards: { tab: 'tabBoards', items: BOARDS, own: 'owned', on: 'board', buy: buyBoard, select: selectBoard, look: '', show: b => [boardPicture(b.id, 160)] },
+  maps: { tab: 'tabMaps', items: MAPS, own: 'maps', on: 'map', buy: buyMap, select: selectMap, look: 'map', show: photo },
+};
 let tab = 'heroes';
 function renderShop() {
-  const heroes = tab === 'heroes';
-  $('tabHeroes').setAttribute('aria-pressed', heroes); $('tabBoards').setAttribute('aria-pressed', !heroes);
-  $('boards').replaceChildren(...(heroes ? HEROES : BOARDS).map(b => {
-    const own = (heroes ? save.heroes : save.owned).includes(b.id), on = (heroes ? save.hero : save.board) === b.id, el = document.createElement('div');
-    el.className = `board capped${heroes ? ' hero' : ''}${on ? ' on' : ''}`;
+  const shelf = SHELVES[tab];
+  for (const k in SHELVES) $(SHELVES[k].tab).setAttribute('aria-pressed', k === tab);
+  $('boards').replaceChildren(...shelf.items.map(b => {
+    const own = save[shelf.own].includes(b.id), on = save[shelf.on] === b.id, el = document.createElement('div');
+    el.className = `board capped ${shelf.look}${on ? ' on' : ''}`;
     const deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), btn = document.createElement('button');
-    deck.className = 'deck';
-    if (heroes) { const body = heroPicture(b); body.className = 'body'; deck.append(body, emblem(b.power, 58)); } else deck.append(boardPicture(b.id, 160));
+    deck.className = 'deck'; deck.append(...shelf.show(b));
     h.textContent = b.name; p.textContent = b.perk;
     if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; }
     else {
@@ -101,8 +129,8 @@ function renderShop() {
       btn.setAttribute('aria-label', `${b.name} für ${b.price} Münzen kaufen`);
     }
     btn.onclick = () => {
-      persist(heroes ? (own ? selectHero : buyHero)(save, b.id) : (own ? selectBoard : buyBoard)(save, b.id));
-      sound.play({ type: own ? 'ui' : 'win' }); refresh(); renderShop();
+      persist((own ? shelf.select : shelf.buy)(save, b.id));
+      sound.play({ type: own ? 'ui' : 'win' }); refresh(); renderShop(); travel();
     };
     el.append(deck, h, p, btn); return el;
   }));
@@ -144,9 +172,9 @@ function updateHud(dt) {
 
 function showResult() {
   const s = game.stats, before = save.missions, r = finishRun(save, s, game.score);
-  settled = true;
+  settled = true; $('toast').classList.remove('on');
   persist(r.save);
-  $('reason').textContent = { avalanche: 'Die Lawine war schneller.', gap: 'Ab in den Abgrund.' }[game.overReason] ?? 'Lauf beendet.';
+  $('reason').textContent = { avalanche: view.map.caught, gap: view.map.fell }[game.overReason] ?? 'Lauf beendet.';
   $('total').textContent = num(game.score);
   $('record').textContent = r.newBest ? 'Neuer Rekord!' : `Rekord ${num(save.best)}`;
   $('facts').textContent = `${num(s.distance)} m · ${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.coins)} Münzen${r.earned ? ` + ${r.earned} Belohnung` : ''}`;
@@ -168,10 +196,11 @@ $('test').onclick = () => {
   const next = other ?? profile(!test), muted = save.muted;
   other = save; test = !test; save = { ...next, muted }; store();
   try { storage.setItem(TEST_ON, test ? '1' : '0'); } catch { /* gilt dann nur bis zum Schließen */ }
-  sound.unlock(); sound.play({ type: test ? 'win' : 'ui' }); newGame(); refresh();
+  sound.unlock(); sound.play({ type: test ? 'win' : 'ui' }); newGame(); refresh(); travel();
 };
 $('toShop').onclick = $('tabBoards').onclick = () => openShop('boards');
 $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
+$('toMaps').onclick = $('tabMaps').onclick = () => openShop('maps');
 $('back').onclick = toMenu;
 document.querySelectorAll('[data-mute]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, muted: !save.muted }); sound.setMuted(save.muted); refresh(); }; });
 

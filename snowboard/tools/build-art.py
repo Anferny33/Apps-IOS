@@ -1,7 +1,7 @@
 """Baut aus den großen Bildbögen (Higgsfield) die Spielgrafik.
 
 Aufruf: python3 tools/build-art.py <Ordner mit den Bildbögen>
-Ergebnis: assets/*.webp und js/atlas.js. Braucht Pillow und NumPy.
+Ergebnis: assets/*.webp und js/atlas.js. Jede weitere Map (vulkan, wueste, stadt) hat eigene Bögen mit ihrem Namen davor. Braucht Pillow und NumPy.
 """
 import json
 import sys
@@ -157,20 +157,26 @@ for i in range(4):
     b = (int(qx + xs.min()), int(qy + ys.min()), int(qx + xs.max()), int(qy + ys.max()))
     add(f'cloud{i}', 'clouds', b, 1, ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2), px=400 / (b[2] - b[0]))
 
-# Regalweise packen
-order = sorted(sprites, key=lambda n: -sprites[n]['img'].height)
-AW, x, y, row = 2048, 2, 2, 0
-for n in order:
-    im = sprites[n]['img']
-    if x + im.width + 2 > AW:
-        x, y, row = 2, y + row + 4, 0
-    sprites[n].update(x=x, y=y, w=im.width, h=im.height)
-    x += im.width + 4
-    row = max(row, im.height)
-atlas = Image.new('RGBA', (AW, y + row + 2))
-for n in order:
-    atlas.paste(sprites[n].pop('img'), (sprites[n]['x'], sprites[n]['y']))
-atlas.save(OUT / 'assets/sprites.webp', quality=88, alpha_quality=92, method=6)
+
+def pack(sprites, file, AW):
+    """Regalweise packen; die Bilder werden durch ihre Lage im Bogen ersetzt."""
+    order = sorted(sprites, key=lambda n: -sprites[n]['img'].height)
+    x, y, row = 2, 2, 0
+    for n in order:
+        im = sprites[n]['img']
+        if x + im.width + 2 > AW:
+            x, y, row = 2, y + row + 4, 0
+        sprites[n].update(x=x, y=y, w=im.width, h=im.height)
+        x += im.width + 4
+        row = max(row, im.height)
+    atlas = Image.new('RGBA', (AW, y + row + 2))
+    for n in order:
+        atlas.paste(sprites[n].pop('img'), (sprites[n]['x'], sprites[n]['y']))
+    atlas.save(OUT / f'assets/{file}.webp', quality=88, alpha_quality=92, method=6)
+
+
+pack(sprites, 'sprites', 2048)
+base = sprites
 
 
 def tile_x(a, over):
@@ -188,17 +194,99 @@ def tile_x(a, over):
 
 # Abend- und Nachtbilder werden durch die Tönung aus render.js geteilt, weil das ganze Bild am Ende damit multipliziert wird.
 TINT = {'': (255, 255, 255), '-dusk': (255, 224, 196), '-night': (147, 169, 228)}
-for name, top, width in (('far', 296, 2400), ('forest', 322, 2400)):
+
+
+def landscape(src, out, top, tint=(255, 255, 255), width=2400):
+    a = np.array(Image.open(SRC / f'{src}.png').convert('RGBA'))[top:].astype(np.float32)
+    a[..., :3] = np.clip(a[..., :3] * 255 / np.array(tint, np.float32), 0, 255)
+    a = tile_x(a, 420)
+    shrink(a, width, round(a.shape[0] * width / a.shape[1])).save(OUT / f'assets/{out}.webp', quality=82, method=6)
+
+
+def ground(src, out, tint=(1, 1, 1), size=768):
+    s = tile_x(np.array(Image.open(SRC / f'{src}.png').convert('RGB')), 400)
+    s = tile_x(s.transpose(1, 0, 2), 400).transpose(1, 0, 2) * np.array(tint)
+    Image.fromarray(np.clip(s, 0, 255).astype(np.uint8)).resize((size, size), Image.LANCZOS).save(OUT / f'assets/{out}.webp', quality=84, method=6)
+
+
+for name, top in (('far', 296), ('forest', 322)):
     for time, tint in TINT.items():
-        a = np.array(Image.open(SRC / f'{name}{time}.png').convert('RGBA'))[top:].astype(np.float32)
-        a[..., :3] = np.clip(a[..., :3] * 255 / np.array(tint, np.float32), 0, 255)
-        a = tile_x(a, 420)
-        shrink(a, width, round(a.shape[0] * width / a.shape[1])).save(OUT / f'assets/{name}{time}.webp', quality=82, method=6)
+        landscape(name + time, name + time, top, tint)
 a = load('trim')[156:441, 130:2930]
 shrink(a, 1200, 122).save(OUT / 'assets/snowcap.webp', quality=88, method=6)
-s = tile_x(np.array(Image.open(SRC / 'snow.png').convert('RGB')), 400)
-s = tile_x(s.transpose(1, 0, 2), 400).transpose(1, 0, 2)
-Image.fromarray(s.astype(np.uint8)).resize((768, 768), Image.LANCZOS).save(OUT / 'assets/snow.webp', quality=84, method=6)
+ground('snow', 'snow')
 
-js = ',\n'.join(f'  "{n}": {json.dumps(sprites[n])}' for n in sorted(sprites))
-(OUT / 'js/atlas.js').write_text(f'// Erzeugt von tools/build-art.py, nicht von Hand ändern.\nexport const ATLAS = {{\n{js},\n}};\n')
+# ---- Weitere Maps: gleiche Namen wie am Schneeberg, damit das Spiel sie einfach austauschen kann ----
+# je Gegenstand: Ausschnitt, Höhe oder Breite in Spieleinheiten, dazu wahlweise Mitte und Punkte
+PROPS = {
+    'vulkan': dict(
+        pine0=((72, 128, 560, 776), 112), pine1=((568, 176, 1072, 776), 104), pine2=((1104, 288, 1496, 768), 78),
+        cabin=((1584, 216, 2048, 776), 92, dict(window=(1726, 601))), geyser=((2112, 536, 2648, 776), 38),
+        snowman=((120, 920, 504, 1384), 60), warning=((1184, 952, 1528, 1384), 64), fence=((592, 1048, 1104, 1384), 52),
+        rock0=((1624, 1088, 1960, 1392), 43), rock1=((2040, 1072, 2640, 1392), 33)),
+    'wueste': dict(
+        pine0=((96, 96, 744, 896), 126, dict(cx=381)), pine1=((800, 272, 1256, 896), 82, dict(cx=1036)), pine2=((1392, 112, 1688, 904), 114),
+        cabin=((1792, 392, 2624, 920), 76, dict(window=(2058, 571))),
+        snowman=((136, 1000, 432, 1432), 60, dict(cx=310)), warning=((1072, 1024, 1368, 1416), 62), fence=((520, 1112, 992, 1424), 50),
+        rock0=((1432, 1112, 1840, 1432), 40), rock1=((1912, 1056, 2600, 1440), 35)),
+    'stadt': dict(
+        pine0=((184, 112, 624, 885), 118), pine1=((880, 80, 1180, 885), 128), pine2=((1464, 120, 1752, 885), 106, dict(cx=1592)),
+        cabin=((1950, 312, 2572, 885), 86, dict(window=(2426, 626))),
+        snowman=((136, 984, 544, 1440), 60), warning=((1232, 992, 1488, 1432), 64), fence=((664, 1080, 1112, 1432), 48),
+        rock0=((1584, 1136, 1912, 1432), 40), rock1=((1984, 1104, 2640, 1432), 31)),
+}
+# Schneiden der Landschaft oben, damit sie in der gleichen Höhe steht wie am Schneeberg
+TOPS = {'vulkan': (300, 292), 'wueste': (300, 322), 'stadt': (300, 292)}
+PUFFS = {'vulkan': [(152, 184, 1256, 704), (1456, 88, 2568, 704), (152, 816, 1256, 1424), (1456, 808, 2568, 1424)],
+         'wueste': [(152, 152, 1248, 664), (1464, 168, 2560, 656), (152, 880, 1264, 1384), (1464, 832, 2560, 1384)],
+         'stadt': [(152, 192, 1264, 696), (1456, 144, 2568, 696), (152, 880, 1264, 1432), (1456, 856, 2568, 1432)]}
+maps = {}
+for m, props in PROPS.items():
+    sprites = maps[m] = {}
+    sheets[m] = load(f'{m}-props')
+    if m == 'stadt':  # das Geländer ist schräg gemalt: Spalte für Spalte geraderücken
+        x0, y0, x1, y1 = props['fence'][0]
+        s = sheets[m]
+        for x in range(x0 - 8, x1 + 8):
+            s[y0 - 160:y1 + 8, x] = np.roll(s[y0 - 160:y1 + 8, x], round((x - x0) * 0.27), 0)
+        s[y1 + 8:, x0 - 8:x1 + 8, 3] = 0
+        props['fence'] = ((x0, y0 + 90, x1, y1 + 2), 42)
+    for n, (box, tall, *more) in props.items():
+        o = dict(more[0]) if more else {}
+        add(n, m, box, (box[3] - box[1]) / tall, (o.pop('cx', (box[0] + box[2]) / 2), box[3] - 10), **o)
+    p = np.array(Image.open(SRC / f'{m}-puffs.png').convert('RGBA')).astype(np.float32)
+    for i, (x0, y0, x1, y1) in enumerate(PUFFS[m]):  # die harten Schnittkanten links und unten ausblenden
+        ramp = np.clip(np.arange(x1 - x0) / 150, 0, 1)[None, :] * np.clip((y1 - y0 - 6 - np.arange(y1 - y0)) / 60, 0, 1)[:, None]
+        p[y0:y1, x0:x1, 3] *= ramp
+    sheets[m + 'puffs'] = p
+    for i, b in enumerate(PUFFS[m]):
+        add(f'puff{i}', m + 'puffs', b, 3.6, (b[0] + (b[2] - b[0]) * 0.45, b[3] - 40), px=1.6)
+    pack(sprites, f'{m}-props', 1400)
+    for name, top in zip(('far', 'forest'), TOPS[m]):
+        landscape(f'{m}-{name}', f'{m}-{name}', top)
+ground('vulkan-snow', 'vulkan-snow')
+ground('wueste-snow', 'wueste-snow')
+ground('snow', 'stadt-snow', (0.76, 0.78, 0.98))
+ground('stadt-wall', 'stadt-wall')
+
+# Vorschaubilder für die Auswahl: Himmel, Ferne, Mittelgrund und Boden übereinander
+SKY = {'': ('#3f97df', '#f1f1e4'), 'vulkan': ('#4b3350', '#f2945a'), 'wueste': ('#3f9bd6', '#ffeec4'), 'stadt': ('#140f3f', '#7a49a8')}
+for m, colors in SKY.items():
+    W, H = 480, 210
+    a, b = (np.array([int(c[i:i + 2], 16) for i in (1, 3, 5)], np.float32) for c in colors)
+    t = np.linspace(0, 1.2, H).clip(0, 1)[:, None, None]
+    im = Image.fromarray(np.broadcast_to(a * (1 - t) + b * t, (H, W, 3)).astype(np.uint8)).convert('RGBA')
+    pre = m + '-' if m else ''
+    for name, h, y in (('far', 150, 30), ('forest', 120, 95)):
+        l = Image.open(OUT / f'assets/{pre}{name}.webp').convert('RGBA')
+        l = l.resize((round(l.width * h / l.height), h), Image.LANCZOS)
+        im.alpha_composite(l.crop((60, 0, 60 + W, h)), (0, y))
+    slope = Image.new('L', (W * 2, H * 2))
+    from PIL import ImageDraw
+    ImageDraw.Draw(slope).polygon([(0, 270), (W * 2, 372), (W * 2, H * 2), (0, H * 2)], fill=255)
+    im.paste(Image.open(OUT / f'assets/{pre}snow.webp').convert('RGBA').crop((0, 0, W, H)), (0, 0), slope.resize((W, H), Image.LANCZOS))
+    im.convert('RGB').save(OUT / f"assets/map-{m or 'berg'}.webp", quality=80, method=6)
+
+table = lambda t, pad: ',\n'.join(f'{pad}"{n}": {json.dumps(t[n])}' for n in sorted(t))
+more = ',\n'.join(f'  "{m}": {{\n{table(t, "    ")},\n  }}' for m, t in maps.items())
+(OUT / 'js/atlas.js').write_text(f'// Erzeugt von tools/build-art.py, nicht von Hand ändern.\nexport const ATLAS = {{\n{table(base, "  ")},\n}};\n\n// Gegenstände der weiteren Maps; gleiche Namen ersetzen die vom Schneeberg.\nexport const MAP_ATLAS = {{\n{more},\n}};\n')

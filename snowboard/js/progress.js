@@ -1,4 +1,6 @@
-// Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards, Figuren.
+// Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards, Figuren, Maps.
+import { MAPS } from './maps.js';
+
 const KEY = 'pulverjagd.v1';
 export const TEST_KEY = 'pulverjagd.test'; // eigener Spielstand für den Testmodus
 
@@ -31,7 +33,7 @@ const MISSIONS = {
   mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Reite ${g === 1 ? 'einen' : g} Yeti${g === 1 ? '' : 's'} oder Schneemobil${g === 1 ? '' : 'e'}` },
   ducks: { goals: [1, 2, 2, 3, 4, 5], stat: 'ducks', text: g => `Rutsche auf ${n(g, 'einer Ente', 'Enten')}` },
   flights: { goals: [1, 1, 1, 2, 2, 3], stat: 'flights', text: g => `Fliege ${g === 1 ? 'einmal' : `${g}-mal`} mit dem Glider` },
-  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} im Ritt oder mit Superkraft` },
+  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'ein Hindernis', 'Hindernisse')} im Ritt oder mit Superkraft` },
   gaps: { goals: [1, 2, 3, 5, 7, 10], stat: 'gaps', text: g => `Überquere ${n(g, 'einen Abgrund', 'Abgründe')}` },
   powers: { goals: [1, 1, 2, 3, 4, 5], stat: 'powers', text: g => `Setze deine Superkraft ${g === 1 ? 'einmal' : `${g}-mal`} ein` },
   maxMult: { goals: [3, 4, 6, 8, 10, 10], stat: 'maxMult', text: g => `Erreiche Multiplikator ×${g}` },
@@ -55,7 +57,7 @@ function newMission(level, taken) {
 }
 
 const defaults = () => ({
-  coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], powerSeen: false, muted: false,
+  coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false,
   missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
 });
 
@@ -72,6 +74,8 @@ export function loadSave(storage, key = KEY) {
   if (s.owned.includes(raw.board)) s.board = raw.board;
   if (Array.isArray(raw.heroes)) s.heroes = HEROES.filter((h, i) => i === 0 || raw.heroes.includes(h.id)).map(h => h.id);
   if (s.heroes.includes(raw.hero)) s.hero = raw.hero;
+  if (Array.isArray(raw.maps)) s.maps = MAPS.filter((m, i) => i === 0 || raw.maps.includes(m.id)).map(m => m.id);
+  if (s.maps.includes(raw.map)) s.map = raw.map;
   s.powerSeen = raw.powerSeen === true;
   if (Array.isArray(raw.missions)) raw.missions = raw.missions.map(m => m?.type === 'marmots' ? { ...m, type: 'ducks' } : m); // alte Spielstände
   const ok = Array.isArray(raw.missions) && raw.missions.length === 3
@@ -122,7 +126,17 @@ export function selectHero(save, id) {
   return save.heroes.includes(id) ? { ...save, hero: id } : save;
 }
 
+export function buyMap(save, id) {
+  const m = MAPS.find(x => x.id === id);
+  if (!m || save.maps.includes(id) || save.coins < m.price) return save;
+  return { ...save, coins: save.coins - m.price, maps: [...save.maps, id], map: id };
+}
+
+export function selectMap(save, id) {
+  return save.maps.includes(id) ? { ...save, map: id } : save;
+}
+
 /** Testmodus: alles, was man freischalten kann. Neue Inhalte aus den Listen sind automatisch dabei. */
 export function unlockAll(save) {
-  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id) };
+  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id) };
 }
