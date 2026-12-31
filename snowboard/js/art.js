@@ -1,20 +1,23 @@
 // Gemalte Figuren und Gegenstände aus dem Bildbogen. Ursprung ist jeweils der Bodenkontakt, y nach oben ist negativ.
 import { ATLAS } from './atlas.js';
+import { POSES, leg } from './pose.js';
 
 const TAU = Math.PI * 2;
-const INK = '#3a2130';
 
 export function hash(n) { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); }
 
 /** Bilder laden; schlägt fehl, wenn eines fehlt. */
 export const images = {};
+async function fetchImage(n) {
+  const im = new Image();
+  im.src = new URL(`../assets/${n}.webp`, import.meta.url).href;
+  await im.decode();
+  images[n] = im;
+}
 export async function loadArt() {
-  await Promise.all(['sprites', 'far', 'forest', 'snow'].map(async n => {
-    const im = new Image();
-    im.src = new URL(`../assets/${n}.webp`, import.meta.url).href;
-    await im.decode();
-    images[n] = im;
-  }));
+  await Promise.all(['sprites', 'far', 'forest', 'snow'].map(fetchImage));
+  // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
+  for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).catch(() => {});
 }
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
@@ -50,52 +53,44 @@ export function coin(c, t) {
 
 // ---- Fahrer ----
 
-/** Board in Dreiviertelansicht, damit beide Stiefel auf dem Deck stehen. */
-export function board(c, colors) {
-  const deck = (dy, grow) => {
-    c.beginPath(); c.moveTo(-39 - grow, -10 + dy);
-    c.bezierCurveTo(-38, -14 + dy - grow, -30, -10 + dy - grow, -24, -8 + dy - grow);
-    c.lineTo(26, -5.5 + dy - grow); c.bezierCurveTo(33, -6 + dy - grow, 39, -10 + dy - grow, 41 + grow, -7 + dy);
-    c.bezierCurveTo(41, -2 + dy + grow, 33, 1.5 + dy + grow, 25, 1.5 + dy + grow);
-    c.lineTo(-22, -1 + dy + grow); c.bezierCurveTo(-31, -1.5 + dy + grow, -39, -6 + dy + grow, -39 - grow, -10 + dy);
-    c.closePath();
-  };
-  c.fillStyle = INK; deck(0.7, 1.3); c.fill();
-  c.save(); deck(0, 0); c.clip();
-  const g = c.createLinearGradient(0, -13, 0, 3);
-  g.addColorStop(0, colors[0]); g.addColorStop(1, colors[0]);
-  c.fillStyle = g; c.fillRect(-45, -16, 92, 20);
-  c.fillStyle = colors[1];
-  for (const x of [-30, 25]) { c.beginPath(); c.moveTo(x, -16); c.lineTo(x + 7, -16); c.lineTo(x + 2, 5); c.lineTo(x - 5, 5); c.fill(); }
-  c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-37, -10.5); c.quadraticCurveTo(-28, -8, -20, -7); c.lineTo(27, -4.4); c.quadraticCurveTo(34, -5, 39, -7.5); c.stroke();
-  c.strokeStyle = 'rgba(40,10,40,.28)'; c.lineWidth = 3; c.beginPath(); c.moveTo(-34, -4); c.lineTo(-20, -0.6); c.lineTo(26, 1.8); c.lineTo(38, -3); c.stroke();
-  c.restore();
+function part(c, name, x, y, a, mirror = 1) { c.save(); c.translate(x, y); c.rotate(a); c.scale(mirror, 1); sprite(c, name); c.restore(); }
+
+function arm(c, x, y, up, low, k) {
+  const L = ATLAS.upper.end[1], ex = x - Math.sin(up) * L, ey = y + Math.cos(up) * L;
+  part(c, 'fore' + k, ex, ey, low, k ? -1 : 1); part(c, 'upper' + k, x, y, up);
 }
 
-// Wie das Bild je Haltung auf dem Board sitzt: Drehung, Versatz
-const STAND = { ride: [-0.13, -1, -4], air: [0, 0, -4], grab: [0.02, -2, -4] };
+function limb(c, hx, hy, fx, fy, turn, bend, k, mirror) {
+  const [bx, by] = ATLAS.boot.ankle, ax = fx + (bx * mirror) * Math.cos(turn) - by * Math.sin(turn), ay = fy + bx * mirror * Math.sin(turn) + by * Math.cos(turn);
+  const l = leg(hx, hy, ax, ay, bend);
+  part(c, 'shin' + k, l.kx, l.ky, l.shin); part(c, 'boot' + k, fx, fy, turn, mirror); part(c, 'thigh' + k, hx, hy, l.thigh);
+}
+
+export const stripes = [[1, '#3a2130', []], [0.74, '#d23c50', []], [0.74, '#fff1e2', [0.4, 0.62]]];
 
 /**
- * pose: name 'ride' | 'air' | 'grab' | 'sit', lean (Neigung), squash 0..1 (gestaucht), board (Farben)
+ * p: Gelenkwerte aus pose.js; board: Kennung des Boards oder null; seated: beide Schuhe zeigen nach vorn.
  * Gibt den Hals zurück, dort beginnt der Schal.
  */
-export function rider(c, { name = 'ride', lean = 0, squash = 0, board: colors } = {}) {
-  const sit = name === 'sit', [rot, dx, dy] = sit ? [0, 0, 0] : STAND[name];
-  if (!sit) board(c, colors);
-  const a = rot + lean, sx = 1.08 + squash * 0.1, sy = 1.08 - squash * 0.17, [nx, ny] = ATLAS[name].neck;
-  c.save(); c.translate(dx, dy); c.rotate(a);
-  sprite(c, name, sx, sy);
-  // Schalwickel um den Hals
-  c.lineCap = 'round';
-  const tilt = name === 'grab' ? 0.5 : 0;
-  c.translate(nx * sx, ny * sy); c.rotate(tilt);
-  for (const [w, col, dash] of [[8.4, INK, []], [6.2, '#d23c50', []], [6.2, '#fff1e2', [2.6, 5.4]]]) {
-    c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash); c.strokeStyle = col; c.lineWidth = w;
-    c.beginPath(); c.moveTo(-8, 0); c.quadraticCurveTo(0, 5.5, 9, 0.5); c.stroke();
+export function rider(c, p = POSES.ride, { board = null, seated = false } = {}) {
+  if (board) sprite(c, `board-${board}`);
+  const deck = board ? -3.4 : 0, hx = p.hx, hy = p.hy + deck, back = seated ? 1 : -1, bend = seated ? -1 : 1;
+  const T = ATLAS.torso, cs = Math.cos(p.torso), sn = Math.sin(p.torso);
+  const on = ([x, y]) => [hx + x * cs - y * sn, hy + x * sn + y * cs];
+  arm(c, ...on(T.front), p.fu, p.fl, '2');
+  limb(c, hx + 3.6, hy - 1, p.fx, p.fy + deck, p.fa, -1, '2', 1);
+  limb(c, hx - 3.6, hy - 1, p.rx, p.ry + deck, p.ra, bend, '', back);
+  part(c, 'torso', hx, hy, p.torso);
+  const [nx, ny] = on(T.neck);
+  c.save(); c.translate(nx, ny); c.rotate(p.torso + p.head * 0.5);
+  for (const [w, col, dash] of stripes) { // Schalwickel
+    c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 6.4)); c.strokeStyle = col; c.lineWidth = w * 7.6;
+    c.beginPath(); c.moveTo(-6.6, -0.5); c.quadraticCurveTo(0, 5, 7.4, 0.5); c.stroke();
   }
   c.setLineDash([]); c.restore();
-  const x = nx * sx - 9, y = ny * sy + 1;
-  return { x: dx + x * Math.cos(a) - y * Math.sin(a), y: dy + x * Math.sin(a) + y * Math.cos(a) };
+  part(c, 'head', nx + 0.4, ny + 0.4, p.torso * 0.35 + p.head);
+  arm(c, ...on(T.rear), p.ru, p.rl, '');
+  return { x: nx - 6.5, y: ny + 0.5 };
 }
 
 /** phase zählt Schritte; null heißt stehen und winken. */
@@ -110,4 +105,19 @@ export function snowmobile(c, t, driving = true) {
   const b = driving ? Math.sin(t * 38) * 0.5 : 0;
   c.save(); c.translate(0, b); sprite(c, 'sled'); c.restore();
   return ATLAS.sled;
+}
+
+/** Auf dem Bauch rutschend; phase wechselt die Miene, bob ist das Hoppeln. */
+export function marmot(c, phase) {
+  const f = [0, 1, 2, 1][((Math.floor(phase) % 4) + 4) % 4];
+  sprite(c, `marmot${f}`, 1, 1 + Math.sin(phase * TAU) * 0.03);
+  return ATLAS[`marmot${f}`].back[1];
+}
+
+/** Wartende Gruppe am Hang. */
+export function herd(c, t, slope) {
+  for (const [dx, name, k, m] of [[-44, 'marmotCall', 0.92, -1], [44, 'marmotCall', 0.86, 1], [0, 'marmotWave', 1.06, 1]]) {
+    const hop = Math.max(0, Math.sin(t * 6 + dx)) * 4, y = dx * slope;
+    shadow(c, dx, y, 17 * k); c.save(); c.translate(dx, y - hop); sprite(c, name, k * m, k * (1 + Math.sin(t * 6 + dx) * 0.02)); c.restore();
+  }
 }

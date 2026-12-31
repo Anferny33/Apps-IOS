@@ -18,7 +18,8 @@ const MISSIONS = {
   bestFlip: { goals: [2], stat: 'bestFlip', text: () => 'Lande einen doppelten Backflip' }, // drei schafft kein Sprung
   grind: { goals: [20, 40, 70, 110, 160, 220], stat: 'grind', text: g => `Grinde insgesamt ${g} m` },
   mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Reite ${g === 1 ? 'einen' : g} Yeti${g === 1 ? '' : 's'} oder Schneemobil${g === 1 ? '' : 'e'}` },
-  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} im Ritt` },
+  marmots: { goals: [1, 2, 2, 3, 4, 5], stat: 'marmots', text: g => `Rutsche auf ${n(g, 'einem Murmeltier', 'Murmeltieren')}` },
+  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} mit Yeti oder Schneemobil` },
   gaps: { goals: [1, 2, 3, 5, 7, 10], stat: 'gaps', text: g => `Überquere ${n(g, 'einen Abgrund', 'Abgründe')}` },
   maxMult: { goals: [3, 4, 6, 8, 10, 10], stat: 'maxMult', text: g => `Erreiche Multiplikator ×${g}` },
   cleanRun: { goals: [200, 400, 700, 1000, 1500, 2000], stat: 'cleanRun', text: g => `Fahre ${g} m ohne Sturz` },

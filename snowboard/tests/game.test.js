@@ -213,3 +213,49 @@ test('Durchgehaltener Finger vom Boden löst an einer Kante keinen Flip aus', ()
   g.release(); g.press(); run(g, 0.3);
   assert.ok(g.rider.rot > 1, 'neuer Druck in der Luft dreht');
 });
+
+const herd = (x = 700) => ({ x, y: x * 0.32, kind: 'marmot', taken: false });
+
+test('Auf ein Murmeltier aufspringen macht schneller und zählt getrennt von Yeti und Schneemobil', () => {
+  const g = make({ mounts: [herd()] }), plain = make();
+  const ev = run(g, 4); run(plain, 4);
+  assert.ok(ev.some(e => e.type === 'mount' && e.kind === 'marmot'));
+  assert.equal(g.rider.mount, 'marmot');
+  assert.equal(g.stats.marmots, 1);
+  assert.equal(g.stats.mounts, 0);
+  assert.ok(g.rider.x > plain.rider.x + 50);
+});
+
+test('Ein Murmeltier zertrümmert keine Felsen, fängt den Sturz aber einmal ab', () => {
+  const g = make({ rocks: [{ x: 900, y: 288, size: 1, hit: false }] });
+  g.rider.mount = 'marmot';
+  const ev = run(g, 5);
+  assert.ok(has(ev, 'dismount') && has(ev, 'hit') && !has(ev, 'smash') && !has(ev, 'crash'));
+  assert.equal(g.rider.mount, null);
+  assert.equal(g.stats.smashed, 0);
+});
+
+test('Wer schon reitet, bekommt Murmeltiere als Gefolge; ein großes Reittier löst sie ab', () => {
+  let g = make({ mounts: [herd()] }); g.rider.mount = 'yeti'; const ev = run(g, 4);
+  assert.equal(g.rider.mount, 'yeti');
+  assert.equal(g.stats.marmots, 1);
+  assert.ok(g.rider.herd && has(ev, 'herd') && !has(ev, 'mount'));
+  const alone = make(); alone.rider.mount = 'yeti'; run(alone, 4);
+  assert.equal(g.rider.x, alone.rider.x, 'Gefolge macht nicht schneller');
+  g = make({ mounts: [herd()], rocks: [{ x: 1000, y: 320, size: 1, hit: false }] }); run(g, 5);
+  assert.ok(g.stats.marmots === 1 && !g.rider.herd, 'nach dem Sturz ist das Gefolge weg');
+  g = make({ mounts: [{ ...herd(), kind: 'snowmobile' }] }); g.rider.mount = 'marmot'; run(g, 4);
+  assert.equal(g.rider.mount, 'snowmobile');
+});
+
+test('Ein gestandener Backflip meldet den Schub und bringt spürbar Tempo, eine normale Landung nicht', () => {
+  const flight = flip => {
+    const g = make(); run(g, 6); launch(g, -700);
+    if (flip) { g.press(); run(g, 3, x => x.rider.rot > Math.PI * 2 - 0.6); g.release(); }
+    const ev = run(g, 3, x => x.rider.state === 'ground'); run(g, 1);
+    return { ev, speed: g.rider.speed };
+  };
+  const a = flight(true), b = flight(false);
+  assert.ok(has(a.ev, 'boost') && !has(b.ev, 'boost'));
+  assert.ok(a.speed > b.speed * 1.3, `${a.speed} gegen ${b.speed}`);
+});

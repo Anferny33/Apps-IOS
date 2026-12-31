@@ -18,7 +18,7 @@ PX = 3  # Bildpunkte je Spieleinheit im Atlas
 def load(name):
     a = np.array(Image.open(SRC / f'{name}.png').convert('RGBA')).astype(np.float32)
     # Halb durchsichtige Stellen (blasse Stiefel, Säume) deckend machen, weiche Kanten behalten.
-    if name in ('rider', 'yetirun', 'things', 'props'):
+    if name not in ('puffs', 'clouds'):
         a[..., 3] = np.clip(a[..., 3] * 2.2 - 60, 0, 255)
     return a
 
@@ -34,7 +34,7 @@ def shrink(a, w, h):
     return Image.fromarray(np.clip(np.concatenate([rgb, al], -1), 0, 255).astype(np.uint8), 'RGBA')
 
 
-sheets = {n: load(n) for n in ('rider', 'yetirun', 'props', 'things', 'puffs', 'clouds')}
+sheets = {n: load(n) for n in ('parts', 'marmot', 'boards', 'yetirun', 'props', 'things', 'puffs', 'clouds')}
 sprites = {}
 
 
@@ -49,11 +49,40 @@ def add(name, sheet, box, per_unit, anchor, px=PX, **points):
                          **{n: rel(p) for n, p in points.items()})
 
 
-R = 13.4
-add('ride', 'rider', (83, 259, 751, 1181), R, (397, 1130), neck=(368, 668))
-add('air', 'rider', (824, 96, 1505, 1040), R, (1120, 1030), neck=(1120, 490))
-add('grab', 'rider', (1564, 217, 2226, 996), R, (2025, 985), neck=(1960, 560))
-add('sit', 'rider', (2440, 235, 2943, 1167), R, (2540, 890), neck=(2560, 625))
+# Körperteile: Drehpunkt ist das obere Gelenk, `end` das untere. Teile mit 2 am Ende liegen hinten und sind dunkler.
+B = 27
+
+
+def round_top(name, sheet, cx, cy, r):
+    """Alles oberhalb des Gelenks bis auf einen Halbkreis wegnehmen, damit das Teil sauber unter das nächste rutscht."""
+    a = sheets[sheet].copy()
+    yy, xx = np.mgrid[:a.shape[0], :a.shape[1]]
+    a[..., 3] *= (yy >= cy) | ((xx - cx) ** 2 + (yy - cy) ** 2 <= r * r)
+    sheets[name] = a
+
+
+round_top('fore', 'parts', 428, 1095, 84)
+round_top('boot', 'parts', 2245, 1185, 105)
+for n in ('parts', 'fore', 'boot'):
+    d = sheets[n].copy()
+    d[..., :3] *= np.array([0.8, 0.78, 0.86], np.float32)
+    sheets[n + '2'] = d
+add('head', 'parts', (195, 80, 715, 690), 21.8, (462, 655))
+add('torso', 'parts', (1145, 130, 1578, 680), B, (1365, 640), neck=(1372, 205), rear=(1205, 335), front=(1530, 310))
+for k in ('', '2'):
+    add('upper' + k, 'parts' + k, (2152, 226, 2334, 610), B, (2243, 312), end=(2243, 535))
+    add('fore' + k, 'fore' + k, (334, 1011, 546, 1453), B, (428, 1095), end=(445, 1390))
+    add('thigh' + k, 'parts' + k, (1248, 926, 1473, 1350), B, (1360, 1035), end=(1360, 1250))
+    add('shin' + k, 'parts' + k, (2130, 919, 2360, 1170), B, (2248, 1018), end=(2248, 1200))
+    add('boot' + k, 'boot' + k, (2130, 1080, 2441, 1455), B, (2262, 1440), ankle=(2245, 1195))
+for i, n in enumerate(('klassik', 'pulver', 'magnet', 'feder', 'blitz')):
+    y = [82, 373, 665, 956, 1248][i]
+    add('board-' + n, 'boards', (392, y, 2329, y + 208), 24.2, (1360, y + 196), px=5)
+for i, x in enumerate((79, 973, 1853)):
+    add(f'marmot{i}', 'marmot', (x, 228, x + 795, 607), 12.4, (x + 400, 592), back=(x + 330, 408))
+add('marmotCall', 'marmot', (161, 793, 739, 1413), 13.6, (470, 1398))
+add('marmotWave', 'marmot', (1046, 793, 1659, 1413), 13.6, (1350, 1398))
+add('marmotBall', 'marmot', (1939, 889, 2549, 1387), 12.4, (2240, 1140))
 for i, (x0, y0, x1, y1) in enumerate([(39, 382, 578, 952), (626, 384, 981, 957), (1035, 373, 1491, 948),
                                       (1542, 385, 2079, 952), (2135, 386, 2469, 957), (2548, 373, 3006, 948)]):
     top = sheets['yetirun'][y0:y0 + 110, x0:x1, 3] > 128
@@ -113,12 +142,19 @@ def tile_x(a, over):
     return np.clip(p, 0, 255)
 
 
+# Abend- und Nachtbilder werden durch die Tönung aus render.js geteilt, weil das ganze Bild am Ende damit multipliziert wird.
+TINT = {'': (255, 255, 255), '-dusk': (255, 224, 196), '-night': (147, 169, 228)}
 for name, top, width in (('far', 296, 2400), ('forest', 322, 2400)):
-    a = tile_x(np.array(Image.open(SRC / f'{name}.png').convert('RGBA'))[top:], 420)
-    shrink(a, width, round(a.shape[0] * width / a.shape[1])).save(OUT / f'assets/{name}.webp', quality=86, method=6)
+    for time, tint in TINT.items():
+        a = np.array(Image.open(SRC / f'{name}{time}.png').convert('RGBA'))[top:].astype(np.float32)
+        a[..., :3] = np.clip(a[..., :3] * 255 / np.array(tint, np.float32), 0, 255)
+        a = tile_x(a, 420)
+        shrink(a, width, round(a.shape[0] * width / a.shape[1])).save(OUT / f'assets/{name}{time}.webp', quality=82, method=6)
+a = load('trim')[156:441, 130:2930]
+shrink(a, 1200, 122).save(OUT / 'assets/snowcap.webp', quality=88, method=6)
 s = tile_x(np.array(Image.open(SRC / 'snow.png').convert('RGB')), 400)
 s = tile_x(s.transpose(1, 0, 2), 400).transpose(1, 0, 2)
 Image.fromarray(s.astype(np.uint8)).resize((768, 768), Image.LANCZOS).save(OUT / 'assets/snow.webp', quality=84, method=6)
 
-js = ',\n'.join(f'  {n}: {json.dumps(sprites[n])}' for n in sorted(sprites))
+js = ',\n'.join(f'  "{n}": {json.dumps(sprites[n])}' for n in sorted(sprites))
 (OUT / 'js/atlas.js').write_text(f'// Erzeugt von tools/build-art.py, nicht von Hand ändern.\nexport const ATLAS = {{\n{js},\n}};\n')

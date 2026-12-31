@@ -33,8 +33,9 @@ export class World {
     this.last = '';
     this.lastLip = -Infinity;
     this.nextMountX = 4200;
+    this.nextMarmotX = 0;
     this.nextKind = this.rng() < 0.5 ? 'yeti' : 'snowmobile';
-    this.intro = ['kicker', 'rocks', 'rail', 'kicker'];
+    this.intro = ['kicker', 'rocks', 'marmot', 'rail', 'kicker'];
     this.emit(-START_X + FREE_START, START_SLOPE);
     this.coinLine(420, 8);
     this.scatter(START_X);
@@ -115,6 +116,7 @@ export class World {
   pick(x, hard) {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextMountX) return 'mountSegment';
+    if (x > this.nextMarmotX) return 'marmotSegment';
     const w = [
       ['rollSegment', 2.4 - hard],
       ['kickerSegment', 3],
@@ -198,7 +200,16 @@ export class World {
     this.mounts.push({ x: this.endX, y: this.h, kind: this.nextKind, taken: false });
     this.nextKind = this.rng() < 0.75 ? (this.nextKind === 'yeti' ? 'snowmobile' : 'yeti') : this.nextKind;
     this.nextMountX = this.endX + this.range(5500, 9000);
+    this.nextMarmotX = Math.max(this.nextMarmotX, this.endX + 1800); // nicht direkt hintereinander
     this.emit(300, 0.34);
+  }
+
+  /** Eine Gruppe Murmeltiere; auf eines springt man auf, die anderen rutschen hinterher. */
+  marmotSegment() {
+    this.emit(180, 0.42);
+    this.mounts.push({ x: this.endX, y: this.h, kind: 'marmot', taken: false });
+    this.nextMarmotX = this.endX + this.range(3200, 5600);
+    this.emit(300, 0.55); // steil genug, dass die Rutschpartie Tempo bringt
   }
 
   addGap(width, drop, landingSlope) {

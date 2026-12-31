@@ -2,6 +2,7 @@
 import * as art from './art.js';
 import { ATLAS } from './atlas.js';
 import { STEP } from './world.js';
+import { Puppet, trailPoint } from './pose.js';
 
 const TAU = Math.PI * 2;
 const { hash } = art;
@@ -18,6 +19,8 @@ const TIMES = [
   { top: '#6f9ad6', low: '#ffd9cb', sun: '#ffeed0', tint: '#ffeaec', night: 0.08 },
 ].map(t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])));
 
+const SETS = ['', '-dusk', '-night', '']; // welches gemalte Bild zu welcher Tageszeit gehört
+
 const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
 function paletteAt(distance) {
@@ -25,7 +28,7 @@ function paletteAt(distance) {
   const a = TIMES[i], b = TIMES[(i + 1) % 4], out = {};
   for (const k in a) out[k] = Array.isArray(a[k]) ? a[k].map((v, j) => lerp(v, b[k][j], t)) : lerp(a[k], b[k], t);
   const raw = c => c.map((v, j) => Math.min(255, v / out.tint[j] * 255)); // hebt die spätere Tönung auf
-  return { top: raw(out.top), low: raw(out.low), sun: raw(out.sun), tint: out.tint, night: out.night };
+  return { from: SETS[i], to: SETS[(i + 1) % 4], blend: t, top: raw(out.top), low: raw(out.low), sun: raw(out.sun), tint: out.tint, night: out.night };
 }
 
 /** Weicher Schneeball als kleines Bild, damit Pulverschnee keine harten Kanten hat. */
@@ -52,7 +55,7 @@ export class Renderer {
 
   reset() {
     this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
-    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.lean = 0; this.run = 0; this.pose = 'ride'; this.pop = 0;
+    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0;
   }
 
   resize() {
@@ -69,7 +72,8 @@ export class Renderer {
     if (e.type === 'jump') this.puff(e.x, e.y, 7, 90);
     if (e.type === 'crash') { this.puff(e.x, e.y, 26, 260); this.shake = 0.5; say('Autsch!', 'Tippen zum Aufstehen', '#ffd9d9'); }
     if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', 'Dein Reittier hat dich abgeworfen'); this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
-    if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt gelandet' : ''}`, e.clean ? '#ffe066' : '#fff');
+    if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
+    if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
     if (e.type === 'gap') say('Abgrund!', `+${e.points}`);
     if (e.type === 'smash') { this.chunks(e.x, e.y); this.shake = 0.3; say('Zertrümmert!', `+${e.points}`); }
     if (e.type === 'hit') this.chunks(e.x, e.y);
@@ -84,7 +88,7 @@ export class Renderer {
   // ---- Bild ----
 
   /** mode: 'menu' | 'run' */
-  draw(game, dt, boardColors, mode = 'run') {
+  draw(game, dt, board, mode = 'run') {
     const c = this.c, r = game.rider, w = game.world;
     this.t += dt;
     const pal = this.pal = paletteAt(game.stats.distance);
@@ -104,8 +108,8 @@ export class Renderer {
     this.decor(w, pal, cx, viewW);
     this.terrain(w, pal, cx, viewW, cy, viewH);
     this.objects(w, pal, cx, viewW);
-    this.updateTrails(game, dt, boardColors);
-    this.player(game, pal, dt, boardColors, mode);
+    this.updateTrails(game, dt, board.colors);
+    this.player(game, dt, board.id, mode);
     this.particles(pal, dt);
     this.avalanche(game, cx, cy, viewH, dt);
 
@@ -113,6 +117,7 @@ export class Renderer {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (Math.min(...pal.tint) < 254) { c.globalCompositeOperation = 'multiply'; c.fillStyle = rgb(pal.tint); c.fillRect(0, 0, this.w, this.h); c.globalCompositeOperation = 'source-over'; }
     if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
+    this.streaks(game, dt);
     this.snowfall(dt, r, mode);
     if (mode === 'run') this.captions(dt);
   }
@@ -121,7 +126,7 @@ export class Renderer {
     const r = game.rider, w = game.world;
     const gap = w.gapAt(r.x), ground = w.groundAt(r.x) ?? (gap ? lerp(gap.y0, gap.y1, (r.x - gap.x0) / (gap.x1 - gap.x0)) : r.y);
     const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
-    const wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16;
+    const wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0);
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(2.6));
@@ -177,19 +182,26 @@ export class Renderer {
     for (let x = -(((off % W) + W) % W); x < this.w; x += W) c.drawImage(img, x, top, W + 0.6, height);
   }
 
+  /** Ebene zur Tageszeit, zwischen zweien weich überblendet. */
+  layer(pal, name, ...at) {
+    const day = art.images[name], a = art.images[name + pal.from] ?? day, b = art.images[name + pal.to] ?? day;
+    this.strip(a, ...at);
+    if (pal.blend > 0 && a !== b) { this.c.globalAlpha = pal.blend; this.strip(b, ...at); this.c.globalAlpha = 1; }
+  }
+
   haze(pal, y0, y1, a) {
-    const c = this.c, g = c.createLinearGradient(0, y0, 0, y1), mist = pal.low.map((v, i) => lerp(v, [226, 238, 250][i], 0.5));
+    const c = this.c, g = c.createLinearGradient(0, y0, 0, y1), mist = pal.low.map((v, i) => lerp(v, [226, 238, 250][i], 0.5 * (1 - pal.night)));
     g.addColorStop(0, rgb(mist, 0)); g.addColorStop(1, rgb(mist, a));
     c.fillStyle = g; c.fillRect(0, y0, this.w, this.h - y0);
   }
 
   mountains(pal, cx) {
     const { h } = this, lift = -clamp((this.cam.viewH - 425) * 0.05, -4, 40);
-    this.strip(art.images.far, cx * 0.035, h * 0.2 - lift * 0.4, h * 0.62);
-    this.haze(pal, h * 0.36, h * 0.7, 0.75);
+    this.layer(pal, 'far', cx * 0.035, h * 0.2 - lift * 0.4, h * 0.62);
+    this.haze(pal, h * 0.36, h * 0.7, 0.75 - pal.night * 0.3);
     this.gondola(pal, cx);
-    this.strip(art.images.forest, cx * 0.12 + 300, h * 0.55 - lift, h * 0.5);
-    this.haze(pal, h * 0.52, h * 0.95, 0.6);
+    this.layer(pal, 'forest', cx * 0.12 + 300, h * 0.55 - lift, h * 0.5);
+    this.haze(pal, h * 0.52, h * 0.95, 0.6 - pal.night * 0.3);
   }
 
   gondola(pal, cx) {
@@ -295,8 +307,8 @@ export class Renderer {
     for (const k of w.rocks) if (!k.hit && seen(k.x)) this.at(k.x, k.y, () => art.rock(c, k.size, k.x), Math.atan(w.slopeAt(k.x)) * 0.5);
     for (const m of w.mounts) {
       if (m.taken || !seen(m.x)) continue;
-      this.at(m.x, m.y + 2, () => m.kind === 'yeti' ? art.yeti(c, null, this.t) : (art.shadow(c, 0, -1, 56), art.snowmobile(c, this.t, false)), m.kind === 'yeti' ? 0 : Math.atan(w.slopeAt(m.x)));
-      const by = m.y - (m.kind === 'yeti' ? 122 : 80) + Math.sin(this.t * 6) * 6;
+      this.at(m.x, m.y + 2, () => m.kind === 'marmot' ? art.herd(c, this.t, w.slopeAt(m.x)) : m.kind === 'yeti' ? art.yeti(c, null, this.t) : (art.shadow(c, 0, -1, 56), art.snowmobile(c, this.t, false)), m.kind === 'snowmobile' ? Math.atan(w.slopeAt(m.x)) : 0);
+      const by = m.y - ({ yeti: 122, marmot: 68 }[m.kind] ?? 80) + Math.sin(this.t * 6) * 6;
       c.fillStyle = '#ffc531'; c.strokeStyle = '#3a2130'; c.lineWidth = 3.4; c.lineJoin = 'round';
       c.beginPath(); c.moveTo(m.x - 12, by - 12); c.lineTo(m.x + 12, by - 12); c.lineTo(m.x, by + 5); c.closePath(); c.stroke(); c.fill();
     }
@@ -309,7 +321,7 @@ export class Renderer {
     if (on && dt) tr.push({ x: r.x - 8, y: r.y - 3 }); else if (tr.length && tr[tr.length - 1]) tr.push(null);
     while (tr.length > 260) tr.shift();
     if (on && dt && r.speed > 200 && Math.random() < r.speed / 900) {
-      this.add(r.x - 22, r.y - 2, r.vx * 0.35 - Math.random() * 90, r.vy * 0.3 - 40 - Math.random() * 110, 0.3 + Math.random() * 0.35, 2 + Math.random() * 5, 'snow', 420);
+      this.add(r.x - (r.mount === 'marmot' ? 48 : 26), r.y - 2, r.vx * 0.35 - Math.random() * 90, r.vy * 0.3 - 40 - Math.random() * 110, 0.3 + Math.random() * 0.35, 2 + Math.random() * 5, 'snow', 420);
     }
     if (r.state === 'grind' && dt) for (let i = 0; i < 2; i++) this.add(r.x - 14, r.y, -Math.random() * 160 + r.vx * 0.4, -60 - Math.random() * 160, 0.25 + Math.random() * 0.2, 2, Math.random() < 0.5 ? '#ffe066' : '#ff9d3c', 700);
     // Farbband bei Extratempo
@@ -323,39 +335,72 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
-  player(game, pal, dt, colors, mode) {
+  player(game, dt, board, mode) {
     const c = this.c, r = game.rider;
     if (this.lost) {
       const l = this.lost; l.age += dt; l.vy += 900 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 4 * dt;
       if (l.age > 1.5) this.lost = null;
-      else this.at(l.x, l.y - 30, () => { c.translate(0, 30); l.kind === 'yeti' ? art.yeti(c, this.t * 2) : art.snowmobile(c, this.t); }, l.a);
+      else this.at(l.x, l.y - 30, () => { c.translate(0, 30); l.kind === 'marmot' ? art.sprite(c, 'marmotBall') : l.kind === 'yeti' ? art.yeti(c, this.t * 2) : art.snowmobile(c, this.t); }, l.a);
     }
     if (r.state === 'dead') return;
-    this.squash = Math.max(0, this.squash - dt * 3.2); this.pop = Math.max(0, this.pop - dt * 6);
+    this.squash = Math.max(0, this.squash - dt * 3.2);
     this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
-    const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4;
-    const name = r.mount ? 'sit' : flip ? 'grab' : air || r.state === 'crash' ? 'air' : 'ride';
-    if (name !== this.pose) { this.pose = name; this.pop = 1; }
-    const want = r.state === 'crash' ? Math.sin(this.t * 22) * 0.25 : r.state === 'grind' ? Math.sin(this.t * 9) * 0.06 - 0.05 : name === 'ride' ? Math.sin(this.t * 5) * 0.025 + clamp((r.speed - 380) / 3200, 0, 0.12) : 0;
-    this.lean += (want - this.lean) * Math.min(1, dt * 12);
-    const pose = { name, lean: this.lean, squash: clamp(this.squash * 0.9 + Math.sin(this.pop * Math.PI) * 0.45, 0, 1), board: colors };
+    const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', big = r.mount === 'yeti' || r.mount === 'snowmobile';
+    const name = big ? (r.mount === 'yeti' ? 'cling' : 'sit') : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
+    const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};
+    if (big) { add.hy = Math.sin(t * 13) * 0.5 + this.squash * 2; add.head = Math.sin(t * 6) * 0.04; if (air) { add.ru = add.rl = -0.5; add.fu = add.fl = -0.5; } }
+    else if (crash) { add.ru = Math.sin(t * 21) * 0.9; add.fu = Math.cos(t * 19) * 0.9; add.rl = Math.sin(t * 25); add.fl = Math.cos(t * 23); add.hy = 4; }
+    else if (air) { const v = clamp(r.vy / 700, -1, 1); if (!flip) { add.ru = v * 0.35; add.rl = v * 0.5; add.fu = -v * 0.35; add.fl = -v * 0.5; add.hy = v * 2.5; } }
+    else if (r.state === 'grind') { const b = Math.sin(t * 8); add.torso = b * 0.09; add.ru = b * 0.35; add.fu = b * 0.35; add.hx = b * 1.2; }
+    else { add.hy = this.squash * 8 + fast * 2.6 + wave * 0.5; add.torso = fast * 0.16 + this.squash * 0.2 + wave * 0.02; add.ru = wave * 0.1 + fast * 0.25 + this.squash * 0.5; add.rl = wave * 0.16; add.fu = wave * 0.08 - this.squash * 0.5; add.fl = -wave * 0.12; add.head = -fast * 0.08; }
+    if (mode === 'menu') { add.hy = wave * 0.7 - 1; }
+    const pose = this.puppet.update(name, dt, add), figure = opts => art.rider(c, pose, opts);
     // Schatten am Boden zeigt, wo man landet
     const ground = game.world.groundAt(r.x);
-    if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (r.mount ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.world.slopeAt(r.x))); }
+    if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.world.slopeAt(r.x))); }
     if (r.invuln > 0 && !r.mount && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
-    const pivot = r.mount ? 40 : 28;
+    this.followers(r, dt);
+    const pivot = big ? 40 : 28;
     let m, neck;
     c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);
     if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Yeti davor
       const phase = air ? 0.05 : this.run * 0.8, bob = Math.abs(Math.sin(phase * TAU)) * 5;
-      c.save(); c.translate(-23, -58 - bob); c.rotate(0.12); c.scale(0.8, 0.8); neck = art.rider(c, pose); m = c.getTransform(); c.restore();
+      c.save(); c.translate(-29, -67 - bob); c.rotate(0.1); c.scale(0.86, 0.86); neck = figure({ seated: true }); m = c.getTransform(); c.restore();
       art.yeti(c, phase);
     } else if (r.mount === 'snowmobile') {
       const { seat } = art.snowmobile(c, this.t);
-      c.translate(seat[0], seat[1]); c.scale(0.94, 0.94); neck = art.rider(c, pose); m = c.getTransform();
-    } else { neck = art.rider(c, pose); m = c.getTransform(); }
+      c.translate(seat[0], seat[1]); neck = figure({ seated: true }); m = c.getTransform();
+    } else if (r.mount === 'marmot') {
+      const back = art.marmot(c, this.t * 5); c.translate(-5, back); neck = figure({}); m = c.getTransform();
+    } else { neck = figure({ board }); m = c.getTransform(); }
     c.restore(); c.globalAlpha = 1;
     this.drawScarf(m, neck, r, dt);
+  }
+
+  /** Die übrigen Murmeltiere rutschen in der Spur hinterher. */
+  followers(r, dt) {
+    if (!r.herd) { this.path = []; return; }
+    const c = this.c, p = this.path;
+    if (dt) { p.unshift({ x: r.x, y: r.y, a: r.state === 'air' ? clamp(Math.atan2(r.vy, r.vx), -0.7, 0.7) : r.angle }); if (p.length > 90) p.pop(); }
+    (r.mount === 'marmot' ? [66, 122] : [88, 146, 198]).forEach((want, i) => {
+      const q = trailPoint(p, want);
+      if (q) this.at(q.x, q.y + 2, () => { c.scale(0.84 - i * 0.07, 0.84 - i * 0.07); art.marmot(c, this.t * 5 + i * 1.7 + 1); }, q.a);
+    });
+  }
+
+  /** Tempolinien nach einem gestandenen Backflip. */
+  streaks(game, dt) {
+    const c = this.c, { w, h } = this;
+    this.turbo = game.boost > 0 && !game.over ? Math.max(0.35, this.turbo - dt * 0.7) : Math.max(0, this.turbo - dt * 2.5);
+    if (this.turbo <= 0 || this.calm) return;
+    c.strokeStyle = '#fff'; c.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      const z = 0.6 + hash(i + 11), len = w * (0.08 + hash(i + 31) * 0.13), x = w + len - ((this.t * 1.5 * z + hash(i)) % 1) * (w + len * 2), y = h * (0.08 + hash(i + 71) * 0.84);
+      c.globalAlpha = this.turbo * (0.18 + hash(i + 5) * 0.32); c.lineWidth = 1 + z * 1.3;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + len, y + len * 0.12); c.stroke();
+    }
+    c.globalAlpha = 1;
   }
 
   /** Schal als kleine Punktkette, die dem Hals in Weltkoordinaten folgt. */
@@ -370,8 +415,8 @@ export class Renderer {
       const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = a.x + (b.x - a.x) / d * 6.2; b.y = a.y + (b.y - a.y) / d * 6.2;
     }
     c.lineJoin = 'round';
-    for (const [w, col, dash] of [[9, '#3a2130', []], [6.6, '#d23c50', []], [6.6, '#fff1e2', [5, 7]]]) {
-      c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash); c.strokeStyle = col; c.lineWidth = w;
+    for (const [w, col, dash] of art.stripes) {
+      c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11.5)); c.strokeStyle = col; c.lineWidth = w * 8.4;
       c.beginPath(); s.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
     }
     c.setLineDash([]);
@@ -449,7 +494,7 @@ export class Renderer {
       const n = this.texts.length - 1 - i, pop = t.age < 0.16 ? 0.6 + t.age / 0.16 * 0.5 : 1 + Math.max(0, 0.26 - t.age);
       c.save(); c.globalAlpha = clamp((1.5 - t.age) * 3, 0, 1) * (n ? 0.75 : 1);
       c.translate(w * 0.56, h * 0.3 + n * big * 1.35 - t.age * 8); c.transform(1, 0, -0.12, 1, 0, 0); c.scale(pop * (n ? 0.7 : 1), pop * (n ? 0.7 : 1));
-      c.strokeStyle = 'rgba(16,28,70,.85)';
+      c.strokeStyle = '#3a2130';
       c.font = `900 ${big}px ${FONT}`; c.lineWidth = big * 0.2; c.strokeText(t.text, 0, 0); c.fillStyle = t.color; c.fillText(t.text, 0, 0);
       c.font = `800 ${big * 0.48}px ${FONT}`; c.lineWidth = big * 0.14; c.strokeText(t.sub, 0, big * 0.6); c.fillStyle = '#fff'; c.fillText(t.sub, 0, big * 0.6);
       c.restore();

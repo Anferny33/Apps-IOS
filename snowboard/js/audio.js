@@ -58,6 +58,15 @@ export class Sound {
     s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur);
   }
 
+  /** Rauschen, dessen Tonhöhe aufzieht: Fahrtwind beim Schub. */
+  sweep(f0, f1, dur, vol) {
+    const a = this.ctx, t = a.currentTime, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.6);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur);
+  }
+
   play(e) {
     if (!this.ctx || this.muted) return;
     const scale = [0, 2, 4, 7, 9, 12, 14, 16], note = i => 660 * 2 ** (scale[Math.min(i, 7)] / 12);
@@ -69,9 +78,11 @@ export class Sound {
         const f = note(this.coinStreak % 8) * 1.5; this.tone('triangle', f, f, 0.12, 0.16); this.tone('sine', f * 2, f * 2, 0.16, 0.07, 0.04); break;
       }
       case 'trick': [0, 4, 7].forEach((n, i) => { const f = 440 * 2 ** (n / 12); this.tone('triangle', f, f, 0.2, 0.18, i * 0.06); }); break;
+      case 'herd': [0, 0.13, 0.26].forEach(d => this.tone('sine', 2300, 3100, 0.1, 0.15, d)); break;
+      case 'boost': this.sweep(500, 3600, 0.55, 0.5); this.tone('sine', 220, 880, 0.35, 0.14); break;
       case 'crash': this.burst('lowpass', 900, 0.5, 0.8); this.tone('sawtooth', 300, 70, 0.4, 0.16); break;
       case 'hit': case 'smash': this.burst('bandpass', 700, 0.28, 0.9); this.tone('square', 150, 50, 0.18, 0.18); break;
-      case 'mount': if (e.kind === 'yeti') { this.tone('sawtooth', 130, 260, 0.22, 0.24); this.tone('sawtooth', 250, 110, 0.35, 0.22, 0.2); } else { this.tone('sawtooth', 60, 210, 0.5, 0.26); } break;
+      case 'mount': if (e.kind === 'marmot') [0, 0.13, 0.26].forEach(d => this.tone('sine', 2300, 3100, 0.1, 0.15, d)); else if (e.kind === 'yeti') { this.tone('sawtooth', 130, 260, 0.22, 0.24); this.tone('sawtooth', 250, 110, 0.35, 0.22, 0.2); } else { this.tone('sawtooth', 60, 210, 0.5, 0.26); } break;
       case 'dismount': this.tone('triangle', 700, 220, 0.3, 0.24); this.burst('lowpass', 800, 0.3, 0.5); break;
       case 'over': this.burst('lowpass', 260, 1.4, 1); [523, 415, 330, 262].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.3, 0.2, 0.15 + i * 0.16)); break;
       case 'ui': this.tone('sine', 520, 700, 0.07, 0.14); break;

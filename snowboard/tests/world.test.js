@@ -27,7 +27,7 @@ test('jedes Element kommt vor', () => {
   for (const s of seeds) {
     const w = built(s);
     for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) assert.ok(w[k].length > 2, `Seed ${s}: ${k}`);
-    assert.deepEqual([...new Set(w.mounts.map(m => m.kind))].sort(), ['snowmobile', 'yeti']);
+    assert.deepEqual([...new Set(w.mounts.map(m => m.kind))].sort(), ['marmot', 'snowmobile', 'yeti']);
   }
 });
 
@@ -98,4 +98,17 @@ test('Hinter jeder Schanze bleibt genug Auslauf vor dem nächsten Abgrund', () =
     assert.ok(lips.length > 5);
     for (const g of w.gaps) for (const l of lips) assert.ok(g.x0 < l || g.x0 - l >= 1690, `Seed ${s}: ${g.x0 - l}`);
   }
+});
+
+test('Murmeltiere kommen öfter als große Reittiere und stehen auf freiem Boden', () => {
+  let small = 0, big = 0;
+  for (const s of seeds) {
+    const w = built(s);
+    for (const m of w.mounts) {
+      m.kind === 'marmot' ? small++ : big++;
+      assert.equal(w.groundAt(m.x), m.y);
+      assert.ok(!w.rocks.some(r => Math.abs(r.x - m.x) < 250), `Fels neben ${m.kind}`);
+    }
+  }
+  assert.ok(small > big, `${small} gegen ${big}`);
 });

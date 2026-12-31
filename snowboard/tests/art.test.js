@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ATLAS } from '../js/atlas.js';
 import * as art from '../js/art.js';
+import { POSES } from '../js/pose.js';
+import { BOARDS } from '../js/progress.js';
 
 /** Zeichenfläche, die nur mitschreibt, welche Ausschnitte benutzt werden. */
 function recorder() {
@@ -15,12 +17,14 @@ function recorder() {
 const cuts = new Set(Object.values(ATLAS).map(s => `${s.x},${s.y},${s.w},${s.h}`));
 
 test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
-  const { c, used } = recorder(), colors = ['#111111', '#222222'];
+  const { c, used } = recorder();
   for (let i = 0; i < 40; i++) { art.pine(c, 1, i * 37.5); art.rock(c, 1, i * 37.5); art.coin(c, i * 0.17); art.yeti(c, i * 0.09 - 1); }
-  for (const name of ['ride', 'air', 'grab', 'sit']) {
-    const neck = art.rider(c, { name, lean: 0.1, squash: 0.5, board: colors });
+  for (const [i, name] of Object.keys(POSES).entries()) {
+    const neck = art.rider(c, POSES[name], { board: BOARDS[i % BOARDS.length].id, seated: name === 'sit' });
     assert.ok(Number.isFinite(neck.x) && Number.isFinite(neck.y), name);
   }
+  for (let i = 0; i < 12; i++) assert.ok(art.marmot(c, i * 0.37 - 2) < 0);
+  art.herd(c, 1, 0.3); art.sprite(c, 'marmotBall');
   art.yeti(c, null, 1); art.snowmobile(c, 1);
   for (const f of ['cabin', 'snowman', 'fence', 'warning']) art[f](c);
   for (let i = 0; i < 4; i++) { art.sprite(c, `puff${i}`); art.sprite(c, `cloud${i}`); }

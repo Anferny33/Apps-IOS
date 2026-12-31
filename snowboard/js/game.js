@@ -18,9 +18,11 @@ const TAU = Math.PI * 2;
 const FLIP_NAMES = ['', 'Backflip', 'Doppel-Backflip', 'Dreifach-Backflip', 'Wahnsinns-Flip'];
 const FLIP_POINTS = [0, 200, 500, 900, 1500];
 const MOUNTS = {
+  marmot: { speed: 1.09, jump: 1.05, flip: 1.12 },
   yeti: { speed: 1.14, jump: 1.12, flip: 1 },
   snowmobile: { speed: 1.32, jump: 0.98, flip: 0.85 },
 };
+const MOUNT_NAMES = { marmot: 'Murmeltier-Rutsche', yeti: 'Yeti-Ritt', snowmobile: 'Schneemobil' };
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
 
 const wrap = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
@@ -46,14 +48,14 @@ export class Game {
     this.events = [];
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
-      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0,
+      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, marmots: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0,
     };
     this.cleanStart = 0;
     const slope = this.world.slopeAt(0);
     this.rider = {
       x: 0, y: this.world.groundAt(0), vx: 0, vy: 0, speed: 260, angle: Math.atan(slope),
-      spin: 0, rot: 0, state: 'ground', mount: null, airTime: 0, jumped: false,
+      spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
       rail: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, flips: 0,
     };
   }
@@ -221,6 +223,7 @@ export class Game {
       this.stats.flips += flips;
       this.stats.bestFlip = Math.max(this.stats.bestFlip, flips);
       this.boost = Math.min(4, this.boost + 0.9 * flips + (clean ? 0.4 : 0));
+      this.emit('boost', { flips });
       this.trick(FLIP_NAMES[n], FLIP_POINTS[n] + (clean ? 50 : 0), clean);
     } else if (r.airTime > 1.6) this.trick('Big Air', 100, clean);
     this.emit('land', { impact, clean, flips, onRail });
@@ -277,7 +280,7 @@ export class Game {
     const r = this.rider;
     if (r.mount) {
       const kind = r.mount;
-      r.mount = null; r.invuln = 1;
+      r.mount = null; r.herd = false; r.invuln = 1;
       r.vy = Math.min(r.vy, 0) * 0.2 - 480;
       r.vx = Math.max(r.vx, 320);
       r.angle = Math.atan(this.world.slopeAt(r.x)); r.spin = 0; r.rot = 0; r.flips = 0;
@@ -301,7 +304,7 @@ export class Game {
     this.world.ensure(tx + 200);
     const ty = this.world.groundAt(tx) ?? gap.y1;
     r.x = Math.min(r.x, gap.x1 - 15);
-    r.mount = null; r.invuln = 1.6; r.ghost = true;
+    r.mount = null; r.herd = false; r.invuln = 1.6; r.ghost = true;
     r.vx = (tx - r.x) / T; r.vy = (ty - r.y) / T - G * T / 2;
     r.speed = 380; r.angle = 0; r.spin = 0; r.rot = 0; r.flips = 0;
     r.state = 'air'; r.airTime = 0; r.jumped = true;
@@ -335,16 +338,19 @@ export class Game {
     if (r.state === 'crash') return;
     for (const m of w.mounts) {
       if (m.taken || Math.abs(m.x - r.x) > 42 || r.y < m.y - 130) continue;
-      m.taken = true; r.mount = m.kind; this.stats.mounts++;
-      this.boost = Math.min(4, this.boost + 0.8);
-      this.trick(m.kind === 'yeti' ? 'Yeti-Ritt' : 'Schneemobil', 100);
-      this.emit('mount', { kind: m.kind });
+      m.taken = true; this.stats[m.kind === 'marmot' ? 'marmots' : 'mounts']++;
+      const join = m.kind === 'marmot' && !!r.mount; // wer schon reitet, bekommt sie als Gefolge: Punkte, aber kein Extratempo
+      if (!join) this.boost = Math.min(4, this.boost + 0.8);
+      if (m.kind === 'marmot') r.herd = true;
+      if (!join) r.mount = m.kind;
+      this.trick(join ? 'Murmeltier-Gefolge' : MOUNT_NAMES[m.kind], m.kind === 'marmot' ? 50 : 100);
+      this.emit(join ? 'herd' : 'mount', { kind: m.kind });
     }
     if (r.state === 'grind') return;
     for (const k of w.rocks) {
       if (k.x > r.x + 60) break;
       if (k.hit || Math.abs(k.x - r.x) > 20 * k.size || r.y < k.y - 28 * k.size) continue;
-      if (r.mount) {
+      if (r.mount && r.mount !== 'marmot') {
         k.hit = true; this.stats.smashed++;
         this.trickPoints += 50 * this.mult;
         this.emit('smash', { x: k.x, y: k.y, points: 50 * this.mult });

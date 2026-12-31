@@ -79,3 +79,10 @@ test('Keine Aufgabe verlangt mehr als einen doppelten Backflip, auch nicht aus a
     t = finishRun(t, all, 10).save;
   }
 });
+
+test('Es gibt eine Aufgabe für Murmeltiere, und sie zählt nur Murmeltiere', () => {
+  const m = { type: 'marmots', goal: 2 };
+  assert.match(missionText(m), /Murmeltier/);
+  assert.equal(missionProgress(m, { mounts: 5, marmots: 1 }).done, false);
+  assert.equal(missionProgress(m, { mounts: 0, marmots: 2 }).done, true);
+});

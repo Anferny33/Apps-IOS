@@ -1,6 +1,6 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
 import { Game } from './game.js';
-import { loadArt } from './art.js';
+import { loadArt, sprite } from './art.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
 import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard } from './progress.js';
@@ -52,10 +52,18 @@ function renderMissions(ul, missions, stats, forceDone = []) {
   }));
 }
 
+/** Gemaltes Board aus dem Bildbogen, Breite in CSS-Pixeln. */
+function boardPicture(id, width) {
+  const cv = document.createElement('canvas'), dpr = Math.min(3, devicePixelRatio || 1), k = width * dpr / 82;
+  cv.width = Math.round(width * dpr); cv.height = Math.round(10 * k); cv.style.width = `${width}px`; cv.style.height = `${10 * k / dpr}px`;
+  const c = cv.getContext('2d'); c.scale(k, k); c.translate(41, 9); sprite(c, `board-${id}`);
+  return cv;
+}
+
 function refresh() {
   const b = board();
   $('best').textContent = save.best ? `Rekord ${num(save.best)}` : 'Fahr der Lawine davon.';
-  $('swatch').style.background = `linear-gradient(90deg, ${b.colors[0]} 60%, ${b.colors[1]} 60%)`;
+  $('swatch').replaceChildren(boardPicture(b.id, 58));
   document.querySelectorAll('[data-purse]').forEach(e => { e.textContent = num(save.coins); });
   document.querySelectorAll('[data-missions]').forEach(ul => renderMissions(ul, save.missions, game.stats));
   document.querySelectorAll('[data-mute]').forEach(e => {
@@ -67,9 +75,9 @@ function refresh() {
 function renderShop() {
   $('boards').replaceChildren(...BOARDS.map(b => {
     const own = save.owned.includes(b.id), on = save.board === b.id, el = document.createElement('div');
-    el.className = `board${on ? ' on' : ''}`;
+    el.className = `board capped${on ? ' on' : ''}`;
     const deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), btn = document.createElement('button');
-    deck.className = 'deck'; deck.style.background = `linear-gradient(100deg, ${b.colors[0]} 0 35%, ${b.colors[1]} 35% 65%, ${b.colors[0]} 65%)`;
+    deck.className = 'deck'; deck.append(boardPicture(b.id, 160));
     h.textContent = b.name; p.textContent = b.perk;
     if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; }
     else {
@@ -161,7 +169,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) leave
 addEventListener('pagehide', leave);
 addEventListener('blur', pause);
 upright.addEventListener('change', () => { if (upright.matches) pause(); });
-const resize = () => view.resize();
+let stale = false; // nach einer Größenänderung ist die Zeichenfläche leer
+const resize = () => { view.resize(); stale = true; };
 addEventListener('resize', resize);
 addEventListener('orientationchange', () => setTimeout(resize, 250));
 
@@ -171,7 +180,8 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
   last = now;
-  if (screen === 'shop' || upright.matches) return;
+  if (upright.matches || (screen === 'shop' && !stale)) return;
+  stale = false;
   if (screen === 'run') {
     acc += dt;
     while (acc >= DT) { acc -= DT; game.step(DT); }
@@ -180,7 +190,7 @@ function frame(now) {
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }
   const live = screen === 'run' || screen === 'menu' ? dt : 0;
-  view.draw(game, live, board().colors, screen === 'menu' ? 'menu' : 'run');
+  view.draw(game, live, board(), screen === 'menu' ? 'menu' : 'run');
 }
 
 newGame(); refresh(); show('menu'); requestAnimationFrame(frame);

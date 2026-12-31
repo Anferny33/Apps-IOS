@@ -1,10 +1,12 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '0bbc25124eb7';
+const VERSION = '39550c44d72e';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/game.js', 'js/main.js', 'js/progress.js', 'js/render.js', 'js/world.js',
-  'assets/far.webp', 'assets/forest.webp', 'assets/snow.webp', 'assets/sprites.webp',
+  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/game.js', 'js/main.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/world.js',
+  'assets/far.webp', 'assets/far-dusk.webp', 'assets/far-night.webp',
+  'assets/forest.webp', 'assets/forest-dusk.webp', 'assets/forest-night.webp',
+  'assets/snow.webp', 'assets/snowcap.webp', 'assets/sprites.webp',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 const PREFIX = 'pulverjagd-', CACHE = PREFIX + VERSION;
