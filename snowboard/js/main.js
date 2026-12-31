@@ -39,6 +39,7 @@ const persist = s => { save = s; store(); };
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
   game = new Game({ seed, board: board().mods, power: hero().power });
+  if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
   view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
 }
