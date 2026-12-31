@@ -572,3 +572,42 @@ test('Rocket Launcher räumt auch Schneemänner und Zäune weg, Hinweisschilder 
   const g = hero('werfer', { decor }); g.rider.x = 500; g.rider.y = 160; g.avalanche.x = -400; g.usePower(); run(g, 4);
   assert.deepEqual(decor.map(d => !!d.hit), [true, true, false]); assert.equal(g.stats.smashed, 0);
 });
+
+test('Der Glider wird nicht schneller, je weiter die Lawine zurückliegt', () => {
+  for (const lead of [500, 900, 2000, 3000]) {
+    const g = inGlider(); g.avalanche.x = g.rider.x - lead; let top = 0;
+    run(g, 6.5, y => { top = Math.max(top, y.rider.vx); return !y.rider.mount; });
+    assert.ok(top < 960, `Vorsprung ${lead}: ${top}`);
+    assert.ok(g.rider.x - g.avalanche.x > 400, `${g.rider.x - g.avalanche.x}`);
+  }
+});
+
+test('Auch Schirm und Mondsprung bleiben bei großem Vorsprung im normalen Tempo', () => {
+  for (const kind of ['schirm', 'mond']) {
+    const g = hero(kind); run(g, 1); g.avalanche.x = g.rider.x - 3500; g.charge = 1; g.usePower(); let top = 0;
+    run(g, 4, y => { top = Math.max(top, y.rider.vx); return false; });
+    assert.ok(top < 1000, `${kind}: ${top}`);
+  }
+});
+
+test('Ein Salto direkt in den Glider zählt', () => {
+  const g = make(); run(g, 1); g.press(); g.release(); run(g, 0.3);
+  g.rider.rot = Math.PI * 2; g.rider.flips = 1;
+  g.world.mounts = [{ x: g.rider.x + 10, y: g.rider.y - 26, kind: 'glider', taken: false }]; run(g, 0.1);
+  assert.equal(g.rider.mount, 'glider'); assert.equal(g.stats.flips, 1); assert.equal(g.stats.bestFlip, 1);
+});
+
+test('Nach dem Absprung vom Glider wartet kein Abgrund', () => {
+  for (let at = 5200; at < 7600; at += 200) {
+    const g = inGlider(), x = g.rider.x;
+    g.world.gaps = [{ x0: x + at, x1: x + at + 400, y0: (x + at) * 0.32, y1: (x + at + 400) * 0.32, counted: false }];
+    const ev = run(g, 14, y => !y.rider.mount && y.rider.state === 'ground');
+    assert.ok(has(ev, 'gliderEnd') && !has(ev, 'dismount'), `Abgrund bei ${at}`);
+  }
+});
+
+test('Wer vom Yeti in den Glider steigt, lässt ihn sichtbar zurück', () => {
+  const g = make(); run(g, 1); g.rider.mount = 'yeti'; g.world.mounts = [drone(g.rider.x + 150)]; g.press(); g.release();
+  const ev = run(g, 1.5, y => y.rider.mount === 'glider');
+  assert.equal(ev.find(e => e.type === 'mount').from, 'yeti');
+});
