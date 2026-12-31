@@ -1,5 +1,6 @@
 // Die Maps: Name und Preis, Eigenheiten der Strecke (course, für world.js) und Aussehen (look, für render.js).
 // Bilder dazu: assets/<id>-far, -forest, -snow, -props und das Vorschaubild map-<id>; der Schneeberg nutzt die Namen ohne Vorsatz.
+// Testphase: günstige Preise, damit Tester alle Maps schnell sehen. Danach wieder Vulkan 600, Wüste 900, Neonstadt 1200.
 export const MAPS = [
   {
     id: 'berg', name: 'Schneeberg', price: 0, perk: 'Der Klassiker: Wald, Felsen, tiefe Abgründe',
@@ -22,7 +23,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'vulkan', name: 'Vulkan', price: 600, perk: 'Geysire schleudern dich hoch, Lava verfolgt dich',
+    id: 'vulkan', name: 'Vulkan', price: 50, perk: 'Geysire schleudern dich hoch, Lava verfolgt dich',
     caught: 'Die Lava war schneller.', fell: 'Mitten in die Lava.', gap: 'Lavaspalte!',
     course: { intro: ['kicker', 'geyser', 'rocks', 'duck', 'rail', 'geyser', 'glider'], weights: { geyserSegment: 2.4, rollSegment: 0.7, railSegment: 0.8, gapSegment: 1.2 }, gapFrom: 4500, spacing: 1.5 },
     look: {
@@ -41,7 +42,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'wueste', name: 'Wüste', price: 900, perk: 'Große Dünen, Tempelruinen und ein Sandsturm',
+    id: 'wueste', name: 'Wüste', price: 75, perk: 'Große Dünen, Tempelruinen und ein Sandsturm',
     caught: 'Der Sandsturm war schneller.', fell: 'Ab in die Schlucht.', gap: 'Schlucht!',
     course: { intro: ['dune', 'rocks', 'duck', 'rail', 'dune', 'glider'], weights: { duneSegment: 3.6, rollSegment: 0, kickerSegment: 0.35, rocksSegment: 0.9, railSegment: 0.9, gapSegment: 1.3 }, gapFrom: 5500, spacing: 2 },
     look: {
@@ -60,7 +61,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'stadt', name: 'Neonstadt', price: 1200, perk: 'Lange Neonschienen über tiefen Straßen',
+    id: 'stadt', name: 'Neonstadt', price: 100, perk: 'Lange Neonschienen über tiefen Straßen',
     caught: 'Die Lawine war schneller.', fell: 'Ab in die Straßenschlucht.', gap: 'Straßenschlucht!',
     course: { intro: ['rail', 'kicker', 'duck', 'rocks', 'rail', 'glider'], weights: { rollSegment: 0.5, kickerSegment: 0.8, rocksSegment: 0.8, railSegment: 2.4, gapSegment: 1 }, gapFrom: 4500, rail: { min: 520, max: 940, more: 1.2, cutFrom: 0.2, cut: 0.25 }, spacing: 2.2 },
     look: {
