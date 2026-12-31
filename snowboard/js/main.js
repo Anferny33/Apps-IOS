@@ -210,7 +210,7 @@ function renderDress() {
   const worn = outfitOf(save, h.id)[dress.slot] ?? null, trial = dress.trial && wearOf(dress.trial);
   $('dressName').textContent = h.name;
   document.querySelectorAll('[data-purse]').forEach(e => { e.textContent = num(save.coins); });
-  const model = picture(180, 76, 84, 40, 81, c => rider(c, undefined, { ...dressed(h, trial && { [trial.slot]: trial.id }), board: save.board }));
+  const model = picture(204, 88, 84, 44, 81, c => rider(c, undefined, { ...dressed(h, trial && { [trial.slot]: trial.id }), board: save.board }));
   model.style.width = model.style.height = ''; $('model').replaceChildren(model);
 
   $('levelTitle').textContent = `Stufe ${level} von ${LEVELS.length + 1}`;
