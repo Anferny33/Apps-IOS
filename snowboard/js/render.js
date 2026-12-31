@@ -3,6 +3,8 @@ import * as art from './art.js';
 import { SECRETS } from './secrets.js';
 import { GANG } from './gang.js';
 import { RAUPE } from './raupe.js';
+import { GONDEL } from './gondel.js';
+import { UFO } from './ufo.js';
 import { STEP, LOOP } from './world.js';
 import { petOf } from './pets.js';
 import { Puppet, trailPoint, STUNT_POSE } from './pose.js';
@@ -99,8 +101,8 @@ export class Renderer {
     if (e.type === 'skyUp') { say('Über die Wolken!', 'Tippen trägt dich noch höher', '#8df0ff'); this.turbo = 1; }
     if (e.type === 'cushion') { this.cushionAge = 0; for (let i = 0; i < 9; i++) this.add(e.x + (Math.random() - 0.5) * 70, e.y + 6, (Math.random() - 0.5) * 260 + game.rider.vx * 0.7, 60 + Math.random() * 120, 0.4 + Math.random() * 0.3, 3 + Math.random() * 5, 'snow', -120); }
     if (e.type === 'mount' && e.kind === 'duck' && (this.duckTold = (this.duckTold ?? 0) + 1) <= 3) say('Luftkissen!', 'In der Luft immer wieder tippen', '#8df0ff');
-    if (e.type === 'gliderEnd') { say(e.sky ? 'Himmelssturz!' : 'Absprung!', e.sky ? 'Halten für viele Backflips' : 'Halten für einen Backflip', '#8df0ff'); this.leave = { x: e.x, y: e.y - 60, age: 0 }; }
-    if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); say('Tippen, tippen!', 'Jeder Tipp bringt dich höher', '#8df0ff'); }
+    if (e.type === 'gliderEnd') { say(e.sky ? 'Himmelssturz!' : 'Absprung!', e.sky ? 'Halten für viele Backflips' : 'Halten für einen Backflip', '#8df0ff'); this.leave = { x: e.x, y: e.y - 60, age: 0, saucer: this.saucer }; }
+    if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); say(e.saucer ? 'Du fliegst das Ufo!' : 'Tippen, tippen!', 'Jeder Tipp bringt dich höher', '#8df0ff'); }
     if (e.type === 'stomp') { this.puff(e.x, e.y, 30, 330); this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 70 + 200, -120 - Math.random() * 220, 0.7, 2 + Math.random() * 3, i % 2 ? '#ffe9a8' : '#b9a6ff', 500); }
     if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
     if (e.type === 'geyser') { say('Geysir!', 'Halten für Backflips', '#ffd25a'); this.shake = 0.3; this.turbo = 1; for (let i = 0; i < 26; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10, (Math.random() - 0.3) * 260, -200 - Math.random() * 620, 0.6 + Math.random() * 0.5, 3 + Math.random() * 5, ['#ffd25a', '#ff8a24', 'snow'][i % 3], 700); }
@@ -127,7 +129,7 @@ export class Renderer {
     if (e.type === 'breakIn') { this.shake = 0.7; this.shards(e.x + 40, e.y + 20, 34, 420); say(this.look.deck.enter, 'Viele Münzen, aber eng', '#ffe066'); }
     if (e.type === 'climbOut') this.turbo = 1;
     if (e.type === 'leap') { say('Riesensprung!', 'Halten für Backflips', '#8df0ff'); this.turbo = 1; this.shake = Math.max(this.shake, 0.25); this.puff(e.x, e.y, 24, 340); }
-    if (e.type === 'flap') this.puff(e.x - 10, e.y - 60, 5, 120);
+    if (e.type === 'flap') this.puff(e.x - 10, e.y - (game.rider.saucer ? -14 : 60), 5, 120);
     if (e.type === 'surge') { say('Die Lawine holt auf!', 'Brüll sie zurück', '#ffd9d9'); this.shake = 0.6; }
     if (e.type === 'showDone') { say('Paradestrecke geschafft!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 26; i++) this.add(e.x, e.y - 40, (Math.random() - 0.3) * 460 + game.rider.vx * 0.6, -120 - Math.random() * 340, 0.8, 2.5 + Math.random() * 2.5, ['#ffd94f', '#ffffff', '#ff8fc7'][i % 3], 460); }
     if (e.type === 'gap') say(this.map.gap, `+${e.points}`);
@@ -151,6 +153,20 @@ export class Renderer {
     if (e.type === 'raupeHit') { this.shake = 0.6; this.shards(e.x, e.y, 14, 380); say('Treffer!', 'Noch eine Rakete', '#ffe066'); }
     if (e.type === 'raupeFlee') say('Sie fährt davon!', 'Beim nächsten Mal erwischst du sie', '#fff');
     if (e.type === 'raupeBust') { this.shake = 1; this.turbo = 1; this.booms.push({ x: e.x, y: e.y - 70, age: 0 }); this.shards(e.x, e.y - 80, 26, 520); this.puff(e.x, e.y - 40, 40, 460); }
+    if (e.type === 'sturmAhead') say(`${e.name}!`, e.first ? 'Lass dich hochwirbeln' : 'Er kommt genau auf dich zu', '#ffe066');
+    if (e.type === 'sturmIn') { this.texts = []; this.shake = 0.4; this.puff(e.x, e.y, 20, 300); }
+    if (e.type === 'sturmOut') { this.turbo = 1; this.shake = 0.3; this.puff(e.x, e.y, 26, 420); }
+    if (e.type === 'sturmSpit') { say('Ausgespuckt!', 'Tippe, wenn du nach vorn schwingst', '#ffd9d9'); this.puff(e.x, e.y, 26, 340); }
+    if (e.type === 'gondelAhead') say('Gondel-Schaukel!', 'Spring an die Stange', '#ffe066');
+    if (e.type === 'gondelGrab') { if (!e.i) this.texts = []; this.puff(e.x, e.y - 58, 6, 90); }
+    if (e.type === 'gondelSwing') say('Weiter so!', `+${e.coins} Münzen`, '#8df0ff');
+    if (e.type === 'gondelDone') { this.turbo = 1; this.puff(e.x, e.y, 20, 320); }
+    if (e.type === 'gondelDrop') say(e.early ? 'Losgelassen!' : 'Abgerutscht!', 'Beim Schwung nach vorn loslassen', '#ffd9d9');
+    if (e.type === 'ufoAhead') say('Ein Ufo!', 'Grün: springen. Violett: unten bleiben', '#b6ff9a');
+    if (e.type === 'ufoDodge') say('Daneben!', e.left === 1 ? 'Noch einmal ausweichen' : `Noch ${e.left}-mal ausweichen`, '#8df0ff');
+    if (e.type === 'ufoCatch') { say('Eingefangen!', e.lost ? `${e.lost} Münzen weg` : 'Festhalten', '#ffd9d9'); this.shake = 0.4; }
+    if (e.type === 'ufoDown') { this.shake = 0.8; this.booms.push({ x: e.x, y: e.y - 20, age: 0 }); this.shards(e.x, e.y - 20, 18, 460); }
+    if (e.type === 'ufoFlee') say('Es fliegt davon!', 'Beim nächsten Mal erwischst du es', '#fff');
     if (e.type === 'gangFlee') say('Sie hauen ab!', 'Beim nächsten Mal erwischst du sie', '#fff');
     if (e.type === 'gangBust') { this.shake = 0.8; this.turbo = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 30, 50, 560, game.rider.vx * 0.9); this.shards(e.x, e.y - 30, 12, 420); this.lost = { kind: 'gang', x: e.x + 20, y: e.y - 20, vx: game.rider.vx + 260, vy: game.rider.vy - 620, a: 0, age: 0 }; }
     if (e.type === 'over') { this.shake = e.reason === 'avalanche' ? 0.9 : 0.4; }
@@ -201,8 +217,10 @@ export class Renderer {
     if (r.plunge && !r.plunge.sky) this.clouds(r, false); this.skyClouds(w, cx, cy, viewW, viewH, false); this.hangClouds(w, cx, viewW);
     if (game.gang) this.gang(game.gang, r, dt);
     if (game.raupe) this.groomer(game.raupe, r, dt);
+    if (game.gondel?.here) this.gondolas(game.gondel, cx, viewW); if (game.ufo) this.ufo(game.ufo, r, dt); if (game.sturm?.here) this.twister(game.sturm, r, false);
     this.player(game, dt, board.id, mode, hero);
     if (game.gang) this.gangBalls(game.gang);
+    if (game.sturm?.here) this.twister(game.sturm, r, true); if (game.ufo) this.ufoRings(game.ufo, r);
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
     this.particles(pal, dt);
     if (r.plunge && !r.plunge.sky) this.clouds(r, true); this.skyClouds(w, cx, cy, viewW, viewH, true);
@@ -278,6 +296,10 @@ export class Renderer {
     if (game.gang?.here?.lead < 900) wantH = Math.max(wantH, 470, Math.min(640, (GANG.lead + 150) / (0.8 * this.w / this.h))); // die Gang vorn soll ganz zu sehen sein
     const beast = game.raupe?.here, big = beast && beast.lead < 900;
     if (big) wantH = Math.max(wantH, beast.phase === 'ride' ? 520 : 500, Math.min(680, (Math.max(200, beast.lead) + 170) / (0.8 * this.w / this.h)));
+    const wind = game.sturm?.here, lift = game.gondel?.here, saucer = game.ufo?.here;
+    if (wind && !wind.over && wind.x - r.x < 800) wantH = Math.max(wantH, 640);
+    if (lift && lift.phase !== 'gone' && lift.x - r.x < 1100) wantH = Math.max(wantH, 600);
+    if (saucer?.lead < 900) wantH = Math.max(wantH, 500, Math.min(660, (UFO.lead + 130) / (0.8 * this.w / this.h)));
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
     if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge && !r.plunge.sky ? 660 : 900);
     // Wie hoch über der Piste: Berge und Wald sinken weg
@@ -292,7 +314,7 @@ export class Renderer {
     cam.focus += (focus - cam.focus) * ease(11);
     cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.24);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
-    cam.dip = lerp(cam.dip, ring || nearRing ? -0.32 : r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : game.gang?.here?.lead < 900 ? 0.1 : big ? beast.phase === 'ride' ? 0 : 0.08 : 0, ease(3));
+    cam.dip = lerp(cam.dip, ring || nearRing ? -0.32 : r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : game.gang?.here?.lead < 900 ? 0.1 : big ? beast.phase === 'ride' ? 0 : 0.08 : lift && lift.phase !== 'gone' && lift.x - r.x < 1100 ? -0.12 : 0, ease(3));
     cam.y = cam.focus - cam.viewH * ((mode === 'menu' ? 0.62 : 0.5) - cam.dip);
     if (cam.dip) cam.y = clamp(cam.y, r.y - cam.viewH * 0.84, r.y - cam.viewH * 0.2);
   }
@@ -593,6 +615,61 @@ export class Renderer {
     }
   }
 
+  /** Text mit dunklem Rand in der Spielwelt. */
+  tag(x, y, text, color, size = 26, rot = 0) { const c = this.c; this.at(x, y, () => { c.font = `900 italic ${size}px ${FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size * 0.27; c.strokeStyle = '#3a2130'; c.fillStyle = color; c.strokeText(text, 0, 0); c.fillText(text, 0, 0); }, rot); }
+
+  /** Wirbelsturm mit kreisendem Treibgut. front: was vor dem Fahrer liegt. */
+  twister(g, r, front) {
+    if (!art.images.wunder) return;
+    const c = this.c, h = g.here, t = this.t, grow = clamp(h.age * 1.5, 0, 1), fade = h.over ? clamp(1 - (r.x - h.x) / 1100, 0, 1) : 1;
+    const funnel = a => { c.globalAlpha = a * fade; this.at(h.x, h.y + 6, () => { c.transform(1 + Math.sin(t * 9) * 0.025, 0, Math.sin(t * 2.3) * 0.07, grow, 0, 0); art.sprite(c, 'sturm'); }); c.globalAlpha = 1; };
+    const bits = near => { for (let i = 0; i < 9; i++) { const a = t * (3.4 + (i % 3) * 0.6) + i * 2.4, z = -Math.sin(a); if (z > 0 !== near) continue; const p = (i + 1) / 10, rad = 50 + 125 * p; c.globalAlpha = fade; this.at(h.x + Math.cos(a) * rad + Math.sin(t * 2.3) * 0.07 * -540 * p, h.y - 30 - p * 470 * grow - Math.sin(a) * 10, () => art.sprite(c, `treib${i % 5}`, (0.72 + z * 0.16) * grow), t * 2 + i); } c.globalAlpha = 1; };
+    if (!front) { bits(false); funnel(1); if (!h.on) bits(true); return; }
+    if (!h.on) return;
+    if (!h.front) funnel(0.72); bits(true);
+    if (g.now) this.tag(r.x, r.y - 78, 'Jetzt!', '#7dff8a');
+  }
+
+  /** Seilbahn mit drei Gondeln, an jeder hängt eine Schaukel. */
+  gondolas(g, cx, vw) {
+    if (!art.images.wunder) return;
+    const c = this.c, h = g.here, line = x => g.game.line(x).y - GONDEL.cable, a = Math.max(cx - 40, h.zone.x0 - 400), b = Math.min(cx + vw + 40, h.zone.x1 + 900), rope = (w, col) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); for (let x = a; x <= b + 30; x += 30) c.lineTo(Math.min(x, b), line(Math.min(x, b))); c.stroke(); };
+    if (b <= a) return; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (let x = Math.ceil(a / 900) * 900; x < b; x += 900) { const y = line(x), foot = g.game.world.groundAt(x); if (foot == null) continue; for (const [w, col] of [[17, '#3a2130'], [11, '#8b93a8']]) { c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'butt'; c.beginPath(); c.moveTo(x + 3, foot + 9); c.lineTo(x, y - 6); c.moveTo(x - 24, y - 4); c.lineTo(x + 24, y + 14); c.stroke(); } }
+    rope(7, '#3a2130'); rope(3, '#c9d2e6');
+    for (let i = 0; i < GONDEL.count; i++) {
+      const p = g.cab(i); if (p.x < cx - 160 || p.x > cx + vw + 160) continue;
+      const mine = h.phase === 'swing' && i === h.i, th = mine ? g.theta(h) : Math.sin(this.t * 1.7 + i) * 0.06, q = g.bar(i, th), y0 = p.y + GONDEL.cabin - 4;
+      for (const [w, col] of [[5, '#3a2130'], [2.2, '#d9b98a']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); for (const s of [-1, 1]) { c.moveTo(p.x + s * 16, y0); c.lineTo(q.x + s * 24 * Math.cos(th) , q.y - s * 24 * Math.sin(th) - 14); } c.stroke(); }
+      this.at(p.x, p.y, () => art.sprite(c, 'gondel'), Math.sin(this.t * 1.3 + i) * 0.02 + th * -0.05); this.at(q.x, q.y, () => art.sprite(c, 'schaukel'), -th);
+      if (h.phase === 'wait' && i === 0) this.tag(q.x, q.y + 44 + Math.sin(this.t * 8) * 6, '▲', '#ffd25a', 30);
+      if (mine) this.tag(q.x + 60, q.y - 40, g.now ? 'Jetzt!' : '', '#7dff8a', 30);
+    }
+  }
+
+  /** Ufo: Jagd, Absturz und das leere Ufo, das auf einen wartet. */
+  ufo(g, r, dt) {
+    this.saucer = r.saucer; if (!art.images.ufo) return;
+    const c = this.c, h = g.here, t = this.t;
+    if (h && h.lead < 1750) {
+      const fall = h.phase === 'fall', bob = Math.sin(t * 3.4) * 5, l = g.game.line(h.x); this.at(h.x, l.y + 1, () => art.shadow(c, 0, 0, 62, 0.22), Math.atan(l.k));
+      if (h.aim > 0) { const p = 1 - h.aim / UFO.aim; c.globalAlpha = 0.35 + p * 0.5; c.strokeStyle = h.top ? '#c25bff' : '#6dff5a'; c.lineWidth = 5 + p * 5; c.beginPath(); c.ellipse(h.x - 6, h.y + 18, 88 - p * 40, 26 - p * 8, 0, 0, TAU); c.stroke(); c.globalAlpha = 1; this.tag(h.x, h.y - 92, h.top ? 'Unten bleiben' : 'Springen!', h.top ? '#e0a6ff' : '#9dff8a', 25); }
+      this.at(h.x, h.y + bob, () => art.sprite(c, fall ? h.t < 0.35 ? 'ufo1' : 'ufo2' : 'ufo0'), fall ? Math.sin(h.t * 9) * 0.25 * Math.exp(-h.t) : Math.sin(t * 2.1) * 0.06 + (h.aim > 0 ? -0.1 : 0.05));
+      if (fall && dt && Math.random() < 0.6) this.add(h.x - 30 + Math.random() * 60, h.y - 10, r.vx * 0.8, -60 - Math.random() * 90, 0.7, 5 + Math.random() * 7, 'smoke', -40);
+      if (fall && h.t > 0.5) this.tag(h.x, h.y - 100, 'Einsteigen!', '#ffd25a', 24);
+    }
+    for (const d of g.dolls) {
+      if (!d.sit) { this.at(d.x, d.y - 24, () => art.sprite(c, 'ufoRoll', 1.1), d.a); continue; }
+      const land = Math.exp(-d.sit * 7) * Math.cos(d.sit * 26) * 0.28; this.at(d.x, d.y + 2, () => { c.scale(1.4 + land, 1.4 - land); art.sprite(c, 'ufoSit'); }, Math.atan(g.game.world.slopeAt(d.x)) * 0.5 + Math.sin(t * 4) * 0.05); this.dizzy(d.x, d.y - 104, 0);
+    }
+  }
+  ufoRings(g, r) {
+    if (!art.images.ufo) return;
+    const c = this.c, t = this.t;
+    for (const o of g.rings) { const k = 1 + Math.sin(t * 22) * 0.08; for (let i = 2; i >= 0; i--) { c.globalAlpha = i ? 0.2 : 1; this.at(o.x + i * 22, o.y, () => art.sprite(c, o.top ? 'ringHigh' : 'ringLow', k * (1.3 - i * 0.12)), 0.35); } c.globalAlpha = 1; }
+    if (g.held) for (let i = 0; i < 3; i++) this.at(r.x, r.y - 8 - i * 24 + Math.sin(t * 9 + i) * 5, () => art.sprite(c, 'ringLow', 1.15), Math.sin(t * 12 + i) * 0.12);
+  }
+
   gangBalls(g) {
     if (!art.images.gang) return;
     const c = this.c;
@@ -859,7 +936,7 @@ export class Renderer {
     this.squash = Math.max(0, this.squash - dt * 3.2);
     this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
     const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', fly = r.mount === 'glider', big = ['yeti', 'snowmobile', 'racer'].includes(r.mount);
-    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly ? 'hang' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
     const stunt = r.stunt && !r.mount ? { id: r.stunt.id, phase: clamp(1 - r.stunt.left / r.stunt.time, 0, 1) } : null;
     // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
     const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};
@@ -902,6 +979,8 @@ export class Renderer {
       c.translate(seat[0], seat[1]); figure({ seated: true });
     } else if (r.mount === 'duck') {
       const back = art.duck(c, this.t * 5); c.translate(-5, back); figure({});
+    } else if (fly && r.saucer) { // im erbeuteten Ufo
+      c.translate(0, Math.sin(t * 5) * 3); c.save(); c.translate(0, -34); art.sprite(c, 'ufo2'); c.restore(); c.save(); c.beginPath(); c.rect(-70, -190, 140, 143); c.clip(); c.translate(4, -50); figure({ seated: true }); c.restore();
     } else if (fly) { // an der Stange unter dem Glider; gegen Ende stottert der Antrieb
       const low = r.fly < 1.6 && !(r.rise > 0) && Math.sin(t * 26) > 0.2;
       c.save(); c.translate(2, -58); art.glider(c, t * (game.holding ? 2.6 : 1.3), low ? 0.25 : game.holding ? 1.2 : 0.75); c.restore();
@@ -920,7 +999,7 @@ export class Renderer {
     this.booms = this.booms.filter(b => (b.age += dt) < 0.55);
     for (const b of this.booms) this.at(b.x, b.y, () => art.boom(c, b.age / 0.55));
     const l = this.leave;
-    if (l && (l.age += dt) < 1.8) { l.x += (game.rider.vx + 260 * l.age) * dt; l.y -= (60 + 330 * l.age) * dt; this.at(l.x, l.y, () => art.glider(c, this.t * 2.6, 1.2), -0.35); } else this.leave = null;
+    if (l && (l.age += dt) < 1.8) { l.x += (game.rider.vx + 260 * l.age) * dt; l.y -= (60 + 330 * l.age) * dt; this.at(l.x, l.y, () => l.saucer ? art.sprite(c, 'ufo2') : art.glider(c, this.t * 2.6, 1.2), -0.35); } else this.leave = null;
   }
 
   /** Die übrigen Enten rutschen in der Spur hinterher. */

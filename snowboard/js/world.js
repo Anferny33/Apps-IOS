@@ -8,7 +8,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['gangs', 'raupen', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
+const LISTS = ['gangs', 'raupen', 'storms', 'swings', 'ufos', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
@@ -37,7 +37,8 @@ const smooth = t => t * t * (3 - 2 * t);
 export const KICK = { min: 640, max: 780, slope: 0.42 };
 const FREE_LAND = 1.1;
 
-const GANG_RUN = { gang: 9000, raupe: 12500 }; // Länge der Reviere, etwa 14 und 19 Sekunden
+const GANG_RUN = { gang: 9000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
+const FOE_LIST = { gang: 'gangs', raupe: 'raupen', storm: 'storms', swing: 'swings', ufo: 'ufos' };
 /** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */
 export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, often: { ...course.often, tower: 1.7, plunge: 1.3 }, intro: ['park', 'hang', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
 
@@ -55,8 +56,8 @@ export class World {
     this.nextPlungeX = course.plunge ? 28000 + this.deckLuck() * 16000 : Infinity;
     this.nextCloudX = course.hang || course.free ? 14000 + this.deckLuck() * 7000 : Infinity;
     this.nextLoopX = course.loops ? 9000 : Infinity;
-    // foes: true = Gang und Raupe im Wechsel, 'gang' oder 'raupe' = nur diese
-    const when = createRng(seed * 13 + 5); this.gangLuck = when; this.foes = gang; this.foe = typeof gang === 'string' ? gang : when() < 0.5 ? 'gang' : 'raupe'; this.nextGangX = gang ? 7000 + when() * 9000 : Infinity;
+    // foes: true = alle in zufälliger Reihenfolge, sonst nur die genannte Überraschung (Namen wie in GANG_RUN)
+    const when = createRng(seed * 13 + 5); this.gangLuck = when; this.foes = gang; this.bag = []; this.foe = this.nextFoe(); this.nextGangX = gang ? 7000 + when() * 9000 : Infinity;
     this.nextTowerX = course.tower ? 7500 + this.deckLuck() * 2500 : Infinity;
     this.nextCanyonX = course.canyon ? 14000 + this.deckLuck() * 5000 : Infinity;
     this.nextDeckX = course.deck ? 10000 + this.deckLuck() * 3000 : Infinity;
@@ -208,7 +209,14 @@ export class World {
     this.emit(160, 0.32);
   }
 
-  /** Revier von Schneeball-Gang oder Pistenraupe: lange, ruhige Wellen ohne Hindernisse, damit man sich ganz auf die Bälle konzentrieren kann. */
+  /** Welche Überraschung als Nächstes kommt: erst alle einmal in zufälliger Reihenfolge, dann neu gemischt. */
+  nextFoe() {
+    if (typeof this.foes === 'string') return this.foes;
+    if (!this.bag.length) { this.bag = Object.keys(GANG_RUN); for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.gangLuck() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } if (this.bag[0] === this.foe) this.bag.push(this.bag.shift()); }
+    return this.bag.shift();
+  }
+
+  /** Revier von Schneeball-Gang, Pistenraupe und den anderen Überraschungen: lange, ruhige Wellen ohne Hindernisse, damit man sich ganz auf die Bälle konzentrieren kann. */
   gangSegment() {
     const x0 = this.endX;
     this.emit(200, 0.36);
@@ -216,8 +224,8 @@ export class World {
       this.emit(this.range(420, 560), this.range(0.46, 0.55)); if (i % 2) this.coinLine(this.endX - 260, 5);
       this.emit(this.range(380, 480), this.range(0.24, 0.32));
     }
-    this.emit(200, 0.32); this[this.foe === 'gang' ? 'gangs' : 'raupen'].push({ x0, x1: this.endX }); if (this.foes === true) this.foe = this.foe === 'gang' ? 'raupe' : 'gang';
-    this.nextGangX = this.endX + 14000 + this.gangLuck() * 14000; this.rest();
+    this.emit(200, 0.32); this[FOE_LIST[this.foe]].push({ x0, x1: this.endX }); this.foe = this.nextFoe();
+    this.nextGangX = this.endX + 9500 + this.gangLuck() * 10000; this.rest();
   }
 
   kickerSegment(hard) {

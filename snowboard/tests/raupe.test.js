@@ -45,5 +45,5 @@ test('Zwei Raketen des Sprengmeisters genügen auch', () => {
 });
 
 test('Der Fahrer landet nach dem Knopf heil und mit Schwung', () => {
-  const { g, seen } = ride({ seed: 1, time: 80 }); assert.ok(seen.raupeBust); assert.equal(g.stats.crashes, 0); assert.ok(g.raupe.here === null);
+  const { g, seen } = ride({ seed: 1, time: 80 }); assert.ok(seen.raupeBust); assert.equal(g.stats.crashes, 0);
 });

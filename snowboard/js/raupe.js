@@ -77,7 +77,7 @@ export class Raupe {
     const g = this.game, r = g.rider;
     if (r.state === 'air') { r.stunt = null; r.next = null; if (r.flips) g.scoreFlips(r.flips, false); g.settle(); }
     h.phase = 'ride'; h.pos = -h.lead; h.vx = clamp(r.vx, 480, 700); h.lock = 0.25; h.up = g.line(r.x).y - r.y;
-    Object.assign(r, { state: 'roof', spin: 0, rot: 0, flips: 0, floor: null, jumped: false, airTime: 0 }); g.armed = false; g.buffer = 0; g.wait = 0;
+    g.board2(this);
     g.emit('raupeRoof');
   }
 
@@ -91,6 +91,8 @@ export class Raupe {
     r.angle = th - (climb < 1 ? Math.atan(RAUPE.height / (RAUPE.roof - RAUPE.ramp)) * 0.8 : 0); r.invuln = Math.max(r.invuln, 0.2); h.lead = h.x - r.x;
     if (h.pos >= RAUPE.end) this.shake(h);
   }
+
+  get hint() { return 'Tippe, wenn du genau auf dem roten Knopf bist!'; }
 
   /** Tipp auf dem Dach. */
   push() {

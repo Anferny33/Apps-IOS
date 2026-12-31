@@ -306,7 +306,7 @@ function updateHud(dt) {
   if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
   if (game.rider.sky) { hint = 'Nach oben wischen: über die Wolken!'; toastTime = 0; $('toast').classList.remove('on'); }
-  if (game.rider.state === 'roof') { hint = 'Tippe, wenn du genau auf dem roten Knopf bist!'; toastTime = 0; $('toast').classList.remove('on'); }
+  if (game.rider.state === 'roof' && game.host?.hint) { hint = game.host.hint; toastTime = 0; $('toast').classList.remove('on'); }
   if (toastTime > 0) hint = '';
   if (hint) $('hint').textContent = hint;
   $('hint').classList.toggle('on', !!hint);

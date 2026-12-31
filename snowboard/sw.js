@@ -1,9 +1,9 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '84ddcc50bc91';
+const VERSION = '56b4043daf19';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/gang.js', 'js/gang-atlas.js', 'js/raupe.js', 'js/raupe-atlas.js', 'js/main.js', 'js/maps.js', 'js/items.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/rummel-atlas.js', 'js/pace.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
+  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/gang.js', 'js/gang-atlas.js', 'js/raupe.js', 'js/sturm.js', 'js/gondel.js', 'js/ufo.js', 'js/wunder-atlas.js', 'js/raupe-atlas.js', 'js/main.js', 'js/maps.js', 'js/items.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/rummel-atlas.js', 'js/pace.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
   'assets/far.webp', 'assets/far-dusk.webp', 'assets/far-night.webp',
   'assets/forest.webp', 'assets/forest-dusk.webp', 'assets/forest-night.webp',
   'assets/snow.webp', 'assets/snowcap.webp', 'assets/sprites.webp', 'assets/wear.webp',
@@ -21,7 +21,7 @@ const FILES = [
   'assets/stadt-far.webp', 'assets/stadt-forest.webp', 'assets/stadt-props.webp', 'assets/stadt-snow.webp', 'assets/stadt-wall.webp',
   'sounds/buggy.mp3', 'sounds/drohne.mp3', 'sounds/falke.mp3', 'sounds/fuchs.mp3', 'sounds/golem.mp3', 'sounds/kamel.mp3', 'sounds/phoenix.mp3', 'sounds/quietsch.mp3', 'sounds/roboter.mp3', 'sounds/salamander.mp3', 'sounds/schwebe.mp3', 'sounds/teppich.mp3',
   'sounds/einhorn.mp3', 'sounds/looping.mp3', 'sounds/musik-rummel.mp3', 'sounds/pony.mp3', 'sounds/popcorn.mp3', 'sounds/scooter.mp3', 'sounds/teddy.mp3',
-  'sounds/kichern.mp3', 'sounds/raupe.mp3', 'sounds/notaus.mp3', 'assets/raupe-berg.webp', 'assets/raupe-vulkan.webp', 'assets/raupe-wueste.webp', 'assets/raupe-stadt.webp', 'assets/raupe-rummel.webp', 'sounds/platsch.mp3', 'sounds/zerlegt.mp3', 'assets/gang-berg.webp', 'assets/gang-vulkan.webp', 'assets/gang-wueste.webp', 'assets/gang-stadt.webp', 'assets/gang-rummel.webp', 'assets/ball-berg.webp', 'assets/ball-vulkan.webp', 'assets/ball-wueste.webp', 'assets/ball-stadt.webp', 'assets/ball-rummel.webp',
+  'sounds/kichern.mp3', 'sounds/wirbel.mp3', 'sounds/ufo.mp3', 'sounds/fangring.mp3', 'assets/ufo.webp', 'assets/wunder-berg.webp', 'assets/wunder-vulkan.webp', 'assets/wunder-wueste.webp', 'assets/wunder-stadt.webp', 'assets/wunder-rummel.webp', 'sounds/raupe.mp3', 'sounds/notaus.mp3', 'assets/raupe-berg.webp', 'assets/raupe-vulkan.webp', 'assets/raupe-wueste.webp', 'assets/raupe-stadt.webp', 'assets/raupe-rummel.webp', 'sounds/platsch.mp3', 'sounds/zerlegt.mp3', 'assets/gang-berg.webp', 'assets/gang-vulkan.webp', 'assets/gang-wueste.webp', 'assets/gang-stadt.webp', 'assets/gang-rummel.webp', 'assets/ball-berg.webp', 'assets/ball-vulkan.webp', 'assets/ball-wueste.webp', 'assets/ball-stadt.webp', 'assets/ball-rummel.webp',
   'sounds/absprung.mp3', 'sounds/absturz.mp3', 'sounds/abwurf.mp3', 'sounds/brueller.mp3', 'sounds/eis.mp3',
   'sounds/einbruch.mp3', 'sounds/ente.mp3', 'sounds/explosion.mp3', 'sounds/fallen.mp3', 'sounds/fels.mp3', 'sounds/gefroren.mp3', 'sounds/geysir.mp3',
   'sounds/gleiten.mp3', 'sounds/glider.mp3', 'sounds/knacken.mp3', 'sounds/landung.mp3', 'sounds/lava.mp3', 'sounds/lawine.mp3',
