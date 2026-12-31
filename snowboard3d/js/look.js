@@ -67,7 +67,7 @@ export function paint(opts = {}, rim = 0.5, lamp = false, fill = 0) {
       float edge = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
       outgoingLight += diffuseColor.rgb * air * (1.0 - edge) * ${fill.toFixed(2)};
       vec3 sunView = normalize((viewMatrix * vec4(sunDir, 0.0)).xyz);
-      outgoingLight += air * (glow * smoothstep(-0.1, 0.8, dot(normal, sunView)) + vec3(0.16, 0.24, 0.42)) * pow(edge, 3.0) * ${rim.toFixed(2)} * (0.35 + diffuseColor.rgb);
+      outgoingLight += air * (glow * smoothstep(-0.1, 0.8, dot(normal, sunView)) + vec3(0.16, 0.24, 0.42)) * pow(max(edge, 0.0), 3.0) * ${rim.toFixed(2)} * (0.35 + diffuseColor.rgb);
       #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `paint${rim}${lamp}${fill}`;
@@ -146,7 +146,7 @@ export function sky() {
         vec3 low = haze(d), band = mix(mid, midWarm, near);
         vec3 c = mix(low, band, smoothstep(0.02, 0.24, up)); c = mix(c, top, smoothstep(0.16, 0.95, up) * (1.0 - near * 0.6));
         if (night > 0.3) { vec2 cell = vec2(atan(d.x, -d.z) * 34.0, up * 40.0), f = fract(cell) - 0.5; float h = hash(floor(cell)); c += vec3(0.9, 0.95, 1.0) * step(0.90, h) * smoothstep(0.13, 0.03, length(f + (vec2(h, fract(h * 57.0)) - 0.5) * 0.6)) * (night - 0.3) * smoothstep(0.12, 0.4, up) * 1.3; }
-        float az = atan(d.x, -d.z), veil = textureLod(grain, vec2(az * 0.9, up * 3.2 + az * 0.25), 0.0).r * 0.65 + textureLod(grain, vec2(az * 0.35 + 0.4, up * 1.5), 0.0).r * 0.75;
+        float az = atan(d.x, -d.z), veil = textureLod(grain, vec2(az * 6.0 / 6.2831853, up * 3.2 + az * 2.0 / 6.2831853), 0.0).r * 0.65 + textureLod(grain, vec2(az * 2.0 / 6.2831853 + 0.4, up * 1.5), 0.0).r * 0.75;
         c = mix(c, mix(mix(vec3(0.97, 0.98, 1.0), vec3(1.0, 0.95, 0.88), near), warm, 0.25 + 0.75 * night), smoothstep(0.70, 0.98, veil) * 0.55 * (1.0 - night * 0.5) * smoothstep(0.10, 0.3, up) * smoothstep(1.2, 0.5, up));
         vec4 m = textureLod(berge, vec2(az / 1.5708 + 0.17, clamp((0.155 - up) / 0.44, 0.0, 1.0)), 0.0);
         if (up < 0.16) c = mix(c, mix(m.rgb * hills, low, 0.10 + 0.35 * near), m.a);
@@ -182,7 +182,8 @@ export class Light {
   }
 
   /** Feinheit der Schatten; 0 schaltet sie ab. */
-  detail(size) { const s = this.sun.shadow; this.sun.castShadow = size > 0; if (size && s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; } }
+  /** Feinheit der Schatten; 0 schaltet sie ab, ohne dass die Grafik alle Oberflächen neu übersetzen muss. */
+  detail(size) { const s = this.sun.shadow; s.autoUpdate = size > 0; s.intensity = size ? 1 : 0; if (size && s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; } }
 
   /** Mitte des Schattenbereichs, in ganzen Bildpunkten verschoben, damit Kanten nicht flimmern. */
   follow(x, y, z) {

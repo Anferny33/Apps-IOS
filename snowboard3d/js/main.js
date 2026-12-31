@@ -3,6 +3,7 @@ import { World } from './world.js';
 import { Course } from './course.js';
 import { Touch } from './input.js';
 import { Sound } from './audio.js';
+import { Pace } from './pace.js';
 
 const $ = id => document.getElementById(id), DT = 1 / 120, KEY = 'pulverjagd3d';
 const FEEL = [['Lenkung: sanft', 92], ['Lenkung: normal', 62], ['Lenkung: direkt', 42]];
@@ -90,17 +91,15 @@ function react(e) {
 }
 
 // Bildrate messen und bei Bedarf die Auflösung senken
-const meter = { n: 0, t: 0, slow: 0, tries: [] };
+const meter = { n: 0, t: 0 }; let pace;
 function measure(dt) {
   meter.n++; meter.t += dt;
   if (meter.t < 0.5) return;
   const fps = meter.n / meter.t, i = view.gl.info.render;
   $('tech').textContent = `${Math.round(fps)} Bilder/s · ${i.calls} Aufrufe · ${Math.round(i.triangles / 1000)}k · ${view.quality.toFixed(2)}x`;
-  meter.slow = fps < 50 && screen === 'run' ? meter.slow + 1 : 0; meter.n = meter.t = 0;
-  if (screen !== 'run' || meter.done) return;
-  const was = meter.tries.at(-1);
-  if (was && ++was.wait === 4 && fps < was.fps * 1.1) { view.setLevel(was.level); meter.done = true; size(); } // brachte nichts (Stromsparmodus): wieder scharf stellen
-  else if (meter.slow >= 4 && !view.lowest) { const q = view.quality; meter.tries.push({ fps, level: view.level, wait: 0 }); do view.setLevel(view.level + 1); while (view.quality === q && !view.lowest); meter.slow = 0; size(); }
+  meter.n = meter.t = 0;
+  if (screen !== 'run') return pace.rest();
+  const n = pace.sample(fps); if (n != null) { view.setLevel(n); size(); }
 }
 const upright = matchMedia('(orientation: portrait) and (max-width: 820px)'); // dann verdeckt der Hinweis zum Drehen das Spiel
 function size() { view.resize(innerWidth, innerHeight); if (upright.matches) pause(); if (game && screen !== 'loading') view.draw(game.rider, 0, screen !== 'menu'); }
@@ -124,7 +123,7 @@ function frame(now) {
 async function boot() {
   try {
     const { View } = await import('./view.js');
-    view = new View(surface);
+    view = new View(surface); pace = new Pace(view.levels.length - 1);
   } catch (e) { $('loading').textContent = `3D startet auf diesem Gerät nicht (${String(e?.message ?? e).slice(0, 90)})`; return; }
   await Promise.race([view.ready, new Promise(r => setTimeout(r, 12000))]); // Bilder; notfalls ohne sie starten
   size(); addEventListener('resize', size); upright.addEventListener?.('change', size); newGame(); labels(); show('menu'); requestAnimationFrame(frame);

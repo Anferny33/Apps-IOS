@@ -113,9 +113,10 @@ export class Terrain {
 
   /** Eine Reihe Ecken quer über eine Spur; `dir` ist ihre Richtung gegenüber der Piste. */
   cut(b, x, z, dir, wide = 1, deep = 1) {
-    const w = this.world, p = this.course.at(x), k = w.slopeAt(x, z), ca = Math.cos(dir), sa = Math.sin(dir);
+    const w = this.world, p = this.course.at(x), k = w.slopeAt(x, z), ca = Math.cos(dir), sa = Math.sin(dir), ramp = w.ramps.find(r => x >= r.x0 && x <= r.x1 && Math.abs(z - r.z) <= r.w);
     for (const [o, h, tilt, c] of CUT) {
-      const q = o * 6.5 * wide, zz = z + q * ca, xx = x - q * sa, y = w.groundAt(xx, zz) ?? w.groundAt(x, z), cross = (bank(x, zz + 4) - bank(x, zz - 4)) / 8;
+      const q = o * 6.5 * wide, zz = z + q * ca, xx = Math.min(x - q * sa, ramp ? ramp.x1 : Infinity), // an der Absprungkante nicht hinunterhängen
+         y = w.groundAt(xx, zz) ?? w.groundAt(x, z), cross = (bank(x, zz + 4) - bank(x, zz - 4)) / 8;
       const at = this.course.at(xx); b.add(this.point(at, y - h * deep - 0.5, zz), this.normal(p, k - tilt * deep * sa, cross + tilt * deep * ca), zz, xx, deep < 1 ? this.fade.copy(SNOW).lerp(c, deep) : c);
     }
   }

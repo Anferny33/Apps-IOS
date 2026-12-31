@@ -19,7 +19,7 @@ export class View {
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog('#ffffff', 34, AHEAD * S * 0.97);
     this.cam = new THREE.PerspectiveCamera(56, 2, 0.15, 900);
     this.light = new Light(this.scene); this.terrain = new Terrain(this.scene); this.rider = new Rider(this.scene);
-    this.dense = Math.min(window.devicePixelRatio || 1, 2); this.setLevel(0);
+    const dense = Math.min(window.devicePixelRatio || 1, 2); this.levels = LEVELS.map(([q, s]) => [Math.min(q, dense), s]).filter(([q, s], i, l) => !i || q !== l[i - 1][0] || s !== l[i - 1][1]); this.setLevel(0);
     this.t = 0; this.o = new THREE.Object3D();
     const fir = paint({ map: picture('tanne'), side: THREE.DoubleSide }), stone = paint({ map: picture('fels') }), hut = paint({ map: picture('huette') }, 0.35, true), tint = paint({ vertexColors: true }, 0.6);
     this.trees = [11, 80, 460].map((n, i) => this.many(model(`tanne${i}`), fir, n)); for (const m of this.trees) m.receiveShadow = false;
@@ -38,8 +38,7 @@ export class View {
   many(geo, mat, n, cast = false) { const m = new THREE.InstancedMesh(geo, mat, n); m.frustumCulled = false; m.count = 0; m.castShadow = cast; m.receiveShadow = true; this.scene.add(m); return m; }
 
   /** Aufwand senken, wenn das Gerät nicht mitkommt: erst Auflösung, dann feinere Schatten, zuletzt alle Schatten. */
-  setLevel(n) { this.level = n; const [q, s] = LEVELS[n]; this.quality = Math.min(q, this.dense); this.light.detail(s); }
-  get lowest() { return this.level === LEVELS.length - 1; }
+  setLevel(n) { const [q, s] = this.levels[n]; this.quality = q; this.light.detail(s); }
 
   resize(w, h) {
     this.w = w; this.h = h; this.gl.setPixelRatio(this.quality); this.gl.setSize(w, h, false);
@@ -135,6 +134,8 @@ export class View {
       l.push({ x: p.x, on: ground, lift: nearOld(p.x, p.z) * 0.08, ...b }); if (l.length > this.trailMax) l.shift();
     }
     l.forEach((e, i) => { a.position.array.set(e.pos, i * n * 3); a.normal.array.set(e.nor, i * n * 3); a.uv.array.set(e.uv, i * n * 2); a.color.array.set(e.col, i * n * 3); });
+    // Hinter dem Board wächst die Spur erst zu voller Höhe an, sonst verdeckt sie es
+    l.forEach((e, i) => { const flat = 1 - Math.max(0, Math.min(1, (p.x - e.x - 20) / 40)); if (flat) for (let j = 0; j < n; j++) a.position.array[(i * n + j) * 3 + 1] -= CUT[j][1] * S * flat; });
     // Über alten Spuren liegt die eigene obenauf; direkt unter dem Board bleibt sie flach
     l.forEach((e, i) => { const up = e.lift * Math.min(1, (l.length - 1 - i) / 5); if (up) for (let j = 0; j < n; j++) a.position.array[(i * n + j) * 3 + 1] += up; });
     for (const k of ['position', 'normal', 'uv', 'color']) a[k].needsUpdate = true;

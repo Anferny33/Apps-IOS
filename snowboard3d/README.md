@@ -36,6 +36,7 @@ npm test        # Regeln, Strecke, Steuerung
 | `js/figure.js` | Haltungen und Federung der Figur, ohne Darstellung |
 | `js/rider.js` | setzt die Haltungen auf das 3D-Modell um, Schal |
 | `js/view.js` | Kulisse, Kamera, Spur, Aufwandstufen |
+| `js/pace.js` | senkt den Aufwand stufenweise, wenn es ruckelt |
 | `js/main.js` | Ablauf, Anzeige, Eingabe |
 | `assets/modelle.js` | alle Netze als gepackte Zahlen, dazu die Farbbilder als WebP |
 | `tools/modelle.py`, `held.py` | verkleinern die Rohmodelle mit Blender (`pip install bpy pillow`) und ordnen die Figur ihren Knochen zu |

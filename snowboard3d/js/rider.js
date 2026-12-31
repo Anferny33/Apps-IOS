@@ -1,7 +1,7 @@
 // Rotmütze auf dem Board: setzt die Haltungen aus figure.js auf das 3D-Modell um, dazu Schal und Bodenschatten.
 import * as THREE from '../vendor/three.min.js';
 import DATA from '../assets/modelle.js';
-import { S } from './terrain.js';
+import { S, nearOld } from './terrain.js';
 import { model, paint, picture } from './look.js';
 import { POSES, Puppet, blend, knee } from './figure.js';
 import { board } from './props.js';
@@ -16,7 +16,7 @@ export class Rider {
     const tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.6, false, 0.2);
     this.deck = new THREE.Group(); this.root.add(this.deck);
     const plank = new THREE.Mesh(board(), tint); plank.castShadow = plank.receiveShadow = true; this.deck.add(plank);
-    this.skeleton(); this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.yaw = 0;
+    this.skeleton(); this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.rise = 0; this.yaw = 0;
     this.scarf(paint({ vertexColors: true, side: THREE.DoubleSide }, 0.25, false, 0.25), scene); this.blob(scene);
   }
 
@@ -60,7 +60,7 @@ export class Rider {
 
   // ---- Bewegung ----
 
-  reset() { this.puppet = new Puppet('stand'); this.lean = this.tumble = this.pivot = 0; }
+  reset() { this.puppet = new Puppet('stand'); this.lean = this.tumble = this.pivot = this.rise = 0; }
 
   event(e) {
     if (e.type === 'land') this.puppet.kick(Math.min(1.5, 0.35 + e.impact / 600));
@@ -85,7 +85,8 @@ export class Rider {
     root.rotation.set(-p.angle, -yaw, -this.lean); root.updateMatrix();
     // Im Flug dreht sich die Figur um ihre Mitte, am Boden um das Board
     const mid = V(0, 0.62 * this.pivot, 0), off = mid.clone().sub(mid.clone().applyQuaternion(root.quaternion));
-    root.position.set(x * S, -p.y * S, z * S).add(off);
+    this.rise += ((r.state === 'ground' ? 0.02 + 0.07 * nearOld(p.x, p.z) : 0) - this.rise) * ease(16, dt); // über alte Spuren hinweg, nicht hindurch
+    root.position.set(x * S, -p.y * S + this.rise, z * S).add(off);
     const fast = Math.min(1, r.speed / 900), wob = crash ? 0.6 : 0, sway = Math.sin(t * 1.9);
     const pose = this.puppet.update(this.target(game, running), dt, running
       ? { hy: r.state === 'ground' ? Math.sin(t * 17) * 0.004 * fast - fast * 0.018 : 0, bend: fast * 0.12, f1: Math.sin(t * 7) * 0.05 + wob * Math.sin(t * 21), r1: Math.sin(t * 6.1 + 1) * 0.06 + wob * Math.sin(t * 19 + 2), look: r.state === 'ground' ? this.lean * 0.3 : 0 }

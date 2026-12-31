@@ -65,7 +65,7 @@ export class Powder {
 
   update(dt, cam) {
     for (let i = 0; i < this.n; i++) {
-      if (this.life[i] <= 0) { this.size[i] = 0; continue; }
+      if (this.life[i] <= 0) { this.size[i] = 0; this.pos[i * 3 + 1] = -9999; continue; } // weit weg: Punkte der Größe 0 zeichnen manche Geräte trotzdem
       this.life[i] -= dt; this.vel[i * 3 + 1] -= 7 * dt; if (this.life[i] < 0.2) this.size[i] *= Math.max(0, 1 - dt * 7);
       for (let k = 0; k < 3; k++) this.pos[i * 3 + k] += this.vel[i * 3 + k] * dt;
     }
