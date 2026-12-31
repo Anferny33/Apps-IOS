@@ -1,0 +1,16 @@
+{
+  "name": "Pulverjagd",
+  "short_name": "Pulverjagd",
+  "description": "Endloses Snowboard-Spiel: Backflips, Yetis und eine Lawine im Nacken.",
+  "lang": "de",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1f86d8",
+  "theme_color": "#1f86d8",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

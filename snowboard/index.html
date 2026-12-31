@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Pulverjagd</title>
+  <meta name="description" content="Endloses Snowboard-Spiel: Backflips, Yetis und eine Lawine im Nacken.">
+  <meta name="theme-color" content="#1f86d8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Pulverjagd">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="menu">
+  <canvas id="view" aria-label="Spielfläche"></canvas>
+
+  <div id="hud" class="screen" data-on="run">
+    <div class="tally">
+      <div class="score" id="score">0</div>
+      <div class="sub"><span id="meters">0 m</span><span class="coin"></span><span id="coins">0</span></div>
+    </div>
+    <div class="chase" aria-hidden="true"><i id="chase"></i><b></b></div>
+    <div class="right">
+      <div id="combo" class="combo"><span id="mult">×1</span><i id="comboBar"></i></div>
+      <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+    </div>
+    <p id="hint" class="hint"></p>
+    <p id="toast" class="toast"></p>
+  </div>
+
+  <main id="menu" class="screen" data-on="menu">
+    <header>
+      <h1>Pulver&shy;jagd</h1>
+      <p class="best" id="best"></p>
+    </header>
+    <section class="card">
+      <h2>Aufgaben für diesen Lauf</h2>
+      <ul class="missions" data-missions></ul>
+    </section>
+    <nav>
+      <button class="ghost" id="toShop"><span class="swatch" id="swatch"></span>Boards<em><span class="coin"></span><span data-purse></span></em></button>
+      <button class="round" data-mute aria-label="Ton"></button>
+      <button class="go" id="start">Los geht’s</button>
+    </nav>
+  </main>
+
+  <section id="pauseBox" class="screen sheet" data-on="pause">
+    <div class="card">
+      <h2 class="big">Pause</h2>
+      <ul class="missions" data-missions></ul>
+      <div class="row">
+        <button class="ghost" id="quit">Beenden</button>
+        <button class="round" data-mute aria-label="Ton"></button>
+        <button class="go" id="resume">Weiter</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="result" class="screen sheet" data-on="result">
+    <div class="card wide">
+      <div class="sum">
+        <p id="reason"></p>
+        <div class="total" id="total">0</div>
+        <p class="record" id="record"></p>
+        <p class="facts" id="facts"></p>
+      </div>
+      <div>
+        <ul class="missions" id="resultMissions"></ul>
+        <div class="row">
+          <button class="ghost" id="home">Menü</button>
+          <button class="go" id="again">Nochmal</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="shop" class="screen sheet" data-on="shop">
+    <div class="shophead">
+      <button class="ghost" id="back">Zurück</button>
+      <h2 class="big">Boards</h2>
+      <div class="purse"><span class="coin"></span><span data-purse></span></div>
+    </div>
+    <div class="boards" id="boards"></div>
+  </section>
+
+  <div id="turn">
+    <svg viewBox="0 0 80 80"><rect x="27" y="10" width="26" height="46" rx="5"/><path d="M14 52c3 12 14 18 26 18s22-5 26-15m0 0-9 3m9-3 4 9"/></svg>
+    <p>Dreh dein iPhone quer.<br>Die Piste braucht Platz.</p>
+  </div>
+
+  <noscript>Für dieses Spiel muss JavaScript eingeschaltet sein.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 const KEY = 'pulverjagd.v1';
 
 export const BOARDS = [
-  { id: 'klassik', name: 'Klassik', price: 0, perk: 'Ausgewogen, verzeiht fast alles', colors: ['#e8452c', '#ffd23f'], mods: {} },
+  { id: 'klassik', name: 'Klassik', price: 0, perk: 'Ausgewogen, ideal für den Anfang', colors: ['#e8452c', '#ffd23f'], mods: {} },
   { id: 'pulver', name: 'Pulverkissen', price: 150, perk: 'Fängt schiefe Landungen besser ab', colors: ['#2a9d8f', '#e9f5db'], mods: { tolerance: 1.25 } },
   { id: 'magnet', name: 'Goldrausch', price: 350, perk: 'Zieht Münzen an', colors: ['#f4a300', '#5b2a86'], mods: { magnet: 2.4 } },
   { id: 'feder', name: 'Bergziege', price: 700, perk: 'Springt höher und dreht schneller', colors: ['#7b2cbf', '#80ffdb'], mods: { jump: 1.12, flip: 1.1 } },
@@ -14,11 +14,11 @@ const n = (v, one, many) => (v === 1 ? one : `${v} ${many}`);
 const MISSIONS = {
   distance: { goals: [300, 600, 1000, 1500, 2200, 3000], stat: 'distance', text: g => `Fahre ${g} m weit` },
   coins: { goals: [25, 45, 70, 100, 150, 220], stat: 'coins', text: g => `Sammle ${g} Münzen` },
-  flips: { goals: [1, 3, 5, 8, 12, 18], stat: 'flips', text: g => `Steh ${n(g, 'einen Backflip', 'Backflips')}` },
-  bestFlip: { goals: [2, 2, 2, 3, 3, 3], stat: 'bestFlip', text: g => `Steh einen ${g}-fach-Backflip` },
+  flips: { goals: [1, 3, 5, 8, 12, 18], stat: 'flips', text: g => `Lande ${n(g, 'einen Backflip', 'Backflips')}` },
+  bestFlip: { goals: [2, 2, 2, 3, 3, 3], stat: 'bestFlip', text: g => `Lande einen ${g === 2 ? 'doppelten' : 'dreifachen'} Backflip` },
   grind: { goals: [20, 40, 70, 110, 160, 220], stat: 'grind', text: g => `Grinde insgesamt ${g} m` },
-  mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Spring auf ${n(g, 'ein Reittier', 'Reittiere')}` },
-  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} mit Reittier` },
+  mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Reite ${g === 1 ? 'einen' : g} Yeti${g === 1 ? '' : 's'} oder Schneemobil${g === 1 ? '' : 'e'}` },
+  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} im Ritt` },
   gaps: { goals: [1, 2, 3, 5, 7, 10], stat: 'gaps', text: g => `Überquere ${n(g, 'einen Abgrund', 'Abgründe')}` },
   maxMult: { goals: [3, 4, 6, 8, 10, 10], stat: 'maxMult', text: g => `Erreiche Multiplikator ×${g}` },
   cleanRun: { goals: [200, 400, 700, 1000, 1500, 2000], stat: 'cleanRun', text: g => `Fahre ${g} m ohne Sturz` },

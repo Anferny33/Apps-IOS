@@ -1,0 +1,81 @@
+// Alle Geräusche entstehen per Web Audio, es gibt keine Klangdateien.
+export class Sound {
+  constructor() { this.ctx = null; this.muted = false; this.coinStreak = 0; this.coinAt = 0; }
+
+  /** Muss aus einer Berührung heraus aufgerufen werden, sonst bleibt iOS stumm. */
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      try { this.ctx = new AC(); this.build(); } catch { this.ctx = null; return; }
+    }
+    if (this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {});
+  }
+
+  build() {
+    const a = this.ctx;
+    this.master = a.createGain(); this.master.gain.value = this.muted ? 0 : 0.8;
+    const comp = a.createDynamicsCompressor(); this.master.connect(comp); comp.connect(a.destination);
+    const len = a.sampleRate * 2, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = buf;
+    const loop = (type, freq, q) => {
+      const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+      s.buffer = buf; s.loop = true; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = 0;
+      s.connect(f); f.connect(g); g.connect(this.master); s.start(); return { f, g };
+    };
+    this.wind = loop('bandpass', 500, 0.6); this.carve = loop('highpass', 2600, 0.4);
+    this.rumble = loop('lowpass', 95, 0.8); this.rail = loop('bandpass', 3300, 9);
+  }
+
+  setMuted(b) { this.muted = b; if (this.ctx) this.master.gain.setTargetAtTime(b ? 0 : 0.8, this.ctx.currentTime, 0.03); }
+
+  suspend() { this.ctx?.suspend?.().catch(() => {}); }
+
+  quiet() { if (this.ctx) for (const l of [this.wind, this.carve, this.rumble, this.rail]) l.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15); }
+
+  /** Dauergeräusche an Tempo, Zustand und Lawine anpassen. */
+  update(game) {
+    if (!this.ctx) return;
+    const r = game.rider, now = this.ctx.currentTime, v = Math.min(1, r.speed / 900), lead = r.x - game.avalanche.x;
+    const set = (l, val) => l.g.gain.setTargetAtTime(val, now, 0.07);
+    set(this.wind, 0.05 + v * 0.13); this.wind.f.frequency.setTargetAtTime(350 + v * 900, now, 0.1);
+    set(this.carve, r.state === 'ground' ? 0.02 + v * 0.05 : 0); set(this.rail, r.state === 'grind' ? 0.35 : 0);
+    set(this.rumble, Math.max(0, 1 - lead / 800) * 1.5);
+  }
+
+  tone(type, f0, f1, dur, vol, delay = 0) {
+    const a = this.ctx, t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  burst(type, freq, dur, vol) {
+    const a = this.ctx, t = a.currentTime, s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = this.noise; f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur);
+  }
+
+  play(e) {
+    if (!this.ctx || this.muted) return;
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16], note = i => 660 * 2 ** (scale[Math.min(i, 7)] / 12);
+    switch (e.type) {
+      case 'jump': this.tone('sine', 260, 620, 0.16, 0.22); this.burst('highpass', 1800, 0.12, 0.12); break;
+      case 'land': this.burst('lowpass', 520, 0.2, 0.25 + Math.min(0.5, e.impact / 1200)); break;
+      case 'coin': {
+        const now = this.ctx.currentTime; this.coinStreak = now - this.coinAt < 0.45 ? this.coinStreak + 1 : 0; this.coinAt = now;
+        const f = note(this.coinStreak % 8) * 1.5; this.tone('triangle', f, f, 0.12, 0.16); this.tone('sine', f * 2, f * 2, 0.16, 0.07, 0.04); break;
+      }
+      case 'trick': [0, 4, 7].forEach((n, i) => { const f = 440 * 2 ** (n / 12); this.tone('triangle', f, f, 0.2, 0.18, i * 0.06); }); break;
+      case 'crash': this.burst('lowpass', 900, 0.5, 0.8); this.tone('sawtooth', 300, 70, 0.4, 0.16); break;
+      case 'hit': case 'smash': this.burst('bandpass', 700, 0.28, 0.9); this.tone('square', 150, 50, 0.18, 0.18); break;
+      case 'mount': if (e.kind === 'yeti') { this.tone('sawtooth', 130, 260, 0.22, 0.24); this.tone('sawtooth', 250, 110, 0.35, 0.22, 0.2); } else { this.tone('sawtooth', 60, 210, 0.5, 0.26); } break;
+      case 'dismount': this.tone('triangle', 700, 220, 0.3, 0.24); this.burst('lowpass', 800, 0.3, 0.5); break;
+      case 'over': this.burst('lowpass', 260, 1.4, 1); [523, 415, 330, 262].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.3, 0.2, 0.15 + i * 0.16)); break;
+      case 'ui': this.tone('sine', 520, 700, 0.07, 0.14); break;
+      case 'win': [0, 4, 7, 12].forEach((n, i) => { const f = 523 * 2 ** (n / 12); this.tone('triangle', f, f, 0.25, 0.2, i * 0.09); }); break;
+    }
+  }
+}

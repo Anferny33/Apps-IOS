@@ -29,7 +29,7 @@ test('Immer drei verschiedene Aufgaben mit deutschem Text, auch nach vielen Läu
   for (let i = 0; i < 60; i++) {
     assert.equal(s.missions.length, 3);
     assert.equal(new Set(s.missions.map(m => m.type)).size, 3);
-    for (const m of s.missions) { assert.ok(m.goal > 0); assert.match(missionText(m), /\d|ein/i); }
+    for (const m of s.missions) { assert.ok(m.goal > 0); assert.match(missionText(m), /\d|ein|doppelt|dreifach/i); }
     s = finishRun(s, all, 10).save;
   }
 });
