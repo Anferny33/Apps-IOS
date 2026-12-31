@@ -198,6 +198,13 @@ export function buyItem(save, id) {
   if (!i || stockOf(save, id) >= ITEM_MAX || save.coins < i.price) return save;
   return { ...save, coins: save.coins - i.price, items: { ...save.items, [id]: stockOf(save, id) + 1 } };
 }
+/** Glücksticket einlösen: der Gewinn aus draw() kommt dazu, bei vollem Vorrat gibt es Münzen dafür. */
+export function redeem(save, prize) {
+  if (!stockOf(save, 'glueck')) return save;
+  const s = useItem(save, 'glueck'), i = ITEMS.find(x => x.id === prize.item);
+  if (i && stockOf(s, i.id) < ITEM_MAX) return { ...s, items: { ...s.items, [i.id]: stockOf(s, i.id) + 1 } };
+  return { ...s, coins: s.coins + (i ? i.price : prize.coins) };
+}
 export function useItem(save, id) {
   return stockOf(save, id) ? { ...save, items: { ...save.items, [id]: stockOf(save, id) - 1 } } : save;
 }

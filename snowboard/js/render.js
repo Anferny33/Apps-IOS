@@ -81,8 +81,10 @@ export class Renderer {
     if (e.type === 'shot') { this.recoil = 1; this.aimBack = e.back; for (let i = 0; i < 6; i++) this.add(e.x - (e.back ? -20 : 20), e.y - 42, (e.back ? 1 : -1) * (80 + Math.random() * 200) + game.rider.vx * 0.6, (Math.random() - 0.5) * 120, 0.5, 3 + Math.random() * 5, 'snow', 0); }
     if (e.type === 'blast') { this.booms.push({ x: e.x, y: e.y, age: 0 }); this.shake = Math.max(this.shake, 0.28); this.puff(e.x, e.y + 10, 12, 320); }
     if (e.type === 'rescue') { say('Rettungssprung!', 'Gerade noch entkommen', '#ffe066'); this.shake = 1; this.turbo = 1; this.puff(e.x, e.y, 60, 620); this.booms.push({ x: e.x, y: e.y - 10, age: 0 }); this.spring = { x: e.x, y: e.y, age: 0 }; }
+    if (e.type === 'belly') { say('Bauchrutscher!', 'Festhalten, es geht weiter', '#8df0ff'); this.puff(e.x - 30, e.y, 34, 330); this.shake = 0.6; this.squash = 1; }
+    if (e.type === 'bellyUp') this.puff(e.x, e.y, 18, 240);
     if (e.type === 'helmet') { say('Helm sei Dank!', 'Weiter geht’s, nichts passiert', '#8df0ff'); this.shake = 0.5; this.puff(e.x, e.y, 26, 300); this.lid = { x: e.x, y: e.y - 60, vx: game.rider.vx * 0.55, vy: -460, a: 0, age: 0 }; }
-    if (e.type === 'item') { if (e.id !== 'pfeife') say(...{ magnet: ['Münzmagnet!', 'Er hält den ganzen Lauf'], doppel: ['Doppelte Münzen!', 'Den ganzen Lauf lang'], startrakete: ['Startrakete!', 'Und los!'] }[e.id], '#ffe066'); this.turbo = 1; this.puff(e.x, e.y, 24, 320); }
+    if (e.type === 'item') { if (e.id !== 'pfeife') say(...{ magnet: ['Münzmagnet!', 'Er hält den ganzen Lauf'], doppel: ['Doppelte Münzen!', 'Den ganzen Lauf lang'], startrakete: ['Startrakete!', 'Und los!'], kanone: ['Volltreffer!', 'Die Lawine bleibt zurück'], ladung: ['Volle Ladung!', 'Deine Superkraft ist bereit'] }[e.id], '#ffe066'); this.turbo = 1; this.puff(e.x, e.y, 24, 320); }
     if (e.type === 'cool' && this.proud <= 0) this.proud = 1.35; // Siegerlächeln in die Kamera
     if (e.type === 'skyUp') { say('Über die Wolken!', 'Tippen trägt dich noch höher', '#8df0ff'); this.turbo = 1; }
     if (e.type === 'cushion') { this.cushionAge = 0; for (let i = 0; i < 9; i++) this.add(e.x + (Math.random() - 0.5) * 70, e.y + 6, (Math.random() - 0.5) * 260 + game.rider.vx * 0.7, 60 + Math.random() * 120, 0.4 + Math.random() * 0.3, 3 + Math.random() * 5, 'snow', -120); }
@@ -668,6 +670,7 @@ export class Renderer {
     if (on && dt && r.speed > 200 && Math.random() < r.speed / 900) {
       this.add(r.x - (r.mount === 'duck' ? 48 : 26), r.y - 2, r.vx * 0.35 - Math.random() * 90, r.vy * 0.3 - 40 - Math.random() * 110, 0.3 + Math.random() * 0.35, 2 + Math.random() * 5, 'snow', 420);
     }
+    if (r.belly > 0 && on && dt) for (let i = 0; i < 2; i++) this.add(r.x + 40 - Math.random() * 90, r.y - 2, r.vx * 0.55 + Math.random() * 120, r.vy * 0.5 - 20 - Math.random() * 90, 0.3 + Math.random() * 0.3, 2 + Math.random() * 5, 'snow', 420);
     if (r.state === 'grind' && dt) for (let i = 0; i < 2; i++) this.add(r.x - 14, r.y, -Math.random() * 160 + r.vx * 0.4, -60 - Math.random() * 160, 0.25 + Math.random() * 0.2, 2, Math.random() < 0.5 ? '#ffe066' : '#ff9d3c', 700);
     if (r.stunt?.id === 'wirbel' && dt) for (let i = 0; i < 3; i++) this.add(r.x + (Math.random() - 0.5) * 80, r.y - Math.random() * 90, r.vx * 0.55 + (Math.random() - 0.5) * 120, r.vy * 0.4 - 60 - Math.random() * 160, 0.35 + Math.random() * 0.35, 2 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i], -120);
     const kind = game.active?.kind;
@@ -708,7 +711,7 @@ export class Renderer {
     this.squash = Math.max(0, this.squash - dt * 3.2);
     this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
     const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', fly = r.mount === 'glider', big = ['yeti', 'snowmobile', 'racer'].includes(r.mount);
-    const name = big ? (r.mount === 'yeti' ? 'cling' : 'sit') : fly ? 'hang' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly ? 'hang' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
     const stunt = r.stunt && !r.mount ? { id: r.stunt.id, phase: clamp(1 - r.stunt.left / r.stunt.time, 0, 1) } : null;
     // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
     const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};
@@ -738,7 +741,8 @@ export class Renderer {
       c.lineCap = 'round';
       for (const from of [0.15, Math.PI + 0.15]) for (let i = 0; i < 9; i++) { c.strokeStyle = `rgba(255,255,255,${0.55 * (1 - i / 9)})`; c.lineWidth = 4 * (1 - i / 10); c.beginPath(); c.arc(0, -28, 47, from + i * 0.13, from + i * 0.13 + 0.15); c.stroke(); }
     }
-    if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Läufer davor; auf dem Kamel sitzt man im Sattel
+    const slide = r.mount === 'yeti' && r.belly > 0 && art.belly(c, this.t, this.map.id);
+    if (slide) { c.translate(slide[0], slide[1]); figure({ seated: true }); } else if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Läufer davor; auf dem Kamel sitzt man im Sattel
       const phase = air ? 0.05 : this.run * 0.8, bob = Math.abs(Math.sin(phase * TAU)) * 5, saddle = art.cut('yeti0').seat;
       if (saddle) { art.yeti(c, phase); c.translate(saddle[0], saddle[1] - bob); figure({ seated: true }); } else {
       c.save(); c.translate(-29, -67 - bob); c.rotate(0.1); c.scale(0.86, 0.86); figure({ seated: true }); c.restore();

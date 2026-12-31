@@ -151,3 +151,6 @@ body[data-screen=pause] :is(.hint, .toast) { visibility: hidden; }
 @media (max-height: 285px) { #shop { gap: 2px; } .boards { padding-top: 12px; } .board { padding: 14px 10px 7px; } .board.hero .deck canvas:not(.body) { width: 44px !important; height: 44px !important; } .board h3 { font-size: 17px; } .board p { font-size: 13px; margin: 1px 0 4px; } .board button { min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .power.ready { animation: none; box-shadow: 0 0 0 3px var(--ink), 0 0 20px 7px rgba(255, 214, 90, .9); } }
 @media (max-height: 330px) { .kit { gap: 9px; max-width: 126px; } .kit button { width: 57px; height: 57px; border-radius: 14px; padding: 4px; } }
+.lucky { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-weight: 800; font-size: 17px; color: #1f7a4d; } .lucky[hidden] { display: none; } .lucky img { height: 34px; }
+.kit.on:not(:empty) ~ .hint { left: calc(var(--l) + 92px); right: calc(var(--r) + 176px); transform: none; margin: 0 auto; width: fit-content; white-space: normal; font-size: 17px; line-height: 1.2; }
+@media (max-height: 330px) { .kit.on:not(:empty) ~ .hint { right: calc(var(--r) + 138px); left: calc(var(--l) + 80px); font-size: 15px; } }

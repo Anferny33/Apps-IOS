@@ -7,4 +7,14 @@ export const ITEMS = [
   { id: 'magnet', name: 'Münzmagnet', price: 25, perk: 'Am Start antippen: zieht den ganzen Lauf lang Münzen an.' },
   { id: 'pfeife', name: 'Lockpfeife', price: 30, any: true, perk: 'Jederzeit antippen: ruft sofort ein großes Reittier herbei.' },
   { id: 'doppel', name: 'Münz-Verdoppler', price: 50, perk: 'Am Start antippen: Alle Münzen in diesem Lauf zählen doppelt.' },
+  { id: 'kanone', name: 'Schneekanone', price: 30, any: true, perk: 'Jederzeit antippen: Ein Schuss nach hinten wirft die Lawine weit zurück.' },
+  { id: 'ladung', name: 'Volle Ladung', price: 20, any: true, perk: 'Jederzeit antippen: Deine Superkraft ist sofort bereit.' },
+  { id: 'glueck', name: 'Glücksticket', price: 30, auto: true, perk: 'Am Ende des Laufs wartet eine Überraschung: Münzen oder ein Item.' },
 ];
+
+/** Was ein Glücksticket bringt; dice liefert Zufallszahlen von 0 bis 1. Im Schnitt etwas mehr, als es kostet. */
+export function draw(dice = Math.random) {
+  const r = dice();
+  if (r < 0.3) { const list = ITEMS.filter(i => i.id !== 'glueck'); return { item: list[Math.floor(dice() * list.length)].id }; }
+  return { coins: r < 0.6 ? 15 : r < 0.85 ? 35 : r < 0.97 ? 70 : 200 };
+}

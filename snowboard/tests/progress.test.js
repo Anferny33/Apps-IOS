@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { buyItem, useItem, stockOf, BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from '../js/progress.js';
+import { buyItem, useItem, redeem, stockOf, BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from '../js/progress.js';
+import { draw, ITEMS } from '../js/items.js';
 import { PETS } from '../js/pets.js';
 import { MAPS } from '../js/maps.js';
 import { WEAR, SLOTS, wearOf } from '../js/wear.js';
@@ -221,4 +222,13 @@ test('Items: kaufen auf Vorrat, begrenzt, verbrauchen und sicher speichern', () 
   writeSave(m, s); assert.equal(stockOf(loadSave(m), 'rettung'), 2); s = useItem(s, 'rettung'); assert.equal(stockOf(s, 'rettung'), 1);
   for (let i = 0; i < 20; i++) s = buyItem(s, 'magnet'); assert.equal(stockOf(s, 'magnet'), 9);
   assert.equal(buyItem({ ...s, coins: 5 }, 'startrakete').coins, 5); assert.equal(useItem(s, 'startrakete'), s); assert.equal(buyItem(s, 'gibtsnicht'), s);
+});
+
+test('Glücksticket: bringt im Schnitt etwas mehr als es kostet, wird verbraucht und verfällt nie', () => {
+  let sum = 0, seed = 1; const dice = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let i = 0; i < 20000; i++) { const p = draw(dice); assert.ok(p.item !== 'glueck'); sum += p.coins ?? ITEMS.find(x => x.id === p.item).price; }
+  assert.ok(sum / 20000 > 30 && sum / 20000 < 45, `${sum / 20000}`);
+  const s = { ...loadSave(mem()), coins: 100, items: { glueck: 1, helm: 9 } };
+  assert.deepEqual([redeem(s, { coins: 35 }).coins, redeem(s, { coins: 35 }).items.glueck], [135, 0]);
+  assert.equal(redeem(s, { item: 'pfeife' }).items.pfeife, 1); assert.equal(redeem(s, { item: 'helm' }).coins, 135); assert.equal(redeem({ ...s, items: {} }, { coins: 35 }).coins, 100);
 });

@@ -10,8 +10,8 @@ import { Sound } from './audio.js';
 import { MAPS, PARK, mapOf } from './maps.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyItem, useItem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
-import { ITEMS, ITEM_MAX } from './items.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyItem, useItem, redeem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
+import { ITEMS, ITEM_MAX, draw } from './items.js';
 import { PETS } from './pets.js';
 
 const $ = id => document.getElementById(id);
@@ -316,6 +316,12 @@ function showResult() {
   if (ride) $('reason').textContent = game.over ? 'Zeit um!' : 'Freeride beendet.';
   $('record').textContent = ride ? (r.newBest ? 'Neuer Freeride-Rekord!' : ride < Infinity ? `Freeride-Rekord ${num(old)}` : 'Endlos zählt nicht als Rekord') : r.newBest ? 'Neuer Rekord!' : `Rekord ${num(save.best)}`;
   $('facts').textContent = ride ? `${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.stunts)} ${s.stunts === 1 ? 'Trick' : 'Tricks'} · ${num(s.combos)} ${s.combos === 1 ? 'Kombi' : 'Kombis'} · beste Serie ×${s.maxMult} · ${num(s.coins)} Münzen` : `${num(s.distance)} m · ${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.coins)} Münzen${r.earned ? ` + ${r.earned} Belohnung` : ''}`;
+  const lucky = $('lucky'); lucky.hidden = true;
+  if (!ride && stockOf(save, 'glueck')) { // Glücksticket
+    const prize = draw(), i = ITEMS.find(x => x.id === prize.item), had = i && stockOf(save, i.id) < ITEM_MAX; persist(redeem(save, prize));
+    const t = document.createElement('span'); t.textContent = had ? `Glücksticket: ${i.name} gewonnen!` : `Glücksticket: ${num(i ? i.price : prize.coins)} Münzen gewonnen!`;
+    lucky.replaceChildren(itemPicture(had ? i : { id: 'glueck' }), t); lucky.hidden = false; sound.play({ type: 'win' });
+  }
   renderMissions($('resultMissions'), before, s, r.completed);
   if (r.newBest || r.completed.length) sound.play({ type: 'win' });
   show('result');

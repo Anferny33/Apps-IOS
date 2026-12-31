@@ -25,6 +25,7 @@ const FLIP_POINTS = [0, 200, 500, 900, 1500];
 const MOUNTS = {
   duck: { speed: 1.09, jump: 1.05, flip: 1.12 },
   yeti: { speed: 1.14, jump: 1.12, flip: 1 },
+  belly: { speed: 1.22, jump: 0.85, flip: 1 }, // der Läufer rutscht auf dem Bauch
   snowmobile: { speed: 1.32, jump: 0.98, flip: 0.85 },
   glider: { speed: 1, jump: 1, flip: 1 },
   racer: { speed: 1, jump: 1, flip: 1 },
@@ -73,6 +74,7 @@ const RACE = { time: 5, speed: 1050 }; // Raketenschlitten: Sekunden und Tempo
 const FREE = { jump: 1.12, push: 70, air: 0.5, tap: 1.12, leap: 0.72, sink: 560 }; // Freeride: mehr Grundtempo, halbe Schwerkraft in der Luft; tap: so viel länger fliegt, wer auf der Schanze tippt
 const SOAR = 0.6;         // Anteil der Schwerkraft, solange man über einen Steilhang segelt
 const FALL = { pull: 0.7, max: 480 }; // sanfter Fall: weniger Zug nach unten und höchstens so schnell auf die Piste zu
+const BELLY = 5;          // so viele Sekunden rutscht ein gestürzter Läufer auf dem Bauch
 const HEAVY = 1.2;        // ab dieser Flugzeit zertrümmert die Landung Felsen
 const PUFF = { time: 0.42, lift: 130, sink: 50, taps: 9 }; // Luftkissen mit den Enten: so lange trägt ein Tipp, so viele gibt es je Flug
 const SKY = { rise: 2.1, more: 0.09, extra: 0.9, climb: 2500, vmax: 720, g: 700, vx: [500, 540, 460, 580, 420, 620] }; // hoher Flug: Steigen in Sekunden, je Tipp etwas länger, dann der lange Fall
@@ -128,7 +130,7 @@ export class Game {
     this.rider = {
       x: 0, y: this.world.groundAt(0), vx: 0, vy: 0, speed: 260, angle: Math.atan(slope),
       spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
-      rail: null, floor: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0, flap: 0, rise: 0, more: 0, puff: 0, puffs: 0, heavy: 0, race: 0, plunge: null,
+      rail: null, floor: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0, flap: 0, rise: 0, more: 0, puff: 0, puffs: 0, heavy: 0, belly: 0, race: 0, plunge: null,
       blue: false, over: null, leap: false, // Spuren der geheimen Eingänge
       stunt: null, done: [], // laufender Trick { id, left, time } und geschaffte, die auf die Landung warten
     };
@@ -140,7 +142,7 @@ export class Game {
 
   drainEvents() { const e = this.events; this.events = []; return e; }
   emit(type, data) { this.events.push({ type, x: this.rider.x, y: this.rider.y, ...data }); }
-  mod(name) { return this.mods[name] * (MOUNTS[this.rider.mount]?.[name] ?? 1); }
+  mod(name) { return this.mods[name] * (MOUNTS[this.rider.belly > 0 ? 'belly' : this.rider.mount]?.[name] ?? 1); }
 
   // ---- Eingabe ----
 
@@ -468,6 +470,12 @@ export class Game {
       this.active = { kind: 'rakete', left: 4, time: 4, next: 0.15 }; this.slack = Math.max(this.slack, 1900);
       if (this.rider.state === 'crash') this.rider.crashTime = 0;
     } else if (id === 'doppel') { if (this.double) return false; this.double = true; this.counted = this.stats.coins; }
+    else if (id === 'ladung') { if (this.charge >= 1 || this.active || !this.ability) return false; this.charge = 1; this.spent = false; this.emit('charged'); }
+    else if (id === 'kanone') {
+      const a = this.avalanche, r = this.rider; if (this.hidden || r.x - a.x > 2200) return false; // so weit weg lohnt kein Schuss
+      a.x = Math.min(a.x - 700, r.x - 1700); this.slack = Math.max(this.slack, 2100);
+      this.shots.push({ x: r.x, y: r.y - 42, a: Math.PI, target: null, age: 0 }); this.emit('shot', { back: true });
+    }
     else if (id === 'pfeife') {
       const r = this.rider; if (r.mount || r.plunge || r.ghost || !['ground', 'air'].includes(r.state)) return false;
       if (r.stunt) { r.stunt = null; r.next = null; }
@@ -698,7 +706,7 @@ export class Game {
     else if (r.state === 'grind') this.stepGrind(dt);
     else if (r.state === 'crash') this.stepCrash(dt);
 
-    this.touchVents(from); this.touchLeaps(); this.stepSoar(); if (this.free) this.touchKickers(); this.stepRace(dt); this.stepPlunge();
+    this.touchVents(from); this.touchLeaps(); this.stepSoar(); this.stepBelly(dt); if (this.free) this.touchKickers(); this.stepRace(dt); this.stepPlunge();
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
@@ -991,9 +999,24 @@ export class Game {
   }
 
   /** Sturz; ein Reittier fängt ihn ab. */
+  /** Yeti, Golem, Kamel oder Roboter stolpern und rutschen auf dem Bauch weiter; wer reitet, bleibt oben sitzen. */
+  flop() {
+    const r = this.rider; r.belly = BELLY; r.invuln = Math.max(r.invuln, 0.8); this.armed = false; r.stunt = null;
+    Object.assign(r, { angle: Math.atan(this.slopeAt(r.x) ?? 0.3), spin: 0, rot: 0, flips: 0, state: 'air', airTime: 0, jumped: true, vy: this.line(r.x).k * r.vx - 230, vx: Math.max(r.vx, 380) }); r.speed = Math.max(r.speed, r.vx);
+    this.emit('belly');
+  }
+
+  stepBelly(dt) {
+    const r = this.rider; if (!(r.belly > 0)) return;
+    if (r.mount !== 'yeti') { r.belly = 0; return; }
+    if ((r.belly -= dt) > 0) return;
+    if (r.state === 'ground') { r.belly = 0; this.emit('bellyUp'); } else r.belly = 0.01; // aufgestanden wird nur auf der Piste
+  }
+
   bail() {
     const r = this.rider;
     r.stunt = null; r.done = []; this.wait = 0; r.over = null; r.blue = false; r.leap = false;
+    if (r.mount === 'yeti' && !(r.belly > 0)) return this.flop(); // erst fällt der Läufer um, abgeworfen wird man beim zweiten Mal
     if (r.mount) {
       const kind = r.mount;
       r.mount = null; r.herd = false; r.invuln = 1;
@@ -1107,7 +1130,7 @@ export class Game {
     for (const k of w.rocks) {
       if (k.x > r.x + 60) break;
       if (k.hit || Math.abs(k.x - r.x) > 20 * k.size || r.y < k.y - 28 * k.size) continue;
-      if ((r.mount && r.mount !== 'duck') || (this.active && this.active.kind !== 'bruell') || this.time < r.heavy || (r.state === 'air' && r.jumped && r.airTime > HEAVY && r.vy > 0)) this.smash(k); // nach einem weiten Flug sieht man den Felsen nicht kommen
+      if ((r.mount && r.mount !== 'duck') || (this.active && this.active.kind !== 'bruell') || this.time < r.heavy || (r.state === 'air' && r.jumped && r.airTime > HEAVY && r.vy > 0)) { this.smash(k); if (r.mount === 'yeti' && !this.active && !(r.belly > 0) && r.invuln <= 0 && this.time >= r.heavy && r.state === 'ground') return this.flop(); } // nach einem weiten Flug sieht man den Felsen nicht kommen; ein Läufer stolpert über ihn
       else if (r.invuln <= 0) { k.hit = true; this.emit('hit', { x: k.x, y: k.y }); this.bail(); return; }
     }
   }

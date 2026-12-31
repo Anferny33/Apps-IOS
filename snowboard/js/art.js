@@ -31,7 +31,7 @@ export async function loadArt({ id, look }) {
   const like = look.base ?? id; // Bilder für Höhle, Hochweg und Hütte kann eine Map von einer anderen übernehmen
   return () => {
     for (const n of Object.keys(images)) delete images[n];
-    for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
+    for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`], ['belly', `bauch-${like}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     fetchImage(`secret-${like}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
     images.sprites = sprites; images.wear = wear; images.pets = pets; names.forEach((n, i) => { images[n] = loaded[i]; }); if (ride.length) images.mounts = loaded.at(-1);
     useTheme(id, look);
@@ -287,6 +287,17 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
   if (grab) flare(c, p1, true);
   if (storm) tornado(c, turns, true, blaze); else if (w) swoosh(c, w.angle, true, Math.sin(p1 * Math.PI));
   c.restore();
+}
+
+/** Bauchrutscher: Breite in Spieleinheiten, Nullpunkt als Anteil der Breite, Sitz. */
+const BELLY_FIT = { berg: { wide: 156, at: 0.45, seat: [-16, -38] }, vulkan: { wide: 156, at: 0.45, seat: [-12, -39] }, wueste: { wide: 158, at: 0.45, seat: [2, -47] }, stadt: { wide: 156, at: 0.45, seat: [-12, -37] } };
+
+/** Der Läufer auf dem Bauch; gibt zurück, wo man auf ihm sitzt, oder null, solange das Bild fehlt. */
+export function belly(c, t, id) {
+  const im = images.belly, b = BELLY_FIT[id] ?? BELLY_FIT.berg; if (!im) return null;
+  const k = b.wide / im.width, wob = Math.sin(t * 17) * 1.2;
+  c.save(); c.translate(0, wob * 0.5); c.rotate(Math.sin(t * 11) * 0.022); c.scale(k, k); c.drawImage(im, -im.width * b.at, -im.height + 6 / k); c.restore();
+  return [b.seat[0], b.seat[1] + wob];
 }
 
 /** phase zählt Schritte; null heißt stehen und winken. */

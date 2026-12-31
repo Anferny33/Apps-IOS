@@ -90,7 +90,7 @@ test('Tippen verkürzt das Liegenbleiben nach einem Sturz', () => {
 });
 
 test('Ein Reittier fängt einen Sturz ab', () => {
-  const g = make(); run(g, 2); g.rider.mount = 'yeti'; launch(g);
+  const g = make(); run(g, 2); g.rider.mount = 'snowmobile'; launch(g);
   g.rider.angle = Math.PI; g.rider.y = g.world.groundAt(g.rider.x) - 1; g.rider.vy = 300;
   const ev = run(g, 0.1);
   assert.ok(has(ev, 'dismount'));
@@ -1005,4 +1005,16 @@ test('Lockpfeife ruft ein großes Reittier, aber nicht, wenn man schon reitet; V
   run(g, 3); assert.ok(!g.over && g.rider.mount);
   const coins = () => [600, 700, 800].map(x => ({ x, y: x * 0.32 - 20, taken: false })), a = make({ coins: coins() }), b = make({ coins: coins() });
   assert.ok(b.startItem('doppel') && !b.startItem('doppel')); run(a, 4); run(b, 4); assert.equal(a.stats.coins, 3); assert.equal(b.stats.coins, 6);
+});
+
+test('Schneekanone wirft die Lawine zurück, Volle Ladung macht die Superkraft bereit', () => {
+  const g = hero('rakete'); run(g, 2); g.charge = 0.2; g.avalanche.x = g.rider.x - 300; assert.ok(g.startItem('kanone')); assert.ok(g.rider.x - g.avalanche.x > 1600); g.avalanche.x = g.rider.x - 2500; assert.equal(g.startItem('kanone'), false);
+  assert.ok(g.startItem('ladung')); assert.equal(g.charge, 1); assert.equal(g.startItem('ladung'), false); assert.ok(g.usePower());
+});
+
+test('Bauchrutscher: der Läufer fällt erst um und rutscht weiter, dann steht er wieder auf; beim zweiten Sturz wird man abgeworfen', () => {
+  const ride = () => { const g = make(); run(g, 2); g.rider.mount = 'yeti'; g.rider.invuln = 0; return g; };
+  let g = ride(); g.bail(); const x = g.rider.x; let ev = run(g, 7, y => !(y.rider.belly > 0)); assert.ok(has(ev, 'bellyUp')); assert.equal(g.rider.mount, 'yeti'); assert.ok(g.rider.x - x > 1500 && g.stats.crashes === 0);
+  g = ride(); g.bail(); g.rider.invuln = 0; g.bail(); assert.equal(g.rider.mount, null); run(g, 1); assert.equal(g.rider.belly, 0);
+  g = ride(); const at = g.rider.x + 200; g.world.rocks = [{ x: at, y: at * 0.32, size: 1, hit: false }]; ev = run(g, 2); assert.ok(has(ev, 'smash') && has(ev, 'belly') && g.rider.mount === 'yeti'); // Fels zertrümmert, Yeti gestolpert
 });
