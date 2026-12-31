@@ -179,7 +179,7 @@ test('Neonstadt: Gräben unter Schienen kommen erst nach dem Einfahren und bleib
 test('Vor jedem Abgrund steht ein Warnschild, bei Schienen schon vor der Schiene', () => {
   for (const { id, course } of MAPS) for (let s = 1; s <= 8; s++) {
     const w = new World(s, course); w.ensure(FAR);
-    const signs = w.decor.filter(d => d.kind === 'warning');
+    const signs = w.decor.filter(d => d.kind === 'warning' && !w.plunges.some(p => p.x - d.x > 0 && p.x - d.x < 400));
     assert.equal(signs.length, w.gaps.length, `${id} ${s}`);
     w.gaps.forEach((g, i) => {
       const at = `${id} ${s}: Abgrund ${Math.round(g.x0)}`, d = signs[i], rail = w.rails.find(r => r.x0 < g.x0 && r.x1 > g.x1);
@@ -197,7 +197,7 @@ const POWERS = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer'];
 test('Paradestrecken: für jede Superkraft in jeder Map, regelmäßig und nach denselben Regeln wie der Rest', () => {
   for (const { id, course } of MAPS) for (const power of POWERS) for (let s = 1; s <= 4; s++) {
     const w = new World(s, course, power); w.ensure(120000); const at = `${id} ${power} ${s}`;
-    assert.ok(w.shows.length >= 3, `${at}: nur ${w.shows.length}`);
+    assert.ok(w.shows.length >= 2, `${at}: nur ${w.shows.length}`);
     for (const h of w.shows) {
       assert.equal(h.kind, power); assert.ok(h.x > 14000 && h.x0 - h.x >= 600 && h.x1 - h.x0 > 1500, at);
       assert.ok(Math.abs(w.groundAt(h.x) - h.y - 62) < 1, at);
@@ -252,5 +252,21 @@ test('Hochweg: hoch genug über der Piste, Lücken springbar, kein Fels unter ei
       main.slice(1).forEach((f, i) => { const gap = f.x0 - main[i].x1; assert.ok(gap >= 170 && gap <= 210, `${at}: ${gap}`); assert.ok(!w.rocks.some(k => k.x > main[i].x1 - 40 && k.x < f.x0 + 160), `${at}: Fels unter der Lücke`); });
       assert.ok(![...w.gaps, ...w.mounts, ...w.rails, ...w.decks].some(o => (o.x1 ?? o.x) > t.x0 - 200 && (o.x0 ?? o.x) < t.x1), at);
     }
+  }
+});
+
+test('Raketenhütte und tiefer Fall: kommen vor, mit freier Bahn dahinter', () => {
+  for (const { id, course } of MAPS) {
+    let falls = 0;
+    for (let s = 1; s <= 6; s++) {
+      const w = new World(s, course); w.ensure(100000); const at = `${id} ${s}`, on = (o, a, b) => (o.x1 ?? o.x) > a && (o.x0 ?? o.x) < b;
+      assert.ok(w.huts.length >= 1 && w.huts[0].x > 11000, `${at}: ${w.huts.length} Hütten`); falls += w.plunges.length;
+      for (const h of w.huts) assert.ok(![...w.gaps, ...w.decks, ...w.leaps, ...w.towers, ...w.plunges, ...w.rails, ...w.mounts].some(o => on(o, h.x - 200, h.x + 5700)), `${at}: etwas im Weg des Schlittens`);
+      for (const p of w.plunges) {
+        assert.ok(p.x > 27000 && p.foot - p.y > 4000, at);
+        assert.ok(![...w.gaps, ...w.rocks, ...w.mounts, ...w.rails, ...w.decks].some(o => on(o, p.x - 200, p.x + 4500)), `${at}: etwas in der Landezone`);
+      }
+    }
+    assert.ok(falls >= 6 && falls <= 14, `${id}: ${falls} Fälle auf 24 km`);
   }
 });

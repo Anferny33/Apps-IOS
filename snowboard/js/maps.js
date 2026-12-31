@@ -5,7 +5,7 @@ export const MAPS = [
   {
     id: 'berg', name: 'Schneeberg', price: 0, perk: 'Der Klassiker: Wald, Felsen, tiefe Abgründe',
     caught: 'Die Lawine war schneller.', fell: 'Ab in den Abgrund.', gap: 'Abgrund!',
-    course: { secret: 'berg', canyon: true, tower: true, deck: { slots: ['rock', 'spike', 'spike', 'rock'] } },
+    course: { secret: 'berg', canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['rock', 'spike', 'spike', 'rock'] } },
     look: {
       tower: 'Baumwipfelpfad',
       deck: { warn: 'Dünnes Eis!', enter: 'Eishöhle!', floor: ['#e9fbff', '#7cc4e6', '#1b4f78'] },
@@ -27,7 +27,7 @@ export const MAPS = [
   {
     id: 'vulkan', name: 'Vulkan', price: 50, perk: 'Geysire schleudern dich hoch, Lava verfolgt dich',
     caught: 'Die Lava war schneller.', fell: 'Mitten in die Lava.', gap: 'Lavaspalte!',
-    course: { secret: 'vulkan', canyon: true, tower: true, deck: { slots: ['rock', 'spike', 'rock'], lift: true }, intro: ['kicker', 'geyser', 'rocks', 'duck', 'rail', 'geyser', 'glider'], weights: { geyserSegment: 2.4, rollSegment: 0.7, railSegment: 0.8, gapSegment: 1.2 }, gapFrom: 4500, spacing: 1.5 },
+    course: { secret: 'vulkan', canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['rock', 'spike', 'rock'], lift: true }, intro: ['kicker', 'geyser', 'rocks', 'duck', 'rail', 'geyser', 'glider'], weights: { geyserSegment: 2.4, rollSegment: 0.7, railSegment: 0.8, gapSegment: 1.2 }, gapFrom: 4500, spacing: 1.5 },
     look: {
       tower: 'Basaltbrücken',
       deck: { warn: 'Dünne Lavakruste!', enter: 'Lavatunnel!', floor: ['#8a7280', '#4b3a46', '#1f141c'] },
@@ -48,7 +48,7 @@ export const MAPS = [
   {
     id: 'wueste', name: 'Wüste', price: 75, perk: 'Große Dünen, Tempelruinen und ein Sandsturm',
     caught: 'Der Sandsturm war schneller.', fell: 'Ab in die Schlucht.', gap: 'Schlucht!',
-    course: { secret: 'wueste', canyon: true, tower: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['dune', 'rocks', 'duck', 'rail', 'dune', 'glider'], weights: { duneSegment: 3.6, rollSegment: 0, kickerSegment: 0.35, rocksSegment: 0.9, railSegment: 0.9, gapSegment: 1.3 }, gapFrom: 5500, spacing: 2 },
+    course: { secret: 'wueste', canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['dune', 'rocks', 'duck', 'rail', 'dune', 'glider'], weights: { duneSegment: 3.6, rollSegment: 0, kickerSegment: 0.35, rocksSegment: 0.9, railSegment: 0.9, gapSegment: 1.3 }, gapFrom: 5500, spacing: 2 },
     look: {
       tower: 'Altes Aquädukt',
       deck: { warn: 'Treibsand!', enter: 'Tempelgänge!', floor: ['#ffe9b4', '#d2a05c', '#5a3517'] },
@@ -69,7 +69,7 @@ export const MAPS = [
   {
     id: 'stadt', name: 'Neonstadt', price: 100, perk: 'Lange Neonschienen über tiefen Straßen',
     caught: 'Die Lawine war schneller.', fell: 'Ab in die Straßenschlucht.', gap: 'Straßenschlucht!',
-    course: { secret: 'stadt', canyon: true, tower: true, deck: { slots: ['rail', 'spike', 'rail'] }, intro: ['rail', 'kicker', 'duck', 'rocks', 'rail', 'glider'], weights: { rollSegment: 0.5, kickerSegment: 0.8, rocksSegment: 0.8, railSegment: 2.4, gapSegment: 1 }, gapFrom: 4500, rail: { min: 520, max: 940, more: 1.2, cutFrom: 0.2, cut: 0.25 }, spacing: 2.2 },
+    course: { secret: 'stadt', canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['rail', 'spike', 'rail'] }, intro: ['rail', 'kicker', 'duck', 'rocks', 'rail', 'glider'], weights: { rollSegment: 0.5, kickerSegment: 0.8, rocksSegment: 0.8, railSegment: 2.4, gapSegment: 1 }, gapFrom: 4500, rail: { min: 520, max: 940, more: 1.2, cutFrom: 0.2, cut: 0.25 }, spacing: 2.2 },
     look: {
       tower: 'Hochbahn',
       deck: { warn: 'Morsches Glasdach!', enter: 'Alter U-Bahnhof!', floor: ['#9fe8e4', '#46596a', '#17202c'] },

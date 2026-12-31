@@ -10,7 +10,7 @@ const DT = 1 / 120;
 /** Gerader Hang ohne Hindernisse, in den Tests einzelne Dinge gesetzt werden. */
 function slopeWorld(extra = {}) {
   const w = {
-    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [], obelisks: [], decks: [], leaps: [], floors: [], towers: [],
+    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [], obelisks: [], decks: [], leaps: [], floors: [], towers: [], huts: [], plunges: [],
     lakeAt() { return null; },
     ensure() {}, trim() {},
     gapAt(x) { return this.gaps.find(g => x > g.x0 && x < g.x1) ?? null; },
@@ -831,4 +831,28 @@ test('Hochweg: Wer danebentritt oder stürzt, landet auf der Piste und fährt we
   assert.ok(g.rider.floor); run(g, 4, y => y.rider.state === 'ground' && !y.rider.floor); assert.ok(!g.rider.floor && !g.over && g.rider.y === g.world.groundAt(g.rider.x));
   const h = before('towers', 'berg', 2, 120); run(h.g, 5, y => { if (y.rider.state === 'ground' && !y.rider.floor && h.o.x0 - y.rider.x > 0 && h.o.x0 - y.rider.x < 25) { y.press(); y.release(); } return y.rider.floor; });
   h.g.bail(); run(h.g, 5, y => y.rider.state === 'ground'); assert.equal(h.g.rider.state, 'ground'); assert.ok(!h.g.over);
+});
+
+test('Raketenhütte: Durchfahren setzt einen für fünf Sekunden in den Raketenschlitten', () => {
+  for (const { id } of MAPS) for (const state of ['ground', 'crash']) {
+    const { g } = before('huts', id, 2, 200); g.rider.state = state; g.rider.crashTime = state === 'crash' ? 1 : 0;
+    run(g, 3, y => y.rider.mount === 'racer'); assert.equal(g.rider.mount, 'racer', id); const x = g.rider.x, t = g.time;
+    const ev = run(g, 7, y => !y.rider.mount); assert.ok(g.time - t > 4.8 && g.time - t < 5.2);
+    assert.ok(g.rider.x - x > 4300, `${id}: ${g.rider.x - x}`); assert.ok(has(ev, 'raceEnd') && has(ev, 'smash') && !has(ev, 'crash') && !g.over, id);
+    run(g, 2); assert.ok(!g.over && g.stats.crashes === 0, id);
+  }
+});
+
+test('Tiefer Fall: gut drei Sekunden abwärts, immer heil unten, mit jeder Kraft und jedem Reittier', () => {
+  for (const { id } of MAPS) for (const how of ['ground', 'crash', 'flip', 'yeti', 'schirm', 'mond', 'jump']) {
+    const { g, o } = before('plunges', id, 3, 100); const r = g.rider;
+    if (how === 'crash') { r.state = 'crash'; r.crashTime = 1.2; }
+    if (how === 'yeti') r.mount = 'yeti';
+    if (['schirm', 'mond'].includes(how)) { g.ability = how; g.strength = powerAt(how); g.charge = 1; g.usePower(); }
+    if (how === 'jump') { g.press(); g.release(); }
+    run(g, 4, y => y.rider.plunge); assert.ok(g.rider.plunge, `${id} ${how}`); const t = g.time; if (how === 'flip') g.press();
+    const ev = run(g, 8, y => !y.rider.plunge); assert.ok(g.time - t > 3 && g.time - t < 4.6, `${id} ${how}: ${g.time - t}`);
+    assert.ok(has(ev, 'plungeEnd') && !g.over && g.rider.y - o.y > 4000, `${id} ${how}`);
+    g.release(); run(g, 3); assert.ok(!g.over && g.stats.crashes === (how === 'crash' ? 0 : 0), `${id} ${how} danach`);
+  }
 });

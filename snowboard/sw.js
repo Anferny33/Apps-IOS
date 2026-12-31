@@ -1,6 +1,6 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '576c825596dc';
+const VERSION = 'ac5547f03c7a';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
@@ -8,6 +8,7 @@ const FILES = [
   'assets/forest.webp', 'assets/forest-dusk.webp', 'assets/forest-night.webp',
   'assets/snow.webp', 'assets/snowcap.webp', 'assets/sprites.webp', 'assets/wear.webp',
   'assets/deck-berg.webp', 'assets/ebene-berg.webp', 'assets/deck-vulkan.webp', 'assets/ebene-vulkan.webp', 'assets/deck-wueste.webp', 'assets/ebene-wueste.webp', 'assets/deck-stadt.webp', 'assets/ebene-stadt.webp',
+  'assets/huette-berg.webp', 'assets/huette-vulkan.webp', 'assets/huette-wueste.webp', 'assets/huette-stadt.webp',
   'assets/hoch-berg.webp', 'assets/hoch-vulkan.webp', 'assets/hoch-wueste.webp', 'assets/hoch-stadt.webp',
   'assets/secret-berg.webp', 'assets/secret-vulkan.webp', 'assets/secret-wueste.webp', 'assets/secret-stadt.webp',
   'assets/map-berg.webp', 'assets/map-vulkan.webp', 'assets/map-wueste.webp', 'assets/map-stadt.webp',
@@ -15,7 +16,7 @@ const FILES = [
   'assets/wueste-far.webp', 'assets/wueste-forest.webp', 'assets/wueste-props.webp', 'assets/wueste-snow.webp',
   'assets/stadt-far.webp', 'assets/stadt-forest.webp', 'assets/stadt-props.webp', 'assets/stadt-snow.webp', 'assets/stadt-wall.webp',
   'sounds/absprung.mp3', 'sounds/absturz.mp3', 'sounds/abwurf.mp3', 'sounds/brueller.mp3', 'sounds/eis.mp3',
-  'sounds/einbruch.mp3', 'sounds/ente.mp3', 'sounds/explosion.mp3', 'sounds/fels.mp3', 'sounds/gefroren.mp3', 'sounds/geysir.mp3',
+  'sounds/einbruch.mp3', 'sounds/ente.mp3', 'sounds/explosion.mp3', 'sounds/fallen.mp3', 'sounds/fels.mp3', 'sounds/gefroren.mp3', 'sounds/geysir.mp3',
   'sounds/gleiten.mp3', 'sounds/glider.mp3', 'sounds/knacken.mp3', 'sounds/landung.mp3', 'sounds/lava.mp3', 'sounds/lawine.mp3',
   'sounds/mond.mp3', 'sounds/musik-berg.mp3', 'sounds/musik-menu.mp3', 'sounds/musik-stadt.mp3', 'sounds/musik-vulkan.mp3',
   'sounds/musik-wueste.mp3', 'sounds/rakete.mp3', 'sounds/sandsturm.mp3', 'sounds/schiene.mp3', 'sounds/schirm.mp3',

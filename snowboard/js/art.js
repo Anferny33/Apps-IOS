@@ -25,7 +25,7 @@ export async function loadArt({ id, look }) {
   const [sprites, wear, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), ...names.map(n => fetchImage(pre + n))]);
   return () => {
     for (const n of Object.keys(images)) delete images[n];
-    for (const [k, n] of [['ebene', `ebene-${id}`], ['deck', `deck-${id}`], ['high', `hoch-${id}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
+    for (const [k, n] of [['ebene', `ebene-${id}`], ['deck', `deck-${id}`], ['high', `hoch-${id}`], ['race', `huette-${id}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     fetchImage(`secret-${id}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
     images.sprites = sprites; images.wear = wear; names.forEach((n, i) => { images[n] = loaded[i]; });
     useTheme(id, look);
@@ -60,6 +60,18 @@ export function beam(c, len) {
 export function post(c, h) {
   const im = images.high; if (!im) return;
   const part = Math.min(1, h / 355), [x, y, w, H] = HIGH.post; c.drawImage(im, x, y, w, H * part, -46, 0, 92, h);
+}
+
+/** Raketenhütte, Mitte unten am Nullpunkt. */
+export function rocketHut(c) { const im = images.race; if (im) c.drawImage(im, 0, 0, 760, 600, -95, -146, 190, 150); }
+/** Raketenschlitten mit Feuerstrahl; seat: wo die Hüfte sitzt. Der Fahrer wird vorher gemalt, der Rumpf verdeckt seine Beine. */
+export const RACER = { seat: [-1, -27.5] };
+export function racer(c, t, burn = true) {
+  const b = burn ? Math.sin(t * 41) * 0.6 : 0, f = 0.9 + Math.sin(t * 57) * 0.16, im = images.race;
+  c.save(); c.translate(0, b);
+  if (burn) { c.save(); c.translate(-53, -21); c.rotate(Math.PI / 2); c.scale(f * 2.3, f * 3.4); sprite(c, `flame${Math.floor(t * 22) & 1}`); c.restore(); }
+  if (im) c.drawImage(im, 0, 604, 600, 212, -56, -41.5, 120, 42.4);
+  c.restore();
 }
 
 /** Weicher Schatten auf dem Schnee. */

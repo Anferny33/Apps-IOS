@@ -32,3 +32,10 @@ if (SRC / 'hoch.png').exists():
         im = Image.new('RGBA', (1330, 1420)); im.paste(high.crop(beam).resize((950, 210), Image.LANCZOS), (0, 0))
         part = high.crop(post); w = round(part.width * 1420 / part.height); im.paste(part.resize((w, 1420), Image.LANCZOS), (960 + (370 - w) // 2, 0))
         im.save(OUT / f'hoch-{name}.webp', quality=84, method=6); print('hoch', name, (OUT / f'hoch-{name}.webp').stat().st_size // 1024, 'KB')
+
+# Raketenhütte: huette-<map>.webp mit Hütte (190 x 150 Einheiten, 4 Bildpunkte je Einheit) und Raketenschlitten (120 x 42,4, 5 je Einheit), Maße als RACE in js/art.js
+if (SRC / 'huette.png').exists():
+    huts = Image.open(SRC / 'huette.png').convert('RGBA'); sled = huts.crop((1868, 1976, 4764, 3000)).resize((600, 212), Image.LANCZOS)
+    for name, (x0, x1, base) in {'berg': (110, 1644, 1512), 'vulkan': (1736, 3260, 1500), 'wueste': (3310, 4890, 1500), 'stadt': (116, 1628, 2996)}.items():
+        w = x1 - x0; im = Image.new('RGBA', (760, 820)); im.paste(huts.crop((x0, base - round(w * 600 / 760), x1, base)).resize((760, 600), Image.LANCZOS), (0, 0)); im.paste(sled, (0, 604))
+        im.save(OUT / f'huette-{name}.webp', quality=86, method=6); print('huette', name, (OUT / f'huette-{name}.webp').stat().st_size // 1024, 'KB')

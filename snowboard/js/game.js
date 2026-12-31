@@ -1,6 +1,6 @@
 // Spielregeln und Fahrphysik. Kein DOM; Darstellung und Ton lesen den Zustand
 // und die Ereignisse aus drainEvents().
-import { World, Cave, GEYSER, LEAP, STEP } from './world.js';
+import { World, Cave, GEYSER, LEAP, STEP, PLUNGE } from './world.js';
 import { mapOf } from './maps.js';
 import { TRICKS, trickOf } from './tricks.js';
 
@@ -26,6 +26,7 @@ const MOUNTS = {
   yeti: { speed: 1.14, jump: 1.12, flip: 1 },
   snowmobile: { speed: 1.32, jump: 0.98, flip: 0.85 },
   glider: { speed: 1, jump: 1, flip: 1 },
+  racer: { speed: 1, jump: 1, flip: 1 },
 };
 const MOUNT_NAMES = { duck: 'Enten-Rutsche', yeti: 'Yeti-Ritt', snowmobile: 'Schneemobil', glider: 'Glider-Flug' };
 // Glider: Flugzeit in Sekunden, höchste und tiefste Flughöhe über der Piste, Steig- und Sinktempo
@@ -61,6 +62,7 @@ const LIFT = 1240;        // Schwung des Geysirs, der aus dem Lavatunnel führt
 const HEAD = 58;          // Platz für den Kopf unter der Höhlendecke
 const CAVE_LEAD = 450;    // näher kommt die Lawine oben nicht, solange man unten ist
 const TOWER = { coins: 15, points: 200, boost: 1.2 }; // Lohn für den Hochweg bis zum Ende
+const RACE = { time: 5, speed: 1050 }; // Raketenschlitten: Sekunden und Tempo
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
 
 const wrap = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
@@ -99,7 +101,7 @@ export class Game {
     this.shots = []; // fliegende Raketen des Rocket Launchers
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
-      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0,
+      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, secrets: 0,
     };
     this.cleanStart = 0;
@@ -107,7 +109,7 @@ export class Game {
     this.rider = {
       x: 0, y: this.world.groundAt(0), vx: 0, vy: 0, speed: 260, angle: Math.atan(slope),
       spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
-      rail: null, floor: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0, flap: 0,
+      rail: null, floor: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0, flap: 0, race: 0, plunge: null,
       blue: false, over: null, leap: false, // Spuren der geheimen Eingänge
       stunt: null, done: [], // laufender Trick { id, left, time } und geschaffte, die auf die Landung warten
     };
@@ -238,7 +240,7 @@ export class Game {
   leaveSecret() {
     const r = this.rider, { outer, lead, kind } = this.hidden;
     let x = r.x;
-    const clear = () => { outer.ensure(x + 2400); return outer.groundAt(x) != null && !outer.gaps.some(g => g.x1 > x - 200 && g.x0 < x + 1100) && !outer.rocks.some(k => k.x > x - 50 && k.x < x + 700) && !outer.rails.some(k => k.x1 > x - 50 && k.x0 < x + 300) && !outer.decks.some(d => d.x1 > x - 200 && d.x0 < x + 1100); };
+    const clear = () => { outer.ensure(x + 2400); return outer.groundAt(x) != null && !outer.gaps.some(g => g.x1 > x - 200 && g.x0 < x + 1100) && !outer.rocks.some(k => k.x > x - 50 && k.x < x + 700) && !outer.rails.some(k => k.x1 > x - 50 && k.x0 < x + 300) && !outer.decks.some(d => d.x1 > x - 200 && d.x0 < x + 1100) && !outer.plunges.some(p => p.x > x - 200 && p.x < x + 1100); };
     while (!clear()) x += 60;
     for (const g of outer.gaps) if (g.x1 < x) g.counted = true; // nicht selbst übersprungen
     this.hidden = null; this.world = outer; r.x = x;
@@ -473,6 +475,47 @@ export class Game {
     }
   }
 
+  /** Raketenhütte: hinein, und im Raketenschlitten wieder heraus. */
+  stepRace(dt) {
+    const r = this.rider;
+    for (const h of this.world.huts ?? []) {
+      if (h.x > r.x) break;
+      if (h.done) continue;
+      h.done = true;
+      if (r.mount === 'glider' || r.y < h.y - 130) continue;
+      const from = r.mount;
+      if (r.state === 'crash') { r.state = 'ground'; r.crashTime = 0; r.angle = Math.atan(this.world.slopeAt(r.x)); }
+      r.stunt = null; this.settle();
+      Object.assign(r, { mount: 'racer', herd: false, race: RACE.time, speed: Math.max(r.speed, 800) }); r.vx = Math.max(r.vx, 760);
+      this.stats.sleds++; this.slack = Math.max(this.slack, 1700);
+      this.trick('Raketenschlitten', 150); this.emit('mount', { kind: 'racer', from });
+    }
+    if (r.mount !== 'racer') return;
+    r.invuln = Math.max(r.invuln, 0.2);
+    if (r.state === 'air' && r.vx < RACE.speed * 0.9) r.vx += 900 * dt;
+    if ((r.race -= dt) > 0) return;
+    r.mount = null; r.invuln = 1.2; r.rocketed = true;
+    this.emit('raceEnd');
+  }
+
+  /** Tiefer Fall: ab der Kante eine feste Bahn, gelandet wird immer. */
+  stepPlunge() {
+    const r = this.rider, w = this.world;
+    for (const p of w.plunges ?? []) {
+      if (p.x > r.x) break;
+      if (p.done) continue;
+      p.done = true;
+      if (r.state === 'grind') this.endGrind();
+      if (r.mount === 'glider' || r.mount === 'racer') { r.mount = null; r.herd = false; }
+      Object.assign(r, { plunge: p, floor: null, state: 'air', vx: PLUNGE.vx, speed: PLUNGE.vx, vy: Math.min(r.vy, 0) * 0.3, airTime: 0, rot: 0, spin: 0, flips: 0, jumped: true, ghost: false, crashTime: 0 });
+      if (Math.abs(wrap(r.angle)) > 1) r.angle = 0;
+      this.stats.plunges++; this.emit('plunge');
+    }
+    if (!r.plunge) return;
+    r.invuln = Math.max(r.invuln, 0.5); // unten geht es immer weiter
+    if (r.state !== 'air') { const p = r.plunge; r.plunge = null; r.speed = Math.max(r.speed, 480); this.avalanche.x = r.x - 1000; this.boost = Math.min(4, this.boost + 1.2); this.emit('plungeEnd', { meters: Math.round((r.y - p.y) / UNITS_PER_M) }); }
+  }
+
   /** Absprungrampe einer großen Schlucht: trägt jeden sicher hinüber, egal wie schnell er ankommt. */
   touchLeaps() {
     const r = this.rider;
@@ -528,7 +571,7 @@ export class Game {
     else if (r.state === 'grind') this.stepGrind(dt);
     else if (r.state === 'crash') this.stepCrash(dt);
 
-    this.touchVents(from); this.touchLeaps();
+    this.touchVents(from); this.touchLeaps(); this.stepRace(dt); this.stepPlunge();
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
@@ -549,6 +592,7 @@ export class Game {
     if (this.boost > 0) a += 280;
     if (this.active?.kind === 'eis') a += 80; // auf Eis gleitet es sich leichter
     if (r.speed < 260) a += 420;
+    if (r.mount === 'racer') a = (RACE.speed - r.speed) * 6;
     r.speed = clamp(r.speed + a * dt, 120, MAX_SPEED);
     r.vx = r.speed * Math.cos(th);
     r.vy = r.speed * Math.sin(th);
@@ -599,10 +643,10 @@ export class Game {
     const px = r.x, py = r.y;
     r.floor = null; r.airTime += dt;
     if (r.mount === 'glider') return this.stepGlider(dt);
-    const glide = this.active?.kind === 'schirm' && this.line(r.x);
+    const glide = this.active?.kind === 'schirm' && !r.plunge && this.line(r.x);
     if (glide) r.vy = toward(r.vy, glide.k * r.vx + clamp((glide.y - GLIDE.height - r.y) * 4, -620, 260), 3000 * dt);
-    else r.vy += this.gravity * dt;
-    if (this.active?.kind === 'mond') { // nicht höher, als die Piste im Bild bleibt
+    else r.vy = r.plunge ? Math.min(PLUNGE.vmax, r.vy + G * dt) : r.vy + this.gravity * dt;
+    if (this.active?.kind === 'mond' && !r.plunge) { // nicht höher, als die Piste im Bild bleibt
       const l = this.line(r.x), climb = l.k * r.vx, over = l.y - r.y - MOON_TOP;
       if (over > 0 && r.vy < climb) r.vy = toward(r.vy, climb, (1500 + over * 25) * dt);
     }
@@ -838,7 +882,7 @@ export class Game {
 
   touchObjects(dt) {
     const r = this.rider, w = this.world, cy = r.y - 26;
-    const pull = { rakete: 170, schirm: 260, mond: 110 }[this.active?.kind] ?? 0, reach = Math.max(40 * this.mods.magnet, pull);
+    const pull = { rakete: 170, schirm: 260, mond: 110 }[this.active?.kind] ?? (r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {
       if (c.x > r.x + 300) break;
       if (c.taken) continue;
@@ -885,6 +929,7 @@ export class Game {
     a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
     a.x += a.speed * dt;
+    if (r.plunge) a.x = Math.min(a.x, r.x - 700);
     if (this.above) a.x = Math.min(a.x, r.x - CAVE_LEAD);
     if (r.x - a.x < 30) this.end('avalanche');
   }
