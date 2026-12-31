@@ -80,7 +80,7 @@ const WING = { pull: 0.5, sink: 230 }; // Gleitschirm: halbe Schwerkraft, also d
 const BELLY = 5;          // so viele Sekunden rutscht ein gestürzter Läufer auf dem Bauch
 const HEAVY = 1.2;        // ab dieser Flugzeit zertrümmert die Landung Felsen
 const PUFF = { time: 0.42, lift: 130, sink: 50, taps: 9 }; // Luftkissen mit den Enten: so lange trägt ein Tipp, so viele gibt es je Flug
-const SKY = { rise: 2.1, more: 0.09, extra: 0.9, climb: 2500, vmax: 720, g: 700, vx: [500, 540, 460, 580, 420, 620] }; // hoher Flug: Steigen in Sekunden, je Tipp etwas länger, dann der lange Fall
+const SKY = { ask: 2.2, rise: 1.3, more: 0.07, extra: 0.45, climb: 2500, vmax: 720, g: 700, vx: [500, 540, 460, 580, 420, 620] }; // hoher Flug: nur wer in den letzten `ask` Sekunden nach oben wischt; Steigen in Sekunden, je Tipp etwas länger, dann der lange Fall
 const REPEAT = [1.25, 0.7, 0.45, 0.3]; // Freeride: Wert eines Tricks, je nachdem, wie oft er unter den letzten fünf war
 const OVERTIME = 4;       // so lange darf der letzte Sprung noch zu Ende gehen
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -134,7 +134,7 @@ export class Game {
     this.rider = {
       x: 0, y: this.world.groundAt(0), vx: 0, vy: 0, speed: 260, angle: Math.atan(slope),
       spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
-      rail: null, floor: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0, flap: 0, rise: 0, more: 0, puff: 0, puffs: 0, heavy: 0, belly: 0, wing: 0, race: 0, plunge: null, loop: null, turn: 0,
+      rail: null, floor: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0, flap: 0, rise: 0, sky: false, more: 0, puff: 0, puffs: 0, heavy: 0, belly: 0, wing: 0, race: 0, plunge: null, loop: null, turn: 0,
       blue: false, over: null, leap: false, // Spuren der geheimen Eingänge
       stunt: null, done: [], // laufender Trick { id, left, time } und geschaffte, die auf die Landung warten
     };
@@ -197,6 +197,7 @@ export class Game {
   /** Wischen: 'up', 'down', 'left' oder 'right'. true, wenn ein Trick beginnt oder vorgemerkt ist. fresh: neue Eingabe, nicht derselbe lange Wisch. */
   stunt(dir, fresh = false) {
     const r = this.rider, onRail = r.state === 'grind';
+    if (dir === 'up' && r.sky && r.mount === 'glider' && !this.over) { r.sky = false; r.rise = SKY.rise; r.more = 0; this.holding = false; this.emit('skyUp'); return true; }
     if (r.stunt && r.state === 'air' && (fresh || this.grip?.at > r.stunt.at) && this.tricks.includes(TRICKS.find(x => x.dir === dir)?.id)) { // zu früh gewischt: kommt gleich danach
       r.next = dir; this.holding = false; this.armed = false; this.buffer = 0; return true;
     }
@@ -429,8 +430,8 @@ export class Game {
 
   /** Ist der Weg vor dem Glider frei von Klippen, sodass er hoch über die Wolken steigen kann? */
   get openSky() {
-    const x = this.rider.x, w = this.world; w.ensure(x + 9500);
-    return !(w.plunges ?? []).some(p => p.x > x && p.x < x + 9500);
+    const x = this.rider.x, w = this.world; w.ensure(x + 7000);
+    return !(w.plunges ?? []).some(p => p.x > x && p.x < x + 7000);
   }
 
   /** Langer Fall: sucht ein Tempo nach vorn, mit dem man auf freier Piste landet; null, wenn es gerade keines gibt. */
@@ -884,8 +885,10 @@ export class Game {
     r.y = Math.min(r.y, this.line(r.x).y - 30);
     r.angle += wrap(Math.atan2(r.vy, r.vx) * 0.6 - r.angle) * Math.min(1, dt * 8);
     r.invuln = Math.max(r.invuln, 0.3);
-    if ((r.fly -= dt) > 0) return;
-    if (r.fly > -1.5 && this.openSky) { r.rise = SKY.rise; r.more = 0; this.emit('skyUp'); return; }
+    const was = r.fly; r.fly -= dt;
+    if (was > SKY.ask && r.fly <= SKY.ask && this.openSky) { r.sky = true; this.emit('skyAsk'); }
+    if (r.fly > 0) return;
+    r.sky = false;
     if (!this.safeDrop) return;
     r.mount = null; r.herd = false; r.rocketed = true; r.invuln = 1.2;
     r.vy = Math.min(r.vy, 0) - DROP; r.airTime = 0; r.rot = 0; r.spin = 0; r.flips = 0;
@@ -899,7 +902,7 @@ export class Game {
     r.stunt = null; this.settle();
     if (r.state === 'grind') this.endGrind();
     r.state = 'air'; r.floor = null; r.jumped = true; r.ghost = false; r.airTime = 0; r.rot = 0; r.spin = 0; r.flips = 0;
-    r.angle = wrap(r.angle); r.fly = FLY.time; r.flap = 0; r.rise = 0;
+    r.angle = wrap(r.angle); r.fly = FLY.time; r.flap = 0; r.rise = 0; r.sky = false;
     this.slack = Math.max(this.slack, 1600);
     // Eine Münzspur zeigt den Weg am Himmel
     const w = this.world, end = r.x + FLY.time * Math.max(FLY.speed, this.airSpeed) * 0.9;

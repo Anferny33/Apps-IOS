@@ -94,6 +94,7 @@ export class Renderer {
     if (e.type === 'item' && e.id === 'werfer') this.tube = 0.9;
     if (e.type === 'item') { if (e.id !== 'pfeife') say(...{ magnet: ['Münzmagnet!', 'Er hält den ganzen Lauf'], doppel: ['Doppelte Münzen!', 'Den ganzen Lauf lang'], startrakete: ['Startrakete!', 'Und los!'], kanone: ['Volltreffer!', 'Die Lawine bleibt zurück'], werfer: ['Feuer!', 'Die Rakete findet ihr Ziel'], gleiter: ['Gleitschirm bereit!', 'Der nächste Sprung segelt doppelt so weit'], ladung: ['Volle Ladung!', 'Deine Superkraft ist bereit'] }[e.id], '#ffe066'); this.turbo = 1; this.puff(e.x, e.y, 24, 320); }
     if (e.type === 'cool' && this.proud <= 0) this.proud = 1.35; // Siegerlächeln in die Kamera
+    if (e.type === 'skyAsk') say('Hoch hinaus?', 'Jetzt nach oben wischen', '#ffe066');
     if (e.type === 'skyUp') { say('Über die Wolken!', 'Tippen trägt dich noch höher', '#8df0ff'); this.turbo = 1; }
     if (e.type === 'cushion') { this.cushionAge = 0; for (let i = 0; i < 9; i++) this.add(e.x + (Math.random() - 0.5) * 70, e.y + 6, (Math.random() - 0.5) * 260 + game.rider.vx * 0.7, 60 + Math.random() * 120, 0.4 + Math.random() * 0.3, 3 + Math.random() * 5, 'snow', -120); }
     if (e.type === 'mount' && e.kind === 'duck' && (this.duckTold = (this.duckTold ?? 0) + 1) <= 3) say('Luftkissen!', 'In der Luft immer wieder tippen', '#8df0ff');
@@ -265,7 +266,7 @@ export class Renderer {
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
     if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge && !r.plunge.sky ? 660 : 900);
     // Wie hoch über der Piste: Berge und Wald sinken weg
-    const over = game.hidden || mode === 'menu' ? 0 : clamp(((game.world.groundAt(r.x) ?? r.y) - r.y - 900) / 2400, 0, 1); this.sink = over * over * (3 - 2 * over);
+    const over = game.hidden || mode === 'menu' ? 0 : clamp(((game.world.groundAt(r.x) ?? r.y) - r.y - 700) / 2300, 0, 1); this.sink = over * over * (3 - 2 * over);
     if (this.proud > 0.25 && !r.soar && !deck && !tower && r.state === 'ground') wantH = Math.min(wantH, 370); // kurz heran, damit man das Grinsen sieht
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y, dip: 0 };
     const ease = s => 1 - Math.exp(-dt * s);
@@ -350,11 +351,10 @@ export class Renderer {
 
   mountains(pal, cx) {
     const { h } = this, lift = -clamp((this.cam.viewH - 425) * 0.05, -4, 40);
-    if (this.sink > 0.98) return;
-    const down = (this.sink ?? 0) * h;
-    this.layer(pal, 'far', cx * 0.035, h * 0.2 - lift * 0.4 + down * 0.85, h * 0.62);
-    this.haze(pal, h * 0.36 + down, h * 0.7 + down, 0.75 - pal.night * 0.3);
-    if (this.look.gondola && down < h * 0.02) this.gondola(pal, cx);
+    const down = (this.sink ?? 0) * h; // die Berge sinken nur bis zum unteren Bildrand, damit oben am Himmel immer zu sehen ist, wo man ist
+    this.layer(pal, 'far', cx * 0.035, h * 0.2 - lift * 0.4 + down * 0.4, h * 0.62);
+    this.haze(pal, h * 0.36 + down * 0.45, h * 0.7 + down * 0.35, 0.75 - pal.night * 0.3);
+    if (this.look.gondola && down < h * 0.2) { this.c.save(); this.c.globalAlpha = 1 - down / (h * 0.2); this.c.translate(0, down); this.gondola(pal, cx); this.c.restore(); }
     this.layer(pal, 'forest', cx * 0.12 + 300, h * 0.55 - lift + down, h * 0.5);
     this.haze(pal, h * 0.52 + down, h * 0.95 + down, 0.6 - pal.night * 0.3);
   }
@@ -510,7 +510,7 @@ export class Renderer {
       const n = hash(i * 7.3 + j * 131.7 + (front ? 9 : 0)); if (n > (front ? 0.5 : 0.62)) continue;
       const x = (i + hash(n * 91 + 1)) * gx, y = (j + hash(n * 57 + 2)) * gy, high = (w.groundAt(x) ?? cy + vh) - y;
       const a = clamp((high - 600) / 700, 0, 1); if (!a) continue;
-      c.globalAlpha = a * (front ? 0.45 : 0.9) * (this.look.clouds ?? 1); this.at(x, y, () => art.sprite(c, `cloud${Math.floor(n * 97) % 4}`, (front ? 0.62 : 0.3) + n * 0.45));
+      c.globalAlpha = a * (front ? 0.45 : 0.9) * (this.look.clouds ?? 1) * (1 - this.pal.night * 0.62); this.at(x, y, () => art.sprite(c, `cloud${Math.floor(n * 97) % 4}`, (front ? 0.62 : 0.3) + n * 0.45));
     }
     c.globalAlpha = 1;
   }

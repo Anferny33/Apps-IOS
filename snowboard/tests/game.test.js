@@ -931,10 +931,15 @@ test('Steilhang: ein Sprung an der Kuppe trägt rund drei Sekunden, danach gilt 
   }
 });
 
-test('Hoher Flug: der Glider steigt über die Wolken, danach fällt man rund zehn Sekunden und landet heil', () => {
+test('Hoher Flug: nur wer am Ende nach oben wischt, steigt über die Wolken, fällt ein paar Sekunden und landet heil', () => {
+  const lazy = inGlider(), seen = []; let high = 0, asked = 0;
+  assert.equal(lazy.stunt('up', true), false, 'mitten im Flug noch nicht');
+  for (let i = 0; i < 16 * 120 && lazy.rider.mount === 'glider'; i++) { lazy.step(DT); seen.push(...lazy.drainEvents()); if (lazy.rider.sky) asked += DT; high = Math.max(high, lazy.line(lazy.rider.x).y - lazy.rider.y); }
+  assert.ok(lazy.rider.mount === null && has(seen, 'skyAsk') && !has(seen, 'skyUp') && has(seen, 'gliderEnd')); assert.ok(high < 700, `${high}`); assert.ok(asked > 1.8);
   const ride = taps => {
     const g = inGlider(); let top = 0, up = 0; const ev = [];
     for (let i = 0; i < 26 * 120 && !ev.some(e => e.type === 'plungeEnd'); i++) {
+      if (g.rider.sky) assert.ok(g.stunt('up', true));
       if (taps && g.rider.rise > 0 && i % 12 === 0) { g.press(); g.release(); }
       if (g.rider.mount === null && g.rider.plunge && !up) up = g.time; g.step(DT); ev.push(...g.drainEvents()); top = Math.max(top, g.line(g.rider.x).y - g.rider.y);
     }
@@ -942,7 +947,7 @@ test('Hoher Flug: der Glider steigt über die Wolken, danach fällt man rund zeh
     return { top, fall: g.time - up };
   };
   const idle = ride(false), tap = ride(true);
-  assert.ok(idle.fall > 8 && idle.fall < 14, `${idle.fall}`); assert.ok(tap.top > idle.top + 800 && tap.fall > idle.fall + 1, `${tap.top} ${idle.top}`);
+  assert.ok(idle.fall > 3.5 && idle.fall < 8 && idle.top < 3400, `${idle.fall} ${idle.top}`); assert.ok(tap.top > idle.top + 500 && tap.fall > idle.fall + 1, `${tap.top} ${idle.top}`);
 });
 
 test('Luftkissen: mit den Enten trägt wiederholtes Tippen in der Luft, aber nicht für immer; ohne sie nicht', () => {
