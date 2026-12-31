@@ -51,17 +51,17 @@ def weights(o, J):
     W[:, k['hips']], W[:, k['chest']] = 1 - t, t
     for s, sx in (('L', 1), ('R', -1)):
         a, e, h = (np.array(J[b + s]) for b in ('arm', 'hand', 'tip'))
-        d = (h - a) / np.linalg.norm(h - a)
+        d, y = (h - a) / np.linalg.norm(h - a), p[:, 1]
         along, elbow = (p - a) @ d, (e - a) @ d
         side = np.linalg.norm(p - a - along[:, None] * d, axis=1)
-        arm = (along > -.02) & (side < .13) & (p[:, 0] * sx > abs(a[0]) - .015) & ~head
+        arm = (along > -.02) & (side < .13) & (p[:, 0] * sx > abs(a[0]) - .013 + .022 * smooth((a[1] - .02 - y) / .05)) & ~head
         t, u = smooth((along + .02) / .07), smooth((along - elbow + .025) / .05)
         for b, v in (('arm' + s, t * (1 - u)), ('hand' + s, t * u)):
             W[arm, k[b]] = v[arm]
         W[arm, k['hips']] *= (1 - t)[arm]
         W[arm, k['chest']] *= (1 - t)[arm]
         leg = (p[:, 1] < J['thigh' + s][1] + .03) & (p[:, 0] * sx > 0) & ~yellow & ~arm
-        y, foot = p[:, 1], J['foot' + s][1]
+        foot = J['foot' + s][1]
         t, u = smooth((J['thigh' + s][1] + .03 - y) / .05), smooth((J['shin' + s][1] + .02 - y) / .04)
         f = (y < foot + .004).astype(float)
         W[leg] = 0
@@ -93,6 +93,19 @@ def weights(o, J):
 
 def build(load, picture, pack, thin, BOX):
     o = load('held')
+    p = np.empty(len(o.data.vertices) * 3)  # das Rohmodell schaut zur Seite: nach vorn drehen
+    o.data.vertices.foreach_get('co', p)
+    p = p.reshape(-1, 3)[:, [1, 0, 2]] * [1, -1, 1]
+    o.data.vertices.foreach_set('co', p.ravel())
+    o.data.update()
+    # Doppelte Ecken an den Bildnähten verschweißen, sonst reißt die Figur beim Beugen auf
+    bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.remove_doubles(threshold=2e-4)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.shade_smooth()
+    print('verschweißt:', len(o.data.vertices), 'Ecken')
     picture('held', 1024, 90)
     c = thin(o, FACES)
     J = JOINTS
@@ -104,4 +117,4 @@ def pair(name, x, y, z):
     return {name + 'L': (x, y, z), name + 'R': (-x, y, z)}
 
 
-JOINTS = {'hips': (0, .315, 0), 'chest': (0, .42, 0), 'head': (0, .585, 0), **pair('arm', .105, .535, 0), **pair('hand', .19, .45, 0), **pair('tip', .325, .345, 0), **pair('thigh', .072, .30, 0), **pair('shin', .076, .215, 0), **pair('foot', .08, .135, 0)}
+JOINTS = {'hips': (0, .315, 0), 'chest': (0, .42, 0), 'head': (0, .585, 0), **pair('arm', .118, .50, -.018), **pair('hand', .205, .43, -.014), **pair('tip', .325, .338, 0), **pair('thigh', .064, .30, -.004), **pair('shin', .07, .226, .002), **pair('foot', .078, .152, -.004)}

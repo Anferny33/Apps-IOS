@@ -17,7 +17,7 @@ export const POSES = {
   grab: { ...base, hy: 0.195, hx: 0.01, bend: 1.0, side: 0.22, tw: 0.15, nod: 0.2, f1: -1.05, f2: 0.9, f3: -1.3, f4: 0.8, r1: 0.8, r2: -0.35, r3: 1.15, r4: -0.3, feet: 0.15 },
   grind: { ...base, hy: 0.235, hx: -0.02, bend: 0.36, tw: 0.5, f1: 0.08, f2: 0.1, f3: 0.18, f4: 0.2, r1: 0.12, r2: -0.1, r3: 0.28, r4: 0, bt: 0.95 },
   crash: { ...base, hy: 0.23, hx: -0.03, bend: 0.5, tw: 0, look: 0.2, nod: 0.1, f1: 0.7, f2: 0.4, f3: 1.0, f4: 0.3, r1: 0.6, r2: 0.3, r3: 1.1, r4: 0.4 },
-  stand: { ...base, hy: 0.298, bend: 0.12, yaw: 0, tw: -0.12, look: -0.28, nod: -0.02, side: 0, f1: -0.75, f2: 0.25, f3: -0.35, f4: 0.9, r1: -0.8, r2: 0.2, r3: -1.0, r4: 0.7, feet: 0.15 },
+  stand: { ...base, hy: 0.298, bend: 0.1, yaw: 0.28, tw: 0.4, look: 0.42, nod: 0.02, side: 0, f1: -0.75, f2: 0.25, f3: -0.35, f4: 0.9, r1: -0.8, r2: 0.2, r3: -1.0, r4: 0.7, feet: 0.15 },
 };
 export const KEYS = Object.keys(base);
 const ARM = new Set(['f1', 'f2', 'f3', 'f4', 'r1', 'r2', 'r3', 'r4']);

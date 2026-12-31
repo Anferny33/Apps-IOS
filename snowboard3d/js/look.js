@@ -4,7 +4,7 @@ import DATA from '../assets/modelle.js';
 
 // Vier Tageszeiten. Farben sind fertige Bildschirmfarben, nur sun, sky und ground sind Lichtfarben mit St채rke.
 export const TIMES = [
-  { name: 'Morgen', dir: [-0.72, 0.42, -0.55], sun: ['#ffe3c0', 3.3], sky: '#cfe0ff', ground: '#b9c4e2', fill: 2.35, cool: [0.80, 0.868, 0.955], warm: [1, 0.925, 0.835], mid: [0.66, 0.83, 0.955], midWarm: [0.98, 0.90, 0.80], top: [0.30, 0.60, 0.885], glow: [1, 0.78, 0.45], hills: [1, 1, 1], air: [1, 1, 1], night: 0 },
+  { name: 'Morgen', dir: [-0.72, 0.42, -0.55], sun: ['#ffe8cd', 3.25], sky: '#cfe0ff', ground: '#b9c4e2', fill: 2.35, cool: [0.80, 0.868, 0.955], warm: [1, 0.925, 0.835], mid: [0.66, 0.83, 0.955], midWarm: [0.98, 0.90, 0.80], top: [0.30, 0.60, 0.885], glow: [1, 0.78, 0.45], hills: [1, 1, 1], air: [1, 1, 1], night: 0 },
   { name: 'Mittag', dir: [-0.50, 0.74, -0.42], sun: ['#fff4e2', 3.4], sky: '#d6e7ff', ground: '#c0cdea', fill: 2.4, cool: [0.78, 0.875, 0.97], warm: [0.93, 0.95, 0.965], mid: [0.56, 0.79, 0.97], midWarm: [0.80, 0.90, 0.97], top: [0.17, 0.49, 0.87], glow: [1, 0.93, 0.75], hills: [0.93, 0.98, 1.06], air: [1, 1, 1], night: 0 },
   { name: 'Abend', dir: [0.70, 0.33, -0.60], sun: ['#ffbb86', 3.3], sky: '#cdc6f4', ground: '#aba3d2', fill: 2.05, cool: [0.80, 0.74, 0.88], warm: [1, 0.77, 0.60], mid: [0.86, 0.70, 0.80], midWarm: [1, 0.73, 0.50], top: [0.36, 0.42, 0.76], glow: [1, 0.60, 0.30], hills: [1.03, 0.87, 0.90], air: [1, 0.90, 0.89], night: 0.25 },
   { name: 'Nacht', dir: [0.42, 0.60, -0.62], sun: ['#b4caff', 1.9], sky: '#6d8cd0', ground: '#4a609f', fill: 1.75, cool: [0.22, 0.31, 0.53], warm: [0.35, 0.45, 0.68], mid: [0.14, 0.22, 0.44], midWarm: [0.27, 0.37, 0.62], top: [0.04, 0.08, 0.22], glow: [0.62, 0.72, 1], hills: [0.30, 0.38, 0.62], air: [0.46, 0.56, 0.84], night: 1 },
@@ -57,19 +57,20 @@ export function picture(name, { repeat = false, raw = false } = {}) { // raw: f�
   return t;
 }
 
-/** Oberfl채che f체r Figur und Kulisse: weiches Licht mit warmem Saum gegen die Sonne. */
-export function paint(opts = {}, rim = 0.5, lamp = false) {
+/** Oberfl채che f체r Figur und Kulisse: weiches Licht mit warmem Saum gegen die Sonne; `lamp` l채sst Fenster nachts leuchten, `fill` hellt von der Kamera her auf. */
+export function paint(opts = {}, rim = 0.5, lamp = false, fill = 0) {
   const m = new THREE.MeshLambertMaterial(opts);
   m.onBeforeCompile = s => {
     share(s.uniforms);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n uniform vec3 glow, air; uniform float night;').replace('#include <opaque_fragment>', `
       ${lamp ? 'outgoingLight += diffuseColor.rgb * smoothstep(0.55, 0.8, diffuseColor.r) * smoothstep(0.10, 0.28, diffuseColor.r - diffuseColor.b) * night * vec3(2.2, 1.7, 1.0);' : ''}
       float edge = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
+      outgoingLight += diffuseColor.rgb * air * (1.0 - edge) * ${fill.toFixed(2)};
       vec3 sunView = normalize((viewMatrix * vec4(sunDir, 0.0)).xyz);
       outgoingLight += air * (glow * smoothstep(-0.1, 0.8, dot(normal, sunView)) + vec3(0.16, 0.24, 0.42)) * pow(edge, 3.0) * ${rim.toFixed(2)} * (0.35 + diffuseColor.rgb);
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `paint${rim}${lamp}`;
+  m.customProgramCacheKey = () => `paint${rim}${lamp}${fill}`;
   return m;
 }
 

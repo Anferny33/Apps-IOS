@@ -13,11 +13,11 @@ const UP = V(0, 1, 0), TAIL = 7;
 export class Rider {
   constructor(scene) {
     this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; scene.add(this.root);
-    const tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.9);
+    const tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.6, false, 0.2);
     this.deck = new THREE.Group(); this.root.add(this.deck);
     const plank = new THREE.Mesh(board(), tint); plank.castShadow = plank.receiveShadow = true; this.deck.add(plank);
     this.skeleton(); this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.yaw = 0;
-    this.scarf(paint({ vertexColors: true, side: THREE.DoubleSide }, 0.25), scene); this.blob(scene);
+    this.scarf(paint({ vertexColors: true, side: THREE.DoubleSide }, 0.25, false, 0.25), scene); this.blob(scene);
   }
 
   // ---- Aufbau ----
@@ -27,7 +27,7 @@ export class Rider {
     this.fig = new THREE.Group(); this.fig.scale.setScalar(H); this.root.add(this.fig);
     const parent = { chest: 'hips', head: 'chest', armL: 'chest', armR: 'chest', handL: 'armL', handR: 'armR' };
     for (const n of names) { const b = bone[n] = new THREE.Bone(), p = parent[n]; b.position.copy(at[n]); if (p) { b.position.sub(at[p]); bone[p].add(b); } else this.fig.add(b); }
-    const mesh = this.mesh = new THREE.SkinnedMesh(model('held'), paint({ map: picture('held') }, 0.9)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.fig.add(mesh);
+    const mesh = this.mesh = new THREE.SkinnedMesh(model('held'), paint({ map: picture('held') }, 0.9, false, 0.32)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.fig.add(mesh);
     mesh.bind(new THREE.Skeleton(names.map(n => bone[n]), names.map(n => new THREE.Matrix4().makeTranslation(-at[n].x, -at[n].y, -at[n].z))), new THREE.Matrix4());
     const dir = (a, b) => at[b].clone().sub(at[a]);
     this.rest = { armL: dir('armL', 'handL').normalize(), armR: dir('armR', 'handR').normalize(), handL: dir('handL', 'tipL').normalize(), handR: dir('handR', 'tipR').normalize(), thighL: dir('thighL', 'shinL'), thighR: dir('thighR', 'shinR'), shinL: dir('shinL', 'footL'), shinR: dir('shinR', 'footR') };
@@ -69,7 +69,7 @@ export class Rider {
   }
 
   target(game, running) {
-    const r = game.rider, k = Math.max(-1, Math.min(1, this.lean / 0.55));
+    const r = game.rider, k = Math.max(-1, Math.min(1, this.lean / 0.48));
     if (!running) return POSES.stand;
     if (r.state === 'crash' || r.state === 'dead') return POSES.crash;
     if (r.state === 'grind') return POSES.grind;
@@ -80,7 +80,7 @@ export class Rider {
   /** p: Lage zwischen zwei Rechenschritten { x, y, z, angle, head }. */
   update(game, p, course, dt, t, running = true) {
     const r = game.rider, at = course.at(p.x), [x, z] = course.place(p.x, p.z), air = r.state === 'air', crash = r.state === 'crash', yaw = at.th + p.head, turn = game.steer * (air ? 0.35 : 1), root = this.root;
-    this.lean += (turn * 0.66 * Math.min(1, r.speed / 480) - this.lean) * ease(8, dt);
+    this.lean += (turn * 0.56 * Math.min(1, r.speed / 480) - this.lean) * ease(8, dt);
     this.pivot += ((air || crash ? 1 : 0) - this.pivot) * ease(14, dt);
     root.rotation.set(-p.angle, -yaw, -this.lean); root.updateMatrix();
     // Im Flug dreht sich die Figur um ihre Mitte, am Boden um das Board
@@ -131,7 +131,7 @@ export class Rider {
     for (const q of this.tails) {
       const at = this.bone.chest.localToWorld(V(q.side * 0.05, 0.158, -0.085)), a = q.mesh.geometry.attributes, seg = q.len / TAIL, dir = V(), wide = V(), prev = at.clone(), pts = [at.clone()], ws = [];
       q.dirs.forEach((d, i) => {
-        const wave = Math.sin(t * (9 + wind * 9) - i * 0.95 + q.ph * 3) * (0.16 + i * 0.075) * (0.35 + wind * 0.65), lift = Math.cos(t * (7 + wind * 7) - i * 0.8 + q.ph) * 0.2 * wind;
+        const wave = Math.sin(t * (9 + wind * 9) - i * 0.95 + q.ph * 3) * (0.16 + i * 0.075) * (0.35 + wind * 0.65), lift = Math.cos(t * (7 + wind * 7) - i * 0.9 + q.ph) * (0.16 + i * 0.05) * wind;
         dir.copy(back).multiplyScalar(0.12 + wind).addScaledVector(right, wave - 0.34 * wind).addScaledVector(UP, (rise + lift) * wind - 0.9 * (1 - wind)).normalize();
         d.lerp(dir, ease(18 - i, dt)).normalize(); prev.addScaledVector(d, seg); pts.push(prev.clone());
       });

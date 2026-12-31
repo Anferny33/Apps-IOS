@@ -22,7 +22,7 @@ export class View {
     this.dense = Math.min(window.devicePixelRatio || 1, 2); this.setLevel(0);
     this.t = 0; this.o = new THREE.Object3D();
     const fir = paint({ map: picture('tanne'), side: THREE.DoubleSide }), stone = paint({ map: picture('fels') }), hut = paint({ map: picture('huette') }, 0.35, true), tint = paint({ vertexColors: true }, 0.6);
-    this.trees = [14, 80, 460].map((n, i) => this.many(model(`tanne${i}`), fir, n)); for (const m of this.trees) m.receiveShadow = false;
+    this.trees = [11, 80, 460].map((n, i) => this.many(model(`tanne${i}`), fir, n)); for (const m of this.trees) m.receiveShadow = false;
     this.shade = this.many(model('tanne2'), fir, 110, true); // wirft nur Schatten, gezeichnet werden die feineren Bäume
     this.shade.onBeforeShadow = () => { this.shade.count = this.shades; }; this.shade.onBeforeRender = () => { this.shade.count = 0; };
     this.rocks = this.many(model('fels'), stone, 60, true);
@@ -66,7 +66,7 @@ export class View {
     this.window = key;
     const all = [...this.trees, this.shade, ...this.huts, this.signs, this.snowmen, this.rocks, this.poles]; for (const m of all) m.count = 0;
     const set = (m, mat) => { if (m.count < m.instanceMatrix.count) m.setMatrixAt(m.count++, mat); };
-    const tree = (tx, y, z, size) => { const d = Math.hypot(tx - x, z * 0.8), lod = d < NEAR && tx > x - 260 && this.trees[0].count < 14 ? 0 : d < MID ? 1 : 2, m = this.put(tx, y + 15 * size, z, tx * 1.7, 5.6 * size); set(this.trees[lod], m); if (d < 2300) set(this.shade, m); };
+    const tree = (tx, y, z, size) => { const d = Math.hypot(tx - x, z * 0.8), lod = d < NEAR && tx > x - 260 && this.trees[0].count < 11 ? 0 : d < MID ? 1 : 2, m = this.put(tx, y + 15 * size, z, tx * 1.7, 5.6 * size); set(this.trees[lod], m); if (d < 2300) set(this.shade, m); };
     for (const d of w.decor) {
       if (d.x < from) continue; if (d.x > to) break;
       if (d.kind === 'pine') tree(d.x, d.y, d.z, d.size);
@@ -153,7 +153,7 @@ export class View {
   camera(p, dt, running) {
     const g = this.game, r = g.rider, w = g.world, c = this.c, k = rate => 1 - Math.exp(-rate * dt), fast = clamp((r.speed - 300) / 700, 0, 1);
     this.turn += ((running ? 0 : 1) - this.turn) * k(running ? 3.4 : 2.2); if (this.turn < 0.002) this.turn = 0;
-    const f = this.turn, D = mix(165, 190, fast) + f * 10, slope = (((w.baseAt(p.x + 300) ?? NaN) - (w.baseAt(p.x - 100) ?? NaN)) / 400);
+    const f = this.turn, D = mix(132, 160, fast) + f * 38, slope = (((w.baseAt(p.x + 300) ?? NaN) - (w.baseAt(p.x - 100) ?? NaN)) / 400);
     if (Number.isFinite(slope)) c.slope += (slope - c.slope) * k(3);
     const base = w.baseAt(p.x + 300) ?? c.base ?? p.y; c.base = base;
     c.z += (p.z - c.z) * k(4.5); c.look += (p.head - c.look) * k(3.2);
@@ -161,7 +161,7 @@ export class View {
     c.y += (p.y - c.y) * k(r.state === 'air' ? 7 : 13);
     const phi = Math.PI * f, s = p.x - D * Math.cos(phi), z = c.z + D * 0.8 * Math.sin(phi) - c.look * 50 * (1 - f);
     const g0 = w.groundAt(s, clamp(z, -900, 900)) ?? Infinity;
-    const y = Math.min(c.y - mix(108, 46, f) - c.slope * D * Math.cos(phi), g0 - 40);
+    const y = Math.min(c.y - mix(92, 46, f) - c.slope * D * Math.cos(phi), g0 - 40);
     const [cx, cz] = this.course.place(s, z), ahead = mix(300, 0, f), lz = mix(c.z, p.z, 0.45) + c.look * 90 * (1 - f) + f * 62, [lx, ly] = this.course.place(p.x + ahead, lz);
     c.lookY += (mix(p.y + c.slope * ahead, base, 0.3) - c.lookY) * k(10);
     this.cam.position.set(cx * S, -y * S, cz * S); this.cam.up.set(0, 1, 0);
