@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, UNITS_PER_M } from '../js/game.js';
-import { runBot } from './bot.js';
+import { botControl, runBot } from './bot.js';
 
 const DT = 1 / 120;
 
@@ -214,37 +214,37 @@ test('Durchgehaltener Finger vom Boden löst an einer Kante keinen Flip aus', ()
   assert.ok(g.rider.rot > 1, 'neuer Druck in der Luft dreht');
 });
 
-const herd = (x = 700) => ({ x, y: x * 0.32, kind: 'marmot', taken: false });
+const herd = (x = 700) => ({ x, y: x * 0.32, kind: 'duck', taken: false });
 
-test('Auf ein Murmeltier aufspringen macht schneller und zählt getrennt von Yeti und Schneemobil', () => {
+test('Auf eine Ente aufspringen macht schneller und zählt getrennt von Yeti und Schneemobil', () => {
   const g = make({ mounts: [herd()] }), plain = make();
   const ev = run(g, 4); run(plain, 4);
-  assert.ok(ev.some(e => e.type === 'mount' && e.kind === 'marmot'));
-  assert.equal(g.rider.mount, 'marmot');
-  assert.equal(g.stats.marmots, 1);
+  assert.ok(ev.some(e => e.type === 'mount' && e.kind === 'duck'));
+  assert.equal(g.rider.mount, 'duck');
+  assert.equal(g.stats.ducks, 1);
   assert.equal(g.stats.mounts, 0);
   assert.ok(g.rider.x > plain.rider.x + 50);
 });
 
-test('Ein Murmeltier zertrümmert keine Felsen, fängt den Sturz aber einmal ab', () => {
+test('Eine Ente zertrümmert keine Felsen, fängt den Sturz aber einmal ab', () => {
   const g = make({ rocks: [{ x: 900, y: 288, size: 1, hit: false }] });
-  g.rider.mount = 'marmot';
+  g.rider.mount = 'duck';
   const ev = run(g, 5);
   assert.ok(has(ev, 'dismount') && has(ev, 'hit') && !has(ev, 'smash') && !has(ev, 'crash'));
   assert.equal(g.rider.mount, null);
   assert.equal(g.stats.smashed, 0);
 });
 
-test('Wer schon reitet, bekommt Murmeltiere als Gefolge; ein großes Reittier löst sie ab', () => {
+test('Wer schon reitet, bekommt Enten als Gefolge; ein großes Reittier löst sie ab', () => {
   let g = make({ mounts: [herd()] }); g.rider.mount = 'yeti'; const ev = run(g, 4);
   assert.equal(g.rider.mount, 'yeti');
-  assert.equal(g.stats.marmots, 1);
+  assert.equal(g.stats.ducks, 1);
   assert.ok(g.rider.herd && has(ev, 'herd') && !has(ev, 'mount'));
   const alone = make(); alone.rider.mount = 'yeti'; run(alone, 4);
   assert.equal(g.rider.x, alone.rider.x, 'Gefolge macht nicht schneller');
   g = make({ mounts: [herd()], rocks: [{ x: 1000, y: 320, size: 1, hit: false }] }); run(g, 5);
-  assert.ok(g.stats.marmots === 1 && !g.rider.herd, 'nach dem Sturz ist das Gefolge weg');
-  g = make({ mounts: [{ ...herd(), kind: 'snowmobile' }] }); g.rider.mount = 'marmot'; run(g, 4);
+  assert.ok(g.stats.ducks === 1 && !g.rider.herd, 'nach dem Sturz ist das Gefolge weg');
+  g = make({ mounts: [{ ...herd(), kind: 'snowmobile' }] }); g.rider.mount = 'duck'; run(g, 4);
   assert.equal(g.rider.mount, 'snowmobile');
 });
 
@@ -501,4 +501,74 @@ test('Der Rettungssprung schleudert auch bei Mondschwerkraft niemanden hoch hina
   g.charge = 1; g.rider.x = gap.x0 + 40; g.rider.y = gap.y0 - 10; g.rider.state = 'air'; g.avalanche.x = g.rider.x - 900; g.usePower(); run(g, 0.02); g.fall(gap);
   let top = 0; run(g, 5, x => { top = Math.max(top, x.line(x.rider.x).y - x.rider.y); return x.rider.state === 'ground'; });
   assert.ok(!g.over && g.rider.x > gap.x1 && top < 420, `${top}`);
+});
+
+const drone = (x = 700) => ({ x, y: x * 0.32 - 135, kind: 'glider', taken: false });
+const inGlider = (extra = {}) => { const g = make(extra); run(g, 1); g.world.mounts = [drone(g.rider.x + 150)]; g.press(); g.release(); run(g, 1.5, x => x.rider.mount); assert.equal(g.rider.mount, 'glider'); return g; };
+
+test('In den Glider springt man hinein, unten durchfahren geht vorbei', () => {
+  const g = make({ mounts: [drone()] }); run(g, 4);
+  assert.equal(g.rider.mount, null);
+  const h = inGlider();
+  assert.equal(h.stats.flights, 1); assert.equal(h.stats.mounts, 0);
+});
+
+test('Glider: Halten steigt, Loslassen sinkt, er bleibt immer zwischen Boden und Bildrand', () => {
+  const g = inGlider(), alt = () => g.line(g.rider.x).y - g.rider.y;
+  g.press(); run(g, 1.5); const high = alt(); assert.ok(high > 220 && high < 345, `${high}`);
+  g.release(); run(g, 2.2); const low = alt(); assert.ok(low < high - 120 && low > 40, `${low}`);
+  assert.equal(g.rider.mount, 'glider'); assert.equal(g.stats.flips, 0);
+});
+
+test('Der Glider trägt über Abgründe und Felsen, zieht der Lawine davon und setzt über Schnee ab', () => {
+  const g = inGlider(), x = g.rider.x;
+  g.stats.distance = 3000; g.avalanche.x = x - 500;
+  g.world.rocks = [{ x: x + 900, y: (x + 900) * 0.32, size: 1, hit: false }];
+  g.world.gaps = [{ x0: x + 1500, x1: x + 1800, y0: (x + 1500) * 0.32, y1: (x + 1800) * 0.32, counted: false }, { x0: x + 5000, x1: x + 5400, y0: (x + 5000) * 0.32, y1: (x + 5400) * 0.32, counted: false }];
+  const ev = run(g, 14, y => !y.rider.mount && y.rider.state === 'ground');
+  assert.ok(has(ev, 'gliderEnd') && !has(ev, 'crash') && !g.over);
+  assert.ok(g.rider.x - g.avalanche.x > 700, `${g.rider.x - g.avalanche.x}`);
+});
+
+test('Beim Einsteigen in den Glider erscheint eine Münzspur am Himmel', () => {
+  const g = inGlider();
+  assert.ok(g.world.coins.length > 20);
+  assert.ok(g.world.coins.every((c, i, a) => !i || a[i - 1].x <= c.x));
+  run(g, 8); assert.ok(g.stats.coins >= 0 && !g.over);
+});
+
+test('Glider auf der echten Strecke: Bots stürzen damit nicht ab und hängen nicht fest', () => {
+  let flights = 0;
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = new Game({ seed, power: ['schirm', 'mond', 'rakete', 'eis', 'werfer'][seed % 5] }); let since = 0;
+    for (let i = 0; i < 90 * 120 && !g.over; i++) {
+      const flying = g.rider.mount === 'glider';
+      if (g.charge === 1 && i % 97 === 0) g.usePower();
+      botControl(g); g.step(DT); g.drainEvents();
+      since = flying ? since + DT : 0; assert.ok(since < 12, 'landet irgendwann');
+      if (flying) { assert.notEqual(g.overReason, 'gap'); assert.ok(g.line(g.rider.x).y - g.rider.y > 5); }
+    }
+    flights += g.stats.flights;
+  }
+  assert.ok(flights >= 12, `${flights}`);
+});
+
+test('Rocket Launcher schießt Felsen vor dem Fahrer weg, auch wenn er nichts tut', () => {
+  const rocks = [900, 1500, 2100, 2700].map(x => ({ x, y: x * 0.32, size: 1, hit: false }));
+  const g = hero('werfer', { rocks }); g.rider.x = 500; g.rider.y = 160; g.avalanche.x = -400; g.usePower();
+  const ev = run(g, 5);
+  assert.ok(rocks.every(k => k.hit)); assert.equal(g.stats.smashed, 4); assert.equal(g.stats.crashes, 0);
+  assert.ok(ev.filter(e => e.type === 'shot').length >= 4 && has(ev, 'blast'));
+  assert.ok(g.stats.coins > 3, 'aus den Felsen springen Münzen');
+});
+
+test('Rocket Launcher ohne Ziel feuert auf die Lawine und hält sie zurück', () => {
+  const lead = use => { const g = hero('werfer'); g.stats.distance = 2500; run(g, 1); g.avalanche.x = g.rider.x - 500; if (use) g.usePower(); else g.ability = null; run(g, 5); return g.rider.x - g.avalanche.x; };
+  assert.ok(lead(true) > lead(false) + 350, `${lead(true)} ${lead(false)}`);
+});
+
+test('Rocket Launcher räumt auch Schneemänner und Zäune weg, Hinweisschilder nicht', () => {
+  const decor = ['snowman', 'fence', 'warning'].map((kind, i) => ({ x: 900 + i * 200, y: (900 + i * 200) * 0.32, kind, size: 1 }));
+  const g = hero('werfer', { decor }); g.rider.x = 500; g.rider.y = 160; g.avalanche.x = -400; g.usePower(); run(g, 4);
+  assert.deepEqual(decor.map(d => !!d.hit), [true, true, false]); assert.equal(g.stats.smashed, 0);
 });

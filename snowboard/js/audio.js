@@ -78,21 +78,25 @@ export class Sound {
         const f = note(this.coinStreak % 8) * 1.5; this.tone('triangle', f, f, 0.12, 0.16); this.tone('sine', f * 2, f * 2, 0.16, 0.07, 0.04); break;
       }
       case 'trick': [0, 4, 7].forEach((n, i) => { const f = 440 * 2 ** (n / 12); this.tone('triangle', f, f, 0.2, 0.18, i * 0.06); }); break;
-      case 'herd': [0, 0.13, 0.26].forEach(d => this.tone('sine', 2300, 3100, 0.1, 0.15, d)); break;
+      case 'herd': [0, 0.16, 0.3].forEach((d, i) => { this.tone('sawtooth', 620 - i * 40, 330, 0.12, 0.13, d); this.tone('square', 930 - i * 60, 500, 0.1, 0.05, d); }); break;
       case 'charged': [0, 7, 12].forEach((n, i) => { const f = 784 * 2 ** (n / 12); this.tone('sine', f, f, 0.22, 0.18, i * 0.07); }); break;
       case 'power':
         if (e.kind === 'rakete') { this.sweep(260, 2600, 2, 0.8); this.tone('sawtooth', 70, 240, 1.1, 0.16); }
         else if (e.kind === 'eis') [0, 3, 7, 10, 14, 19].forEach((n, i) => { const f = 1320 * 2 ** (n / 12); this.tone('triangle', f, f * 1.01, 0.4, 0.13, i * 0.05); });
         else if (e.kind === 'schirm') { this.burst('lowpass', 900, 0.25, 0.9); this.sweep(300, 1500, 1.6, 0.4); [0, 4, 9].forEach((n, i) => { const f = 494 * 2 ** (n / 12); this.tone('triangle', f, f, 0.3, 0.15, 0.1 + i * 0.09); }); }
         else if (e.kind === 'mond') { this.tone('sine', 180, 920, 1.1, 0.24); this.tone('triangle', 360, 1840, 1.1, 0.08, 0.06); }
+        else if (e.kind === 'werfer') { this.tone('square', 220, 440, 0.12, 0.14); this.tone('square', 330, 660, 0.12, 0.14, 0.1); }
         else { this.tone('sawtooth', 210, 85, 1, 0.34); this.tone('square', 150, 62, 0.95, 0.16, 0.04); this.burst('lowpass', 700, 1.1, 0.7); }
         break;
+      case 'gliderEnd': this.sweep(1800, 300, 0.6, 0.4); this.tone('triangle', 660, 330, 0.25, 0.14); break;
+      case 'shot': this.sweep(900, 260, 0.3, 0.55); this.tone('square', 190, 70, 0.14, 0.16); break;
+      case 'blast': this.burst('lowpass', 520, 0.45, 1); this.tone('sine', 140, 40, 0.35, 0.3); break;
       case 'stomp': this.burst('lowpass', 240, 0.4, 1); this.tone('sine', 120, 45, 0.35, 0.3); break;
       case 'freeze': this.burst('highpass', 4200, 0.35, 0.3); break;
       case 'boost': this.sweep(500, 3600, 0.55, 0.5); this.tone('sine', 220, 880, 0.35, 0.14); break;
       case 'crash': this.burst('lowpass', 900, 0.5, 0.8); this.tone('sawtooth', 300, 70, 0.4, 0.16); break;
       case 'hit': case 'smash': this.burst('bandpass', 700, 0.28, 0.9); this.tone('square', 150, 50, 0.18, 0.18); break;
-      case 'mount': if (e.kind === 'marmot') [0, 0.13, 0.26].forEach(d => this.tone('sine', 2300, 3100, 0.1, 0.15, d)); else if (e.kind === 'yeti') { this.tone('sawtooth', 130, 260, 0.22, 0.24); this.tone('sawtooth', 250, 110, 0.35, 0.22, 0.2); } else { this.tone('sawtooth', 60, 210, 0.5, 0.26); } break;
+      case 'mount': if (e.kind === 'duck') [0, 0.16, 0.3].forEach((d, i) => { this.tone('sawtooth', 620 - i * 40, 330, 0.12, 0.13, d); this.tone('square', 930 - i * 60, 500, 0.1, 0.05, d); }); else if (e.kind === 'glider') { this.sweep(400, 2200, 1.1, 0.5); [0, 7, 12].forEach((n, i) => { const f = 440 * 2 ** (n / 12); this.tone('triangle', f, f, 0.22, 0.16, i * 0.08); }); } else if (e.kind === 'yeti') { this.tone('sawtooth', 130, 260, 0.22, 0.24); this.tone('sawtooth', 250, 110, 0.35, 0.22, 0.2); } else { this.tone('sawtooth', 60, 210, 0.5, 0.26); } break;
       case 'dismount': this.tone('triangle', 700, 220, 0.3, 0.24); this.burst('lowpass', 800, 0.3, 0.5); break;
       case 'over': this.burst('lowpass', 260, 1.4, 1); [523, 415, 330, 262].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.3, 0.2, 0.15 + i * 0.16)); break;
       case 'ui': this.tone('sine', 520, 700, 0.07, 0.14); break;

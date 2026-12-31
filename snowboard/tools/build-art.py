@@ -34,9 +34,9 @@ def shrink(a, w, h):
     return Image.fromarray(np.clip(np.concatenate([rgb, al], -1), 0, 255).astype(np.uint8), 'RGBA')
 
 
-sheets = {n: load(n) for n in ('parts', 'marmot', 'boards', 'yetirun', 'props', 'things', 'puffs', 'clouds',
+sheets = {n: load(n) for n in ('parts', 'duck', 'gliderA', 'boards', 'yetirun', 'props', 'things', 'puffs', 'clouds',
                                'ice', 'yetikid', 'fx', 'emblems',
-                               'oma', 'astro', 'fx2', 'emblems2')}
+                               'oma', 'astro', 'fx2', 'emblems2', 'spreng', 'fx3', 'emblems3')}
 sheets['flames'] = np.array(Image.open(SRC / 'fx.png').convert('RGBA')).astype(np.float32)  # Glut bleibt weich
 sprites = {}
 
@@ -83,7 +83,7 @@ for k in ('', '2'):
 Q = 2048 / 2720
 q = lambda *v: tuple(round(i * Q) for i in v)
 for look, sheet, neck, sole in (('ice-', 'ice', (372, 470), 1084), ('kid-', 'yetikid', (358, 492), 1052),
-                                ('oma-', 'oma', (380, 470), 1084), ('astro-', 'astro', (376, 484), 1084)):
+                                ('oma-', 'oma', (380, 470), 1084), ('astro-', 'astro', (376, 484), 1084), ('spreng-', 'spreng', (366, 474), 1072)):
     round_top(sheet + 'fore', sheet, *q(428, 1095, 84))
     round_top(sheet + 'boot', sheet, *q(2245, 1185, 105))
     for n in ('', 'fore', 'boot'):
@@ -91,7 +91,7 @@ for look, sheet, neck, sole in (('ice-', 'ice', (372, 470), 1084), ('kid-', 'yet
         d[..., :3] *= np.array([0.8, 0.78, 0.86], np.float32)
         sheets[sheet + n + '2'] = d
     add(look + 'head', sheet, {'ice': (119, 53, 544, 517), 'yetikid': (153, 89, 528, 518),
-                               'oma': (129, 82, 532, 511), 'astro': (135, 65, 547, 518)}[sheet], 21.8 * Q, neck)
+                               'oma': (129, 82, 532, 511), 'astro': (135, 65, 547, 518), 'spreng': (136, 74, 514, 528)}[sheet], 21.8 * Q, neck)
     add(look + 'torso', sheet, (849, 100, 1197, 513), B * Q, q(1365, 640), neck=q(1372, 205), rear=q(1205, 335), front=q(1530, 310))
     for k in ('', '2'):
         add(look + 'upper' + k, sheet + k, (1617, 170, 1759, 459), B * Q, q(2243, 312), end=q(2243, 535))
@@ -114,11 +114,19 @@ for n, x in (('schirm', 158), ('mond', 1446)):
 for i, n in enumerate(('klassik', 'pulver', 'magnet', 'feder', 'blitz')):
     y = [82, 373, 665, 956, 1248][i]
     add('board-' + n, 'boards', (392, y, 2329, y + 208), 24.2, (1360, y + 196), px=5)
-for i, x in enumerate((79, 973, 1853)):
-    add(f'marmot{i}', 'marmot', (x, 228, x + 795, 607), 12.4, (x + 400, 592), back=(x + 330, 408))
-add('marmotCall', 'marmot', (161, 793, 739, 1413), 13.6, (470, 1398))
-add('marmotWave', 'marmot', (1046, 793, 1659, 1413), 13.6, (1350, 1398))
-add('marmotBall', 'marmot', (1939, 889, 2549, 1387), 12.4, (2240, 1140))
+for i, (box, x, y, back) in enumerate((((60, 208, 668, 436), 350, 424, (320, 266)), ((728, 172, 1332, 436), 1010, 424, (990, 272)),
+                                       ((1408, 156, 1976, 456), 1670, 444, (1650, 282)))):
+    add(f'duck{i}', 'duck', box, 9.2, (x, y), back=back)
+add('duckCall', 'duck', (156, 576, 512, 1064), 10.0, (366, 1050))
+add('duckWave', 'duck', (812, 580, 1228, 1060), 10.0, (1012, 1050))
+# Glider: Anker ist die Mitte der Haltestange
+for i, (box, x, y) in enumerate((((48, 428, 672, 708), 405, 687), ((752, 312, 1280, 712), 1072, 690), ((1400, 504, 1996, 804), 1751, 684))):
+    add(f'glider{i}', 'gliderA', box, 3.9, (x, y), px=2.6, jet=(x - 118, y - 46))
+add('launcher', 'fx3', (228, 184, 1140, 680), 19, (470, 420), muzzle=(1120, 350))
+add('shell', 'fx3', (1720, 224, 2348, 568), 19, (2034, 396), tail=(1735, 396))
+add('boom', 'fx3', (336, 816, 1032, 1452), 6, (700, 1140), px=2)
+add('smoke', 'fx3', (1756, 896, 2288, 1412), 6, (2016, 1130), px=2)
+add('power-werfer', 'emblems3', (129, 389, 879, 1139), 750 / 64, (504, 764))
 for i, (x0, y0, x1, y1) in enumerate([(39, 382, 578, 952), (626, 384, 981, 957), (1035, 373, 1491, 948),
                                       (1542, 385, 2079, 952), (2135, 386, 2469, 957), (2548, 373, 3006, 948)]):
     top = sheets['yetirun'][y0:y0 + 110, x0:x1, 3] > 128

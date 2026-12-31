@@ -18,11 +18,14 @@ const TAU = Math.PI * 2;
 const FLIP_NAMES = ['', 'Backflip', 'Doppel-Backflip', 'Dreifach-Backflip', 'Wahnsinns-Flip'];
 const FLIP_POINTS = [0, 200, 500, 900, 1500];
 const MOUNTS = {
-  marmot: { speed: 1.09, jump: 1.05, flip: 1.12 },
+  duck: { speed: 1.09, jump: 1.05, flip: 1.12 },
   yeti: { speed: 1.14, jump: 1.12, flip: 1 },
   snowmobile: { speed: 1.32, jump: 0.98, flip: 0.85 },
+  glider: { speed: 1, jump: 1, flip: 1 },
 };
-const MOUNT_NAMES = { marmot: 'Murmeltier-Rutsche', yeti: 'Yeti-Ritt', snowmobile: 'Schneemobil' };
+const MOUNT_NAMES = { duck: 'Enten-Rutsche', yeti: 'Yeti-Ritt', snowmobile: 'Schneemobil', glider: 'Glider-Flug' };
+// Glider: Flugzeit in Sekunden, höchste und tiefste Flughöhe über der Piste, Steig- und Sinktempo
+const FLY = { time: 7, speed: 720, top: 310, low: 70, climb: 360, sink: 230 };
 /** Superkräfte der Figuren; time = Wirkdauer in Sekunden, cost = Trickpunkte (ohne Multiplikator) bis zur vollen Anzeige. */
 export const POWERS = {
   rakete: { name: 'Raketenschub', time: 3.5, cost: 1000 },
@@ -30,6 +33,7 @@ export const POWERS = {
   bruell: { name: 'Yeti-Brüller', time: 3, cost: 900 },
   schirm: { name: 'Gleitschirm', time: 5, cost: 1000 },
   mond: { name: 'Mondsprung', time: 6, cost: 900 },
+  werfer: { name: 'Rocket Launcher', time: 6, cost: 900 },
 };
 const COIN_CHARGE = 14;   // auch Münzen und Fahrzeit laden auf, gerechnet in Trickpunkten
 const TIME_CHARGE = 14;   // je Sekunde
@@ -39,6 +43,8 @@ const MOON_TOP = 380;     // ab hier bremst der Mondsprung den Aufstieg
 const MOON = 0.3;         // Anteil der Schwerkraft beim Mondsprung
 const CARRIES = ['rakete', 'schirm', 'mond']; // tragen weiter, als man sehen kann
 const ROCKET = 900;
+const RELOAD = 0.4;       // Rocket Launcher: Sekunden zwischen zwei Schüssen
+const KNOCK = 110;        // so weit wirft ein Treffer die Lawine zurück
 const ROAR = 950;         // Abstand, auf den der Brüller die Lawine mindestens zurückwirft
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
 
@@ -68,9 +74,10 @@ export class Game {
     this.armed = false; // Drehen erlaubt nur ein Druck, der den Sprung auslöst oder in der Luft beginnt
     this.buffer = 0;
     this.events = [];
+    this.shots = []; // fliegende Raketen des Rocket Launchers
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
-      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, marmots: 0,
+      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0,
     };
     this.cleanStart = 0;
@@ -78,7 +85,7 @@ export class Game {
     this.rider = {
       x: 0, y: this.world.groundAt(0), vx: 0, vy: 0, speed: 260, angle: Math.atan(slope),
       spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
-      rail: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0,
+      rail: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0,
     };
   }
 
@@ -110,9 +117,10 @@ export class Game {
     const r = this.rider, w = this.world, near = r.x - this.avalanche.x < CLOSE;
     if (this.over || this.active || this.charge < 1) return false;
     if (near || r.state === 'crash') return true;
+    if (r.mount === 'glider') return false; // der Flug bringt einen schon über alles hinweg
     if (this.ability === 'rakete') return w.coins.filter(c => !c.taken && c.x > r.x && c.x < r.x + 1000).length >= 6;
-    const big = r.mount && r.mount !== 'marmot';
-    return (this.ability !== 'bruell' && w.gaps.some(g => !g.ice && g.x1 > r.x && g.x0 < r.x + 800)) || (!big && w.rocks.some(k => !k.hit && k.x > r.x && k.x < r.x + 450));
+    const big = r.mount && r.mount !== 'duck';
+    return (this.ability !== 'bruell' && this.ability !== 'werfer' && w.gaps.some(g => !g.ice && g.x1 > r.x && g.x0 < r.x + 800)) || (!big && w.rocks.some(k => !k.hit && k.x > r.x && k.x < r.x + (this.ability === 'werfer' ? 900 : 450)));
   }
 
   /** Tempo, auf das Superkräfte in der Luft beschleunigen: immer schneller als die Lawine. */
@@ -132,6 +140,13 @@ export class Game {
     return { y: g.y0 + k * (x - g.x0), k };
   }
 
+  /** Liegt da, wo man beim Loslassen gleich herunterkommt, überall Schnee? */
+  get safeBelow() {
+    const r = this.rider;
+    for (let t = 0; t <= 1.1; t += 0.05) if (this.world.gapAt(r.x + r.vx * t)) return false;
+    return true;
+  }
+
   /** Superkraft auslösen; true, wenn sie bereit war. */
   usePower() {
     const kind = this.ability, r = this.rider;
@@ -139,7 +154,7 @@ export class Game {
     this.charge = 0;
     this.slack = 1900; // der Vorsprung aus einer Superkraft schmilzt nur langsam
     this.spent = true; // geladen wird erst wieder, wenn der Fahrer danach auf dem Boden steht
-    this.active = { kind, left: POWERS[kind].time };
+    this.active = { kind, left: POWERS[kind].time, next: 0.15 };
     this.stats.powers++;
     r.invuln = Math.max(r.invuln, 0.8);
     if (r.state === 'crash') r.crashTime = 0; // hilft sofort wieder auf
@@ -171,7 +186,7 @@ export class Game {
       if (r.state === 'ground' || r.state === 'grind') { if (r.state === 'grind') this.endGrind(); this.takeOff(); r.vy -= 420; this.armed = true; }
       if (r.state === 'air') { r.vx = Math.max(r.vx, Math.min(this.airSpeed, r.vx + 900 * dt)); r.speed = Math.max(r.speed, r.vx); }
       if (a.left <= dt) { // erst loslassen, wenn unten Schnee liegt
-        for (let t = 0; t <= 1.1; t += 0.05) if (this.world.gapAt(r.x + r.vx * t)) return;
+        if (!this.safeBelow) return;
         r.invuln = 1.2;
       }
     }
@@ -180,8 +195,47 @@ export class Game {
       if (r.state === 'air') r.vx = Math.max(r.vx, Math.min(ROCKET, r.vx + 1100 * dt));
       r.speed = Math.max(r.speed, Math.min(ROCKET, r.speed + 1300 * dt));
     }
+    if (a.kind === 'werfer' && (a.next -= dt) <= 0) this.shoot();
     if (a.kind === 'eis') for (const g of this.world.gaps) if (!g.ice && g.x1 > r.x && g.x0 < r.x + 1400) { this.world.freeze(g); this.emit('freeze', { x: g.x0, y: g.y0 }); }
     if ((a.left -= dt) <= 0) { this.active = null; this.emit('powerEnd', { kind: a.kind }); }
+  }
+
+  /** Feuert auf das nächste Hindernis; ist keines in Sicht, nach hinten auf die Lawine. */
+  shoot() {
+    const r = this.rider, w = this.world, ahead = far => o => !o.hit && !o.aimed && o.x > r.x + 40 && o.x < r.x + far;
+    const target = w.rocks.find(ahead(1100)) ?? w.decor.find(d => (d.kind === 'snowman' || d.kind === 'fence') && ahead(800)(d));
+    this.active.next = RELOAD;
+    if (target) target.aimed = true;
+    else if (r.x - this.avalanche.x > 1500) { this.active.next = 0.1; return; }
+    this.shots.push({ x: r.x, y: r.y - 42, a: target ? 0 : Math.PI, target, age: 0 });
+    this.emit('shot', { back: !target });
+  }
+
+  stepShots(dt) {
+    const speed = this.rider.speed + 900;
+    this.shots = this.shots.filter(s => {
+      if ((s.age += dt) > 3) return false;
+      if (!s.target) { // zur Lawine, dicht über der Piste
+        s.x -= 900 * dt; s.y += ((this.line(s.x).y ?? s.y) - 70 - s.y) * Math.min(1, dt * 8);
+        if (s.x > this.avalanche.x + 70) return true;
+        this.avalanche.x -= KNOCK; this.emit('blast', { x: s.x, y: s.y, back: true });
+        return false;
+      }
+      const dx = s.target.x - s.x, dy = s.target.y - 16 - s.y, d = Math.hypot(dx, dy), go = speed * dt;
+      s.a = Math.atan2(dy, dx);
+      if (d > go + 12) { s.x += dx / d * go; s.y += dy / d * go; return true; }
+      this.blast(s.target);
+      return false;
+    });
+  }
+
+  blast(t) {
+    const w = this.world;
+    this.emit('blast', { x: t.x, y: t.y - 16 });
+    for (const k of w.rocks) if (!k.hit && (k === t || Math.abs(k.x - t.x) < 110)) this.smash(k);
+    if (!t.hit) { t.hit = true; this.trickPoints += 20 * this.mult; }
+    for (let i = -1; i < 2; i++) w.coins.push({ x: t.x + i * 34, y: t.y - 60 + Math.abs(i) * 16, taken: false, pulled: true });
+    w.coins.sort((a, b) => a.x - b.x);
   }
 
   smash(k) {
@@ -221,6 +275,7 @@ export class Game {
     this.boost = Math.max(0, this.boost - dt);
     r.invuln = Math.max(0, r.invuln - dt);
     this.stepPower(dt);
+    this.stepShots(dt);
 
     if (r.state === 'ground') this.stepGround(dt);
     else if (r.state === 'air') this.stepAir(dt);
@@ -272,6 +327,7 @@ export class Game {
     const r = this.rider, w = this.world;
     const px = r.x, py = r.y;
     r.airTime += dt;
+    if (r.mount === 'glider') return this.stepGlider(dt);
     const glide = this.active?.kind === 'schirm' && this.line(r.x);
     if (glide) r.vy = toward(r.vy, glide.k * r.vx + clamp((glide.y - GLIDE.height - r.y) * 4, -620, 260), 3000 * dt);
     else r.vy += this.gravity * dt;
@@ -313,6 +369,37 @@ export class Game {
       r.state = 'ground';
       if (this.buffer > 0) { this.accelerate(w.slopeAt(r.x), 0); this.holdTime = 0; this.jump(); }
     }
+  }
+
+  /** Im Glider: Halten steigt, Loslassen sinkt. */
+  stepGlider(dt) {
+    const r = this.rider, l = this.line(r.x), alt = l.y - r.y;
+    const lift = clamp(this.holding ? -FLY.climb : FLY.sink, (alt - FLY.top) * 4, (alt - FLY.low) * 4);
+    r.vy = toward(r.vy, l.k * r.vx + lift, 2400 * dt);
+    r.vx = toward(r.vx, Math.max(FLY.speed, this.airSpeed, r.speed), 700 * dt);
+    r.speed = Math.max(r.speed, r.vx);
+    r.x += r.vx * dt; r.y += r.vy * dt;
+    r.y = Math.min(r.y, this.line(r.x).y - 30);
+    r.angle += wrap(Math.atan2(r.vy, r.vx) * 0.6 - r.angle) * Math.min(1, dt * 8);
+    r.invuln = Math.max(r.invuln, 0.3);
+    if ((r.fly -= dt) > 0 || !this.safeBelow) return;
+    r.mount = null; r.herd = false; r.rocketed = true; r.invuln = 1.2;
+    r.vy = Math.min(r.vy, 0) - 260; r.airTime = 0; r.rot = 0; r.spin = 0; r.flips = 0;
+    this.armed = false; // ein noch gehaltener Finger dreht nicht gleich los
+    this.emit('gliderEnd');
+  }
+
+  board() {
+    const r = this.rider;
+    if (r.state === 'grind') this.endGrind();
+    r.state = 'air'; r.jumped = true; r.ghost = false; r.airTime = 0; r.rot = 0; r.spin = 0; r.flips = 0;
+    r.angle = wrap(r.angle); r.fly = FLY.time;
+    this.slack = Math.max(this.slack, 1600);
+    // Eine Münzspur zeigt den Weg am Himmel
+    const w = this.world, end = r.x + FLY.time * Math.max(FLY.speed, this.airSpeed, r.speed) * 0.9;
+    w.ensure(end + 200);
+    for (let x = r.x + 420, i = 0; x < end; x += 58, i++) if (i % 11 < 8) w.coins.push({ x, y: this.line(x).y - 215 - Math.sin(i * 0.17) * 85, taken: false });
+    w.coins.sort((a, b) => a.x - b.x);
   }
 
   rotate(dt) {
@@ -468,20 +555,22 @@ export class Game {
     }
     if (r.state === 'crash') return;
     for (const m of w.mounts) {
-      if (m.taken || Math.abs(m.x - r.x) > 42 || r.y < m.y - 130) continue;
-      m.taken = true; this.stats[m.kind === 'marmot' ? 'marmots' : 'mounts']++;
-      const join = m.kind === 'marmot' && !!r.mount; // wer schon reitet, bekommt sie als Gefolge: Punkte, aber kein Extratempo
+      if (m.taken || r.mount === 'glider') continue;
+      if (m.kind === 'glider' ? Math.abs(m.x - r.x) > 62 || Math.abs(cy - m.y) > 84 : Math.abs(m.x - r.x) > 42 || r.y < m.y - 130) continue;
+      m.taken = true; this.stats[{ duck: 'ducks', glider: 'flights' }[m.kind] ?? 'mounts']++;
+      const join = m.kind === 'duck' && !!r.mount; // wer schon reitet, bekommt sie als Gefolge: Punkte, aber kein Extratempo
       if (!join) this.boost = Math.min(4, this.boost + 0.8);
-      if (m.kind === 'marmot') r.herd = true;
+      if (m.kind === 'duck') r.herd = true;
       if (!join) r.mount = m.kind;
-      this.trick(join ? 'Murmeltier-Gefolge' : MOUNT_NAMES[m.kind], m.kind === 'marmot' ? 50 : 100);
+      if (m.kind === 'glider') this.board();
+      this.trick(join ? 'Enten-Gefolge' : MOUNT_NAMES[m.kind], { duck: 50, glider: 150 }[m.kind] ?? 100);
       this.emit(join ? 'herd' : 'mount', { kind: m.kind });
     }
     if (r.state === 'grind') return;
     for (const k of w.rocks) {
       if (k.x > r.x + 60) break;
       if (k.hit || Math.abs(k.x - r.x) > 20 * k.size || r.y < k.y - 28 * k.size) continue;
-      if ((r.mount && r.mount !== 'marmot') || (this.active && this.active.kind !== 'bruell')) this.smash(k);
+      if ((r.mount && r.mount !== 'duck') || (this.active && this.active.kind !== 'bruell')) this.smash(k);
       else if (r.invuln <= 0) { k.hit = true; this.emit('hit', { x: k.x, y: k.y }); this.bail(); return; }
     }
   }

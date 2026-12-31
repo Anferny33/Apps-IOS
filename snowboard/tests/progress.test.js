@@ -81,16 +81,16 @@ test('Keine Aufgabe verlangt mehr als einen doppelten Backflip, auch nicht aus a
   }
 });
 
-test('Es gibt eine Aufgabe für Murmeltiere, und sie zählt nur Murmeltiere', () => {
-  const m = { type: 'marmots', goal: 2 };
-  assert.match(missionText(m), /Murmeltier/);
-  assert.equal(missionProgress(m, { mounts: 5, marmots: 1 }).done, false);
-  assert.equal(missionProgress(m, { mounts: 0, marmots: 2 }).done, true);
+test('Es gibt eine Aufgabe für Enten, und sie zählt nur Enten', () => {
+  const m = { type: 'ducks', goal: 2 };
+  assert.match(missionText(m), /Ente/);
+  assert.equal(missionProgress(m, { mounts: 5, ducks: 1 }).done, false);
+  assert.equal(missionProgress(m, { mounts: 0, ducks: 2 }).done, true);
 });
 
 test('Figuren freischalten und auswählen', () => {
   const h = HEROES[1], s = loadSave(mem());
-  assert.equal(HEROES.length, 5); assert.equal(HEROES[0].price, 0); assert.equal(s.hero, HEROES[0].id);
+  assert.equal(HEROES.length, 6); assert.equal(HEROES[0].price, 0); assert.equal(s.hero, HEROES[0].id);
   assert.equal(buyHero(s, h.id), s, 'zu teuer');
   const rich = { ...s, coins: h.price + 5 }, b = buyHero(rich, h.id);
   assert.equal(b.coins, 5); assert.equal(b.hero, h.id); assert.deepEqual(b.heroes, [HEROES[0].id, h.id]);
@@ -122,4 +122,16 @@ test('Testmodus: alles frei, der echte Spielstand bleibt unberührt', () => {
   writeSave(m, { ...selectHero(t, HEROES[2].id), coins: 5000, best: 99999 }, TEST_KEY);
   assert.deepEqual(loadSave(m), real);
   assert.equal(loadSave(m, TEST_KEY).hero, HEROES[2].id, 'Auswahl im Testmodus bleibt gemerkt');
+});
+
+test('Eine alte Murmeltier-Aufgabe wird zur Enten-Aufgabe', () => {
+  const store = { getItem: () => JSON.stringify({ coins: 7, missions: [{ type: 'marmots', goal: 2 }, { type: 'coins', goal: 45 }, { type: 'flips', goal: 3 }] }) };
+  assert.deepEqual(loadSave(store).missions, [{ type: 'ducks', goal: 2 }, { type: 'coins', goal: 45 }, { type: 'flips', goal: 3 }]);
+});
+
+test('Es gibt eine Aufgabe für den Glider', () => {
+  const m = { type: 'flights', goal: 1 };
+  assert.match(missionText(m), /Glider/);
+  assert.equal(missionProgress(m, { mounts: 3, flights: 0 }).done, false);
+  assert.equal(missionProgress(m, { flights: 1 }).done, true);
 });

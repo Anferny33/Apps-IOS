@@ -24,8 +24,10 @@ test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
     assert.ok(Number.isFinite(neck.x) && Number.isFinite(neck.y), name);
     for (const h of HEROES) art.rider(c, POSES[name], { ...h, rocket: i * 0.05 });
   }
-  for (let i = 0; i < 12; i++) assert.ok(art.marmot(c, i * 0.37 - 2) < 0);
-  art.herd(c, 1, 0.3); art.sprite(c, 'marmotBall');
+  for (let i = 0; i < 12; i++) assert.ok(art.duck(c, i * 0.37 - 2) < 0);
+  art.herd(c, 1, 0.3);
+  for (let i = 0; i < 8; i++) art.glider(c, i * 0.2);
+  art.rider(c, POSES.ride, { launcher: 0.5 }); art.shell(c, 0.3); art.boom(c, 0.3);
   for (const h of HEROES) art.sprite(c, `power-${h.power}`);
   art.canopy(c, 0.5); art.sprite(c, 'moon');
   art.iceBridge(c, { x0: 0, y0: 0, x1: 200, y1: 90 }, 0.5);
@@ -41,4 +43,12 @@ test('Die Ausschnitte überlappen sich nicht', () => {
   for (const [a, p] of all) for (const [b, q] of all) {
     if (a < b) assert.ok(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, `${a} und ${b}`);
   }
+});
+
+test('Gespiegelte Bilder werden wirklich gespiegelt', () => {
+  const calls = [];
+  const c = new Proxy({}, { get: (_, k) => (...a) => calls.push([k, ...a]), set: () => true });
+  art.sprite(c, 'launcher', -0.5, 0.5);
+  assert.deepEqual(calls.find(x => x[0] === 'scale'), ['scale', -1, 1]);
+  assert.ok(calls.find(x => x[0] === 'drawImage').at(-2) > 0, 'keine negative Breite');
 });

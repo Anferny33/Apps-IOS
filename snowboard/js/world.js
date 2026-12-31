@@ -33,9 +33,10 @@ export class World {
     this.last = '';
     this.lastLip = -Infinity;
     this.nextMountX = 4200;
-    this.nextMarmotX = 0;
+    this.nextDuckX = 0;
+    this.nextGliderX = 9000;
     this.nextKind = this.rng() < 0.5 ? 'yeti' : 'snowmobile';
-    this.intro = ['kicker', 'rocks', 'marmot', 'rail', 'kicker'];
+    this.intro = ['kicker', 'rocks', 'duck', 'rail', 'kicker', 'glider'];
     this.emit(-START_X + FREE_START, START_SLOPE);
     this.coinLine(420, 8);
     this.scatter(START_X);
@@ -124,7 +125,8 @@ export class World {
   pick(x, hard) {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextMountX) return 'mountSegment';
-    if (x > this.nextMarmotX) return 'marmotSegment';
+    if (x > this.nextGliderX) return 'gliderSegment';
+    if (x > this.nextDuckX) return 'duckSegment';
     const w = [
       ['rollSegment', 2.4 - hard],
       ['kickerSegment', 3],
@@ -208,16 +210,26 @@ export class World {
     this.mounts.push({ x: this.endX, y: this.h, kind: this.nextKind, taken: false });
     this.nextKind = this.rng() < 0.75 ? (this.nextKind === 'yeti' ? 'snowmobile' : 'yeti') : this.nextKind;
     this.nextMountX = this.endX + this.range(5500, 9000);
-    this.nextMarmotX = Math.max(this.nextMarmotX, this.endX + 1800); // nicht direkt hintereinander
+    this.nextDuckX = Math.max(this.nextDuckX, this.endX + 1800); // nicht direkt hintereinander
     this.emit(300, 0.34);
   }
 
-  /** Eine Gruppe Murmeltiere; auf eines springt man auf, die anderen rutschen hinterher. */
-  marmotSegment() {
+  /** Eine Gruppe Enten; auf eine springt man auf, die anderen rutschen hinterher. */
+  duckSegment() {
     this.emit(180, 0.42);
-    this.mounts.push({ x: this.endX, y: this.h, kind: 'marmot', taken: false });
-    this.nextMarmotX = this.endX + this.range(3200, 5600);
+    this.mounts.push({ x: this.endX, y: this.h, kind: 'duck', taken: false });
+    this.nextDuckX = this.endX + this.range(3200, 5600);
     this.emit(300, 0.55); // steil genug, dass die Rutschpartie Tempo bringt
+  }
+
+  /** Ein Glider wartet in der Luft, gerade so hoch, dass ein normaler Sprung hineinführt. */
+  gliderSegment() {
+    this.emit(300, 0.3);
+    this.mounts.push({ x: this.endX, y: this.h - 135, kind: 'glider', taken: false });
+    for (let i = 1; i < 5; i++) this.addCoin(this.endX - 40 - i * 34, this.groundAt(this.endX - 40 - i * 34) - 120 + i * 22);
+    this.nextGliderX = this.endX + this.range(9000, 14000);
+    this.nextDuckX = Math.max(this.nextDuckX, this.endX + 1800);
+    this.emit(320, 0.32);
   }
 
   addGap(width, drop, landingSlope) {

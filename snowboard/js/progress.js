@@ -17,6 +17,7 @@ export const HEROES = [
   { id: 'yeti', name: 'Yeti-Kind', price: 900, power: 'bruell', look: 'kid-', perk: 'Brüller: wirft die Lawine weit zurück, sprengt Felsen', scarf: ['#f07f1f', '#ffe9a8'] },
   { id: 'oma', name: 'Erfinder-Oma', price: 1300, power: 'schirm', look: 'oma-', perk: 'Gleitschirm: schwebt über alles und saugt Münzen an', scarf: ['#e0a526', '#2f8f8b'] },
   { id: 'astro', name: 'Astronaut', price: 1700, power: 'mond', look: 'astro-', perk: 'Mondsprung: riesige Sprünge, Landung sprengt Felsen', scarf: ['#f2762e', '#ffffff'] },
+  { id: 'spreng', name: 'Sprengmeister', price: 1500, power: 'werfer', look: 'spreng-', perk: 'Rocket Launcher: sprengt Felsen und die Lawine', scarf: ['#2f6fb8', '#ffe9a8'] },
 ];
 
 // Jede Aufgabe gilt für einen einzelnen Lauf. goals wächst mit der Anzahl erledigter Aufgaben.
@@ -28,7 +29,8 @@ const MISSIONS = {
   bestFlip: { goals: [2], stat: 'bestFlip', text: () => 'Lande einen doppelten Backflip' }, // drei schafft kein Sprung
   grind: { goals: [20, 40, 70, 110, 160, 220], stat: 'grind', text: g => `Grinde insgesamt ${g} m` },
   mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Reite ${g === 1 ? 'einen' : g} Yeti${g === 1 ? '' : 's'} oder Schneemobil${g === 1 ? '' : 'e'}` },
-  marmots: { goals: [1, 2, 2, 3, 4, 5], stat: 'marmots', text: g => `Rutsche auf ${n(g, 'einem Murmeltier', 'Murmeltieren')}` },
+  ducks: { goals: [1, 2, 2, 3, 4, 5], stat: 'ducks', text: g => `Rutsche auf ${n(g, 'einer Ente', 'Enten')}` },
+  flights: { goals: [1, 1, 1, 2, 2, 3], stat: 'flights', text: g => `Fliege ${g === 1 ? 'einmal' : `${g}-mal`} mit dem Glider` },
   smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} im Ritt oder mit Superkraft` },
   gaps: { goals: [1, 2, 3, 5, 7, 10], stat: 'gaps', text: g => `Überquere ${n(g, 'einen Abgrund', 'Abgründe')}` },
   powers: { goals: [1, 1, 2, 3, 4, 5], stat: 'powers', text: g => `Setze deine Superkraft ${g === 1 ? 'einmal' : `${g}-mal`} ein` },
@@ -71,6 +73,7 @@ export function loadSave(storage, key = KEY) {
   if (Array.isArray(raw.heroes)) s.heroes = HEROES.filter((h, i) => i === 0 || raw.heroes.includes(h.id)).map(h => h.id);
   if (s.heroes.includes(raw.hero)) s.hero = raw.hero;
   s.powerSeen = raw.powerSeen === true;
+  if (Array.isArray(raw.missions)) raw.missions = raw.missions.map(m => m?.type === 'marmots' ? { ...m, type: 'ducks' } : m); // alte Spielstände
   const ok = Array.isArray(raw.missions) && raw.missions.length === 3
     && raw.missions.every(m => m && Object.hasOwn(MISSIONS, m.type) && count(m.goal) > 0)
     && new Set(raw.missions.map(m => m.type)).size === 3;

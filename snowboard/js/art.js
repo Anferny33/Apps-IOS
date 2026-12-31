@@ -22,6 +22,7 @@ export async function loadArt() {
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
 export function sprite(c, name, sx = 1, sy = sx) {
+  if (sx < 0) { c.save(); c.scale(-1, 1); sprite(c, name, -sx, sy); c.restore(); return; } // drawImage spiegelt nicht von selbst
   const s = ATLAS[name], kx = sx / s.u, ky = sy / s.u;
   c.drawImage(images.sprites, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
 }
@@ -70,10 +71,11 @@ export const stripes = ([a, b] = ['#d23c50', '#fff1e2']) => [[1, '#3a2130', []],
 
 /**
  * p: Gelenkwerte aus pose.js; board: Kennung des Boards oder null; seated: beide Schuhe zeigen nach vorn.
- * look und scarf kommen aus HEROES; rocket: Zeit für die flackernde Flamme oder null.
+ * look und scarf kommen aus HEROES; rocket: Zeit für die flackernde Flamme oder null;
+ * launcher: Rückstoß des Rocket Launchers von 0 bis 1 oder null, back: er zielt nach hinten.
  * Gibt den Hals zurück, dort beginnt der Schal.
  */
-export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, rocket = null } = {}) {
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, rocket = null, launcher = null, back: rear = false } = {}) {
   if (board) sprite(c, `board-${board}`);
   const deck = board ? -3.4 : 0, hx = p.hx, hy = p.hy + deck, back = seated ? 1 : -1, bend = seated ? -1 : 1;
   const T = ATLAS[look + 'torso'], cs = Math.cos(p.torso), sn = Math.sin(p.torso);
@@ -95,7 +97,10 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
   }
   c.setLineDash([]); c.restore();
   part(c, look + 'head', nx + 0.4, ny + 0.4, p.torso * 0.35 + p.head);
-  arm(c, ...on(T.rear), p.ru, p.rl, '', look);
+  if (launcher != null) { // auf der Schulter, die hintere Hand hält ihn
+    c.save(); c.translate(...on([T.rear[0] + 5 - launcher * 5, T.rear[1] + 3.5])); c.rotate(p.torso * 0.4 - 0.06 - launcher * 0.12); sprite(c, 'launcher', rear ? -0.84 : 0.84, 0.84); c.restore();
+  }
+  arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', look);
   return { x: nx - 6.5, y: ny + 0.5 };
 }
 
@@ -114,15 +119,15 @@ export function snowmobile(c, t, driving = true) {
 }
 
 /** Auf dem Bauch rutschend; phase wechselt die Miene, bob ist das Hoppeln. */
-export function marmot(c, phase) {
+export function duck(c, phase) {
   const f = [0, 1, 2, 1][((Math.floor(phase) % 4) + 4) % 4];
-  sprite(c, `marmot${f}`, 1, 1 + Math.sin(phase * TAU) * 0.03);
-  return ATLAS[`marmot${f}`].back[1];
+  sprite(c, `duck${f}`, 1, 1 + Math.sin(phase * TAU) * 0.03);
+  return ATLAS[`duck${f}`].back[1];
 }
 
 /** Wartende Gruppe am Hang. */
 export function herd(c, t, slope) {
-  for (const [dx, name, k, m] of [[-44, 'marmotCall', 0.92, -1], [44, 'marmotCall', 0.86, 1], [0, 'marmotWave', 1.06, 1]]) {
+  for (const [dx, name, k, m] of [[-44, 'duckCall', 0.92, -1], [44, 'duckCall', 0.86, 1], [0, 'duckWave', 1.06, 1]]) {
     const hop = Math.max(0, Math.sin(t * 6 + dx)) * 4, y = dx * slope;
     shadow(c, dx, y, 17 * k); c.save(); c.translate(dx, y - hop); sprite(c, name, k * m, k * (1 + Math.sin(t * 6 + dx) * 0.02)); c.restore();
   }
@@ -145,4 +150,26 @@ export function canopy(c, open) {
     c.stroke();
   }
   sprite(c, 'canopy'); c.restore();
+}
+
+/** Fluggerät; der Nullpunkt liegt an der Haltestange. beat schlägt mit den Flügeln, null heißt: es schwebt und wartet. */
+export function glider(c, beat, flame = 0) {
+  const s = `glider${[0, 1, 0, 2][((Math.floor(beat * 4) % 4) + 4) % 4]}`, [jx, jy] = ATLAS[s].jet;
+  if (flame > 0) { c.save(); c.translate(jx, jy); c.rotate(Math.PI / 2); c.scale(0.9, flame * 1.5); sprite(c, `flame${Math.floor(beat * 13) & 1}`); c.restore(); }
+  sprite(c, s);
+}
+
+/** Rakete des Rocket Launchers im Flug. */
+export function shell(c, t) {
+  const [x, y] = ATLAS.shell.tail;
+  c.save(); c.translate(x, y); c.rotate(Math.PI / 2); c.scale(0.8, 1.1 + Math.sin(t * 60) * 0.2); sprite(c, `flame${Math.floor(t * 24) & 1}`); c.restore();
+  sprite(c, 'shell');
+}
+
+/** Treffer; f läuft von 0 bis 1: erst der Blitz, dann der Rauch. */
+export function boom(c, f) {
+  const a = c.globalAlpha;
+  c.globalAlpha = a * Math.max(0, Math.min(1, (1 - f) * 1.8)); sprite(c, 'smoke', 0.4 + f * 0.85);
+  c.globalAlpha = a * Math.max(0, 1 - f * 2.2); sprite(c, 'boom', 0.45 + Math.sqrt(f) * 1.1);
+  c.globalAlpha = a;
 }

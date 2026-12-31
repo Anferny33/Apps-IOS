@@ -27,7 +27,7 @@ test('jedes Element kommt vor', () => {
   for (const s of seeds) {
     const w = built(s);
     for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) assert.ok(w[k].length > 2, `Seed ${s}: ${k}`);
-    assert.deepEqual([...new Set(w.mounts.map(m => m.kind))].sort(), ['marmot', 'snowmobile', 'yeti']);
+    assert.deepEqual([...new Set(w.mounts.map(m => m.kind))].sort(), ['duck', 'glider', 'snowmobile', 'yeti']);
   }
 });
 
@@ -100,13 +100,13 @@ test('Hinter jeder Schanze bleibt genug Auslauf vor dem nächsten Abgrund', () =
   }
 });
 
-test('Murmeltiere kommen öfter als große Reittiere und stehen auf freiem Boden', () => {
+test('Enten kommen öfter als große Reittiere und stehen auf freiem Boden', () => {
   let small = 0, big = 0;
   for (const s of seeds) {
     const w = built(s);
     for (const m of w.mounts) {
-      m.kind === 'marmot' ? small++ : big++;
-      assert.equal(w.groundAt(m.x), m.y);
+      if (m.kind === 'duck') small++; else if (m.kind !== 'glider') big++;
+      if (m.kind !== 'glider') assert.equal(w.groundAt(m.x), m.y);
       assert.ok(!w.rocks.some(r => Math.abs(r.x - m.x) < 250), `Fels neben ${m.kind}`);
     }
   }
@@ -119,4 +119,16 @@ test('Ein vereister Abgrund bleibt auch nach dem Aufräumen lückenlos', () => {
   let last = w.groundAt(gap.x0);
   for (let x = gap.x0; x <= gap.x1 + 40; x += 5) { const y = w.groundAt(x); assert.ok(y != null && Math.abs(y - last) < 12, `${x}`); last = y; }
   assert.ok(Math.abs(w.groundAt(gap.x0) - gap.y0) < 0.01 && Math.abs(w.groundAt(gap.x1) - gap.y1) < 0.01);
+});
+
+test('Der Glider schwebt über freiem Boden in Sprunghöhe', () => {
+  for (const s of seeds) {
+    const w = built(s), all = w.mounts.filter(m => m.kind === 'glider');
+    assert.ok(all.length >= 3, `Seed ${s}: ${all.length}`);
+    for (const m of all) {
+      const up = w.groundAt(m.x) - m.y;
+      assert.ok(up > 110 && up < 160, `${up}`);
+      assert.ok(!w.gaps.some(g => g.x0 < m.x + 300 && g.x1 > m.x - 200));
+    }
+  }
 });

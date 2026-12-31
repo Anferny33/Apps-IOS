@@ -12,6 +12,7 @@ export const POSES = {
   grind: { ...base, hy: -17.5, torso: 0.04, ru: 1.5, rl: 1.75, fu: -1.5, fl: -1.7 },
   sit: { ...base, hx: 0, hy: 0, torso: 0.12, head: -0.08, ru: -0.75, rl: -1.45, fu: -0.95, fl: -1.5, rx: 11, ry: 18, ra: -0.05, fx: 15, fy: 17, fa: -0.1 },
   cling: { ...base, hx: 0, hy: 0, torso: 0.3, head: -0.2, ru: -1.0, rl: -1.3, fu: -1.1, fl: -1.4, rx: 9, ry: 14, fx: 12, fy: 13 },
+  hang: { ...base, hx: -1, hy: -21, torso: 0.16, head: -0.1, ru: 3.0, rl: 3.1, fu: -2.75, fl: -3.0, rx: -10, fx: 11 },
   surf: { ...base, hy: -17.5, torso: 0.14, ru: 1.35, rl: 1.7, fu: -1.25, fl: -1.6, rx: -9, fx: 8 },
 };
 const KEYS = Object.keys(base);

@@ -13,11 +13,18 @@ export function botControl(game, { flips = true } = {}) {
     }
     return t;
   };
+  if (r.mount === 'glider') { // den Münzen am Himmel nach
+    const c = w.coins.find(o => !o.taken && o.x > r.x + 60), up = c && c.y < r.y - 26;
+    if (up && !game.holding) game.press(); else if (!up && game.holding) game.release();
+    return;
+  }
   if (r.state === 'ground' || r.state === 'grind') {
     if (game.holding) return game.release();
     const rock = !r.mount && r.state === 'ground' && w.rocks.find(o => !o.hit && o.x > r.x && o.x - r.x < r.vx * 0.26);
     const gap = w.gaps.find(g => g.x0 >= r.x && g.x0 - r.x < 14);
     const rail = w.rails.find(o => o.x0 > r.x && o.x0 - r.x < r.vx * 0.3 && o.x0 - r.x > 60);
+    const glider = r.state === 'ground' && w.mounts.find(o => o.kind === 'glider' && !o.taken && o.x > r.x && o.x - r.x < r.vx * 0.3);
+    if (glider) { game.press(); return game.release(); }
     if (rock || (gap && r.state === 'ground') || (rail && r.state === 'ground')) { game.press(); if (!flips) game.release(); }
     return;
   }
