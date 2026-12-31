@@ -10,7 +10,8 @@ const DT = 1 / 120;
 /** Gerader Hang ohne Hindernisse, in den Tests einzelne Dinge gesetzt werden. */
 function slopeWorld(extra = {}) {
   const w = {
-    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [], obelisks: [],
+    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [], obelisks: [], decks: [], leaps: [],
+    lakeAt() { return null; },
     ensure() {}, trim() {},
     gapAt(x) { return this.gaps.find(g => x > g.x0 && x < g.x1) ?? null; },
     groundAt(x) { return this.gapAt(x) ? null : x * 0.32; },
@@ -517,9 +518,18 @@ test('In den Glider springt man hinein, unten durchfahren geht vorbei', () => {
 
 test('Glider: Halten steigt, Loslassen sinkt, er bleibt immer zwischen Boden und Bildrand', () => {
   const g = inGlider(), alt = () => g.line(g.rider.x).y - g.rider.y;
-  g.press(); run(g, 1.5); const high = alt(); assert.ok(high > 220 && high < 345, `${high}`);
+  g.press(); run(g, 1.5); const high = alt(); assert.ok(high > 220 && high < 640, `${high}`);
   g.release(); run(g, 2.2); const low = alt(); assert.ok(low < high - 120 && low > 40, `${low}`);
   assert.equal(g.rider.mount, 'glider'); assert.equal(g.stats.flips, 0);
+});
+
+test('Glider: Wiederholtes Tippen steigt schneller als Halten, aber nicht aus dem Bild', () => {
+  const alt = g => g.line(g.rider.x).y - g.rider.y, hold = inGlider(), tap = inGlider(), idle = inGlider();
+  hold.press(); run(hold, 1.2); run(idle, 1.2);
+  for (let i = 0; i < 5; i++) { tap.press(); run(tap, 0.08); tap.release(); run(tap, 0.16); }
+  assert.ok(alt(tap) > alt(hold) + 60 && alt(hold) > alt(idle) + 60, `${alt(tap)} ${alt(hold)} ${alt(idle)}`);
+  for (let i = 0; i < 16; i++) { tap.press(); run(tap, 0.08); tap.release(); run(tap, 0.12); }
+  assert.ok(alt(tap) > 520 && alt(tap) < 700, `${alt(tap)}`);
 });
 
 test('Der Glider trägt über Abgründe und Felsen, zieht der Lawine davon und setzt über Schnee ab', () => {
@@ -758,4 +768,48 @@ test('Wüste: Trick über dem Obelisken gelandet öffnet das Pharaonengrab, ohne
 test('Neonstadt: Am Ende der goldenen Schiene abspringen führt in die Spielhalle, zu früh nicht', () => {
   const ride = at => { const { g, o } = atSecret('stadt', w => w.rails.find(x => x.secret)); g.tricks = []; Object.assign(g.rider, { x: o.x0 + 10, y: o.y0 - 30, state: 'air', vy: 150, vx: 500 }); run(g, 1, x => x.rider.state === 'grind'); assert.equal(g.rider.state, 'grind'); run(g, 4, x => x.rider.x > o.x0 + at); g.press(); g.release(); run(g, 1, x => x.hidden); return g; };
   through(ride(580), 'stadt'); assert.ok(!ride(250).hidden);
+});
+
+/** Stellt den Fahrer kurz vor das erste Ding einer Liste. */
+function before(kind, map, seed, back, speed = 520) {
+  const g = new Game({ seed, map }), w = g.world; let x = 0; while (!w[kind].length) w.ensure(x += 2000);
+  const o = w[kind][0], at = (o.x0 ?? o.x) - back;
+  Object.assign(g.rider, { x: at, y: w.groundAt(at), state: 'ground', speed, vx: speed, vy: 0 }); g.avalanche.x = at - 900;
+  return { g, o };
+}
+
+test('Zweite Ebene: Wer über die brüchige Stelle fährt, bricht ein und kommt überall wieder nach oben', () => {
+  for (const { id } of MAPS) for (let seed = 1; seed <= 6; seed++) {
+    const { g, o } = before('decks', id, seed, 100), at = `${id} ${seed}`;
+    const ev = run(g, 25, y => has(y.events, 'climbOut') || (y.stats.caves && !y.above));
+    assert.ok(ev.findIndex(e => e.type === 'crack') < ev.findIndex(e => e.type === 'breakIn'), at);
+    assert.equal(g.stats.caves, 1, at); assert.ok(!g.over && g.above === null, `${at}: ${g.overReason}`);
+    assert.ok(Math.abs(g.rider.x - (o.lift || o.x1)) < 40, at);
+    run(g, 1.4); assert.ok(g.rider.y <= g.line(g.rider.x).y + 1 && !g.over, `${at}: im Boden`);
+  }
+});
+
+test('Zweite Ebene: Drüberspringen hält einen oben', () => {
+  for (const { id } of MAPS) {
+    const { g, o } = before('decks', id, 2, 100);
+    run(g, 9, y => { if (y.rider.state === 'ground' && o.thin.some(t => t.x0 - y.rider.x > 0 && t.x0 - y.rider.x < 60)) { y.press(); y.release(); } return y.rider.x > o.lake + 100; });
+    assert.equal(g.stats.caves, 0, id); assert.ok(g.rider.x > o.lake, id);
+  }
+});
+
+test('Unten erreicht einen die Lawine nicht, und die Decke hält Sprünge auf', () => {
+  const { g, o } = before('decks', 'berg', 3, 100); run(g, 4, y => y.above);
+  g.avalanche.x = g.rider.x + 500; run(g, 1.4); assert.ok(!g.over && g.above);
+  g.rider.state = 'air'; g.rider.vy = -1500; run(g, 0.4);
+  assert.ok(g.rider.y >= o.below.roofAt(g.rider.x), 'nicht durch die Decke');
+});
+
+test('Große Schlucht: Die Rampe trägt jeden hinüber, langsam, schnell oder gestürzt', () => {
+  for (const { id } of MAPS) for (const [speed, state] of [[240, 'ground'], [520, 'ground'], [1000, 'ground'], [400, 'crash']]) for (let seed = 1; seed <= 4; seed++) {
+    const { g, o } = before('leaps', id, seed, 90, speed); g.rider.state = state; g.rider.crashTime = state === 'crash' ? 1.2 : 0; g.stats.distance = 1500;
+    const gap = g.world.gaps.find(k => k.x0 >= o.x), t0 = g.time; let from = 0;
+    const ev = run(g, 6, y => { if (!from && y.rider.x > o.x) from = y.time; return y.rider.x > gap.x1 && y.rider.state !== 'air'; });
+    assert.ok(has(ev, 'leap') && !g.over && g.rider.x > gap.x1, `${id} ${seed} ${speed} ${state}`);
+    assert.ok(g.time - from > 1.3, `${id}: nur ${(g.time - from).toFixed(2)} s in der Luft`);
+  }
 });

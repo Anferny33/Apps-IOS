@@ -8,7 +8,11 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks'];
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps'];
+/** Absprungrampe vor einer großen Schlucht: Mindesttempo und Schwung nach oben. */
+export const LEAP = { vx: 660, vy: 960 };
+/** Zweite Ebene: Tiefe der Höhle unter der Piste, Dicke ihrer Decke. */
+export const DEPTH = 340, ROOF = 66;
 
 export function createRng(seed) {
   let a = seed >>> 0;
@@ -32,6 +36,9 @@ export class World {
     // Eigener Würfel, damit die übrige Strecke dieselbe bleibt; nicht jeder Lauf hat einen geheimen Eingang
     const luck = createRng(seed * 31 + 7);
     this.nextSecretX = course.secret && luck() < 0.7 ? 20000 + luck() * 20000 : Infinity;
+    this.deckLuck = createRng(seed * 17 + 3);
+    this.nextCanyonX = course.canyon ? 14000 + this.deckLuck() * 5000 : Infinity;
+    this.nextDeckX = course.deck ? 10000 + this.deckLuck() * 3000 : Infinity;
     this.rng = createRng(seed);
     this.base = START_X / STEP; // Index des ersten gespeicherten Punkts
     this.heights = [START_X * START_SLOPE];
@@ -135,6 +142,8 @@ export class World {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextSecretX && x - this.lastFlight > 6500) { this.nextSecretX = Infinity; return 'secretSegment'; }
     if (x > this.nextShowX && x - this.lastFlight > 6500) return 'showSegment';
+    if (x > this.nextCanyonX && x - this.lastFlight > 6500) return 'canyonSegment';
+    if (x > this.nextDeckX && x - this.lastFlight > 6500) return 'deckSegment';
     if (x > this.nextMountX) return 'mountSegment';
     if (x > this.nextGliderX) return 'gliderSegment';
     if (x > this.nextDuckX) return 'duckSegment';
@@ -263,6 +272,60 @@ export class World {
     for (const k of ['nextMountX', 'nextDuckX']) this[k] = Math.max(this[k], this.endX + 900);
     this.nextGliderX = Math.max(this.nextGliderX, this.endX + 1500);
   }
+
+  /**
+   * Zwei Ebenen: ein flacher See (oder Kruste, Treibsand, Glasdach) mit zwei brüchigen Stellen, darunter eine Höhle.
+   * Oben geht es als gewöhnliche Piste weiter bis zu einer Klippe; dort endet die Decke, und beide Wege treffen sich.
+   */
+  deckSegment(hard) {
+    const lift = this.course.deck.lift; // Vulkan: keine Klippe, ein Geysir wirft einen wieder hinauf
+    this.emit(260, 0.5); this.emit(80, 0.07);
+    const x0 = this.endX, deck = { x0, x1: 0, lake: x0 + 1250, thin: [], below: null, lift: 0, seen: false };
+    this.emit(1250, 0.07);
+    for (const at of [300, 850]) {
+      deck.thin.push({ x0: x0 + at, x1: x0 + at + 180, touched: 0, broken: null });
+      this.coinArc(x0 + at - 130, this.groundAt(x0 + at - 130), 0.07, 6, JUMP_ARC, 0.8); // der Bogen zeigt: drüberspringen
+    }
+    this.emit(200, 0.4);
+    for (let i = 0; i < 5; i++) { this.emit(this.range(300, 340), this.range(0.48, 0.58)); if (i % 2) this.coinLine(this.endX - 200, 5); this.emit(this.range(240, 280), this.range(0.12, 0.2)); }
+    this.emit(300, 0.32);
+    deck.x1 = this.endX;
+    if (lift) { this.emit(1700, 0.36); deck.lift = deck.x1; }
+    deck.below = new Below(deck, this, hard);
+    if (!lift) {
+      const y = deck.below.groundAt(deck.x1);
+      this.coinArc(this.endX, this.h, 0.32, 9, 0, 0.85);
+      this.h = y; this.s = 0.32; // die Klippe: der nächste Punkt liegt schon unten
+      this.emit(900, 0.36);
+      this.lastLip = deck.x1 + 600;
+    }
+    this.decks.push(deck);
+    this.nextDeckX = this.endX + 21000 + this.deckLuck() * 6000;
+    for (const k of ['nextMountX', 'nextDuckX', 'nextShowX']) this[k] = Math.max(this[k], this.endX + 900);
+    this.nextGliderX = Math.max(this.nextGliderX, this.endX + 1500);
+  }
+
+  /** Große Schlucht: Die Rampe am Rand katapultiert einen hinüber, gut anderthalb Sekunden Flug mit Münzen am Himmel. */
+  canyonSegment(hard) {
+    const missing = RUNOUT - 690 - (this.endX - this.lastLip);
+    if (missing > 0) this.emit(missing + STEP, 0.34);
+    this.emit(420, 0.74); this.emit(260, -0.34); this.emit(40, this.s);
+    const x = this.endX, y = this.h; this.warn(x - 290);
+    this.leaps.push({ x: x - 12, y, done: false });
+    this.addGap(840 + 140 * hard, 200, 0.5);
+    this.gaps.at(-1).big = true;
+    this.lastLip = x + 1000;
+    for (const [n, high] of [[13, 26], [7, 96]]) for (let i = 0; i < n; i++) { // Bogen auf der Flugbahn, darüber ein kurzer für Mutige
+      const t = 0.2 + (i + (13 - n) / 2) * 0.1; this.addCoin(x + LEAP.vx * t, y - high - LEAP.vy * t + 650 * t * t);
+    }
+    this.emit(520, 0.44); this.emit(1100, 0.34);
+    this.nextCanyonX = this.endX + 15000 + this.deckLuck() * 6000;
+    for (const k of ['nextMountX', 'nextDuckX', 'nextShowX', 'nextDeckX']) this[k] = Math.max(this[k], this.endX + 700);
+    this.nextGliderX = Math.max(this.nextGliderX, this.endX + 1500);
+  }
+
+  /** Stelle, an der gerade kein Schnee liegt, sondern See, Kruste, Treibsand oder Glas. */
+  lakeAt(x) { return this.decks.find(d => x > d.x0 && x < d.lake) ?? null; }
 
   /** Versteckter Eingang der Map: unauffällig, aber mit einem Zeichen. */
   secretSegment(hard) {
@@ -411,7 +474,7 @@ export class World {
     const added = [], wide = this.course.spacing ?? 1;
     for (let x = from + this.range(20, 120); x < this.endX - 10; x += this.range(50, 260) * wide) {
       const y = this.groundAt(x);
-      if (y == null || Math.abs(this.slopeAt(x)) > 0.6) continue;
+      if (y == null || Math.abs(this.slopeAt(x)) > 0.6 || this.decks.some(d => (x > d.x0 - 60 && x < d.lake + 60) || Math.abs(x - d.x1) < 170) || this.leaps.some(l => x > l.x - 420 && x < l.x + 30)) continue;
       const near = o => Math.abs(o.x - x) < 90;
       if (this.mounts.some(near) || this.vents.some(near) || this.decor.some(d => d.kind === 'warning' && Math.abs(d.x - x) < 50)) continue;
       const r = this.rng();
@@ -421,6 +484,52 @@ export class World {
     this.decor.push(...added);
     this.decor.sort((a, b) => a.x - b.x);
   }
+}
+
+const JUMP_ARC = 540;
+/** Die untere Ebene: eine eigene Strecke unter dem Dach der oberen, mit denselben x-Koordinaten. */
+export class Below extends World {
+  constructor(deck, top, hard) {
+    super(deck.x0, { intro: [] });
+    for (const k of LISTS) this[k] = [];
+    const { x0, x1 } = deck, from = x0 - 200, wide = 30, dice = createRng(x0 + 5);
+    this.top = top; this.deck = deck; this.spikes = []; this.end = deck.lift ? top.endX : x1;
+    // Der Boden folgt der Piste darüber, geglättet und mit eigenen Wellen
+    const n = Math.round((this.end - from) / STEP), up = i => top.groundAt(Math.max(from, Math.min(this.end, from + i * STEP)));
+    const sums = [0]; for (let i = -wide; i <= n + wide; i++) sums.push(sums.at(-1) + (i < 0 ? up(0) + i * STEP * 0.3 : i > n ? up(n) + (i - n) * STEP * 0.32 : up(i)));
+    this.base = from / STEP; this.heights = []; this.slopes = [];
+    for (let i = 0; i <= n; i++) {
+      const x = from + i * STEP, ends = smooth(Math.min(1, Math.max(0, (x - x0 - 900) / 500))) * smooth(Math.min(1, Math.max(0, (x1 - x) / 400)));
+      this.heights.push((sums[i + 2 * wide + 1] - sums[i]) / (2 * wide + 1) + DEPTH + Math.sin((x - x0) / 95) * 22 * ends);
+    }
+    this.slopes = this.heights.map((h, i) => ((this.heights[i + 1] ?? h + 3.2) - (this.heights[i - 1] ?? h - 3.2)) / (2 * STEP));
+    this.furnish(hard, top.course.deck.slots, dice);
+  }
+
+  /** Hindernisse und Münzen; die ersten liegen hinter der Landestelle der zweiten brüchigen Stelle. */
+  furnish(hard, slots, dice) {
+    const { x0, x1 } = this.deck, first = x0 + 1950, last = x1 - 420, n = Math.max(2, Math.min(5, Math.floor((last - first) / 470) + 1)), step = (last - first) / (n - 1);
+    this.coinLine(x0 + 620, 7); this.coinLine(x0 + 1250, 9);
+    for (let i = 0; i < n; i++) {
+      const x = first + i * step, kind = slots[i % slots.length], y = this.groundAt(x);
+      if (kind === 'rock') { this.addRock(x); if (hard > 0.3 && dice() < hard) this.addRock(x + 55); this.coinArc(x - 200, this.groundAt(x - 200), this.slopeAt(x - 200), 6, JUMP_ARC); }
+      else if (kind === 'spike') { this.spikes.push({ x, tip: y - 128, hit: false }); this.coinLine(x - 92, 5); }
+      else { // Schiene
+        const len = 330, ya = y - 48, yb = this.groundAt(x + len) - 48; this.rails.push({ x0: x, y0: ya, x1: x + len, y1: yb });
+        for (let c = 40; c < len; c += 48) this.addCoin(x + c, ya + (yb - ya) * c / len - 30);
+      }
+      if (i < n - 1) this.coinLine(x + step / 2 + (kind === 'rail' ? 130 : 0), kind === 'rail' ? 2 : 4);
+    }
+    for (const c of this.coins) c.y = Math.max(this.roofAt(c.x) + 40, Math.min(c.y, this.groundAt(c.x) - 24));
+    for (const k of ['rocks', 'coins', 'spikes']) this[k].sort((a, b) => a.x - b.x);
+  }
+
+  /** Unterkante der Decke. */
+  roofAt(x) { return (this.top.groundAt(x) ?? -Infinity) + ROOF; }
+  groundAt(x) { return x > this.end ? this.top?.groundAt(x) ?? null : super.groundAt(x); }
+  slopeAt(x) { return x > this.end ? this.top.slopeAt(x) : super.slopeAt(x); }
+  ensure(x) { if (this.top) this.top.ensure(x); }
+  trim() {}
 }
 
 /** Geheimer Ort: eine kurze Strecke ohne Gefahren, die bei `from` beginnt und bei `exit` endet. */

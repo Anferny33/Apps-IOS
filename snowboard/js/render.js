@@ -80,7 +80,7 @@ export class Renderer {
     if (e.type === 'shot') { this.recoil = 1; this.aimBack = e.back; for (let i = 0; i < 6; i++) this.add(e.x - (e.back ? -20 : 20), e.y - 42, (e.back ? 1 : -1) * (80 + Math.random() * 200) + game.rider.vx * 0.6, (Math.random() - 0.5) * 120, 0.5, 3 + Math.random() * 5, 'snow', 0); }
     if (e.type === 'blast') { this.booms.push({ x: e.x, y: e.y, age: 0 }); this.shake = Math.max(this.shake, 0.28); this.puff(e.x, e.y + 10, 12, 320); }
     if (e.type === 'gliderEnd') { say('Absprung!', 'Halten für einen Backflip', '#8df0ff'); this.leave = { x: e.x, y: e.y - 60, age: 0 }; }
-    if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); }
+    if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); say('Tippen, tippen!', 'Jeder Tipp bringt dich höher', '#8df0ff'); }
     if (e.type === 'stomp') { this.puff(e.x, e.y, 30, 330); this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 70 + 200, -120 - Math.random() * 220, 0.7, 2 + Math.random() * 3, i % 2 ? '#ffe9a8' : '#b9a6ff', 500); }
     if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
     if (e.type === 'geyser') { say('Geysir!', 'Halten für Backflips', '#ffd25a'); this.shake = 0.3; this.turbo = 1; for (let i = 0; i < 26; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10, (Math.random() - 0.3) * 260, -200 - Math.random() * 620, 0.6 + Math.random() * 0.5, 3 + Math.random() * 5, ['#ffd25a', '#ff8a24', 'snow'][i % 3], 700); }
@@ -90,6 +90,12 @@ export class Renderer {
     if (e.type === 'secret' || e.type === 'secretEnd') { this.flash = 1.15; this.cam = null; this.trail = []; this.ribbon = []; this.scarf = null; this.path = []; this.parts = []; this.turbo = 1; }
     if (e.type === 'secret') say(`${SECRETS[e.kind].name}!`, 'Geheimer Ort entdeckt', '#ffe066');
     if (e.type === 'showStart') { say('Paradestrecke!', e.used ? `${e.name} hält länger` : `${e.name} ist bereit`, '#ffe066'); this.turbo = Math.max(this.turbo, 0.6); for (let i = 0; i < 18; i++) this.add(e.x, e.y, Math.cos(i / 18 * TAU) * 260 + game.rider.vx * 0.7, Math.sin(i / 18 * TAU) * 260, 0.6, 3 + Math.random() * 2, i % 2 ? '#ffe066' : '#ffffff', 200); }
+    if (e.type === 'deckAhead' && e.first) say(this.look.deck.warn, 'Drüberspringen oder einbrechen', '#8df0ff');
+    if (e.type === 'crack') { this.shake = Math.max(this.shake, 0.22); this.shards(e.x, e.y, 6, 160); }
+    if (e.type === 'breakIn') { this.shake = 0.7; this.shards(e.x + 40, e.y + 20, 34, 420); say(this.look.deck.enter, 'Viele Münzen, aber eng', '#ffe066'); }
+    if (e.type === 'climbOut') this.turbo = 1;
+    if (e.type === 'leap') { say('Riesensprung!', 'Halten für Backflips', '#8df0ff'); this.turbo = 1; this.shake = Math.max(this.shake, 0.25); this.puff(e.x, e.y, 24, 340); }
+    if (e.type === 'flap') this.puff(e.x - 10, e.y - 60, 5, 120);
     if (e.type === 'surge') { say('Die Lawine holt auf!', 'Brüll sie zurück', '#ffd9d9'); this.shake = 0.6; }
     if (e.type === 'showDone') { say('Paradestrecke geschafft!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 26; i++) this.add(e.x, e.y - 40, (Math.random() - 0.3) * 460 + game.rider.vx * 0.6, -120 - Math.random() * 340, 0.8, 2.5 + Math.random() * 2.5, ['#ffd94f', '#ffffff', '#ff8fc7'][i % 3], 460); }
     if (e.type === 'gap') say(this.map.gap, `+${e.points}`);
@@ -101,13 +107,14 @@ export class Renderer {
 
   add(x, y, vx, vy, life, size, color, g = 500) { if (this.parts.length < 280) this.parts.push({ x, y, vx, vy, life, max: life, size, color, g }); }
   puff(x, y, n, v) { for (let i = 0; i < n; i++) this.add(x + (Math.random() - 0.5) * 34, y - 3, (Math.random() - 0.35) * v * 1.6, -Math.random() * v, 0.35 + Math.random() * 0.5, 3 + Math.random() * 7, 'snow', 380); }
+  shards(x, y, n, v) { for (let i = 0; i < n; i++) this.add(x + (Math.random() - 0.5) * 150, y, (Math.random() - 0.3) * v, -Math.random() * v * 0.7, 0.9, 3 + Math.random() * 6, this.look.deck.floor[i % 2], 1000); }
   chunks(x, y) { for (let i = 0; i < 16; i++) this.add(x, y - 14, 150 + Math.random() * 420, -Math.random() * 420, 0.8, 4 + Math.random() * 6, i % 3 ? 'rock' : 'snow', 1100); }
 
   // ---- Bild ----
 
   /** mode: 'menu' | 'run' */
   draw(game, dt, board, mode = 'run', hero = {}) {
-    const c = this.c, r = game.rider, w = game.world;
+    const c = this.c, r = game.rider, w = game.surface;
     this.t += dt; this.dt = dt;
     const pal = this.pal = paletteAt(game.stats.distance, timesOf(this.look));
     if (game.hidden) { pal.tint = [255, 255, 255]; pal.night = 0; }
@@ -131,6 +138,8 @@ export class Renderer {
     this.omens(w, cx, viewW);
     this.terrain(w, pal, cx, viewW, cy, viewH);
     this.objects(w, pal, cx, viewW);
+    this.ramps(w, cx, viewW);
+    this.decks(w, pal, cx, viewW, cy, viewH);
     this.updateTrails(game, dt, board.colors);
     this.roar(r, dt);
     this.player(game, dt, board.id, mode, hero);
@@ -142,7 +151,7 @@ export class Renderer {
     if (Math.min(...pal.tint) < 254) { c.globalCompositeOperation = 'multiply'; c.fillStyle = rgb(pal.tint); c.fillRect(0, 0, this.w, this.h); c.globalCompositeOperation = 'source-over'; }
     if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
     this.streaks(game, dt);
-    if (!game.hidden) this.snowfall(dt, r, mode);
+    if (!game.hidden && !game.above) this.snowfall(dt, r, mode);
     if (this.flash > 0) { this.flash -= dt * 1.6; c.fillStyle = `rgba(255,255,255,${clamp(this.flash, 0, 1)})`; c.fillRect(0, 0, this.w, this.h); }
     if (mode === 'run') this.captions(dt);
   }
@@ -186,11 +195,15 @@ export class Renderer {
     const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
     let wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
     if (r.mount === 'glider') wantH = Math.max(wantH, 560);
+    if (gap?.big) wantH = Math.max(wantH, alt * 1.3 + 260); // Schlucht und Landung sollen zu sehen sein
     if (this.moon > 0) wantH = Math.max(wantH, alt * 1.38 + 90); // beim Mondsprung bleibt die Piste im Bild
     // Bei sehr hohen Flügen schon beim Abheben so weit herauszoomen, dass die Piste im Bild bleibt.
     const rise = r.state === 'air' ? Math.max(0, w.slopeAt(r.x) * r.vx - r.vy) : 0, peak = alt + rise * rise / 2600, high = peak > 330;
     if (high) wantH = Math.max(wantH, peak * 1.38 + 90);
-    const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y };
+    // Nahe einer Höhle weiter weg und tiefer schauen, damit beide Ebenen ins Bild passen
+    const deck = !game.hidden && mode !== 'menu' && r.mount !== 'glider' && game.surface.decks.find(d => r.x > d.x0 - 450 && r.x < d.x1 - (d.lift ? 0 : 250));
+    if (deck) wantH = game.above ? 560 : Math.max(wantH, 610);
+    const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y, dip: 0 };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(high ? 5 : 2.6));
     cam.anchor = lerp(cam.anchor, mode === 'menu' ? 0.3 : lead < 420 ? 0.4 : 0.27, ease(1.4));
@@ -199,7 +212,9 @@ export class Renderer {
     cam.focus += (focus - cam.focus) * ease(11);
     cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.3);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
-    cam.y = cam.focus - cam.viewH * (mode === 'menu' ? 0.62 : 0.5);
+    cam.dip = lerp(cam.dip, deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : 0, ease(3));
+    cam.y = cam.focus - cam.viewH * ((mode === 'menu' ? 0.62 : 0.5) - cam.dip);
+    if (cam.dip) cam.y = clamp(cam.y, r.y - cam.viewH * 0.84, r.y - cam.viewH * 0.2);
   }
 
   sky(pal) {
@@ -350,7 +365,15 @@ export class Renderer {
     const c = this.c, [mid, deep] = this.look.abyss;
     for (const g of w.gaps) {
       if (g.x1 < cx || g.x0 > cx + vw) continue;
-      const top = Math.max(g.y0, g.y1) - 10, grad = c.createLinearGradient(0, top, 0, top + 260);
+      if (g.big) { // große Schlucht: Dunst und Tiefe folgen der Linie von Kante zu Kante, darin ziehen Nebelbänke
+        const tilt = (g.y1 - g.y0) / (g.x1 - g.x0), grad = c.createLinearGradient(0, g.y0 - 90, 0, g.y0 + 240);
+        grad.addColorStop(0, `rgba(${mid},0)`); grad.addColorStop(0.35, `rgba(${mid},.7)`); grad.addColorStop(1, `rgba(${deep},1)`);
+        c.save(); c.transform(1, tilt, 0, 1, 0, -tilt * g.x0); c.fillStyle = grad; c.fillRect(g.x0 - 6, g.y0 - 90, g.x1 - g.x0 + 12, vh + 900);
+        c.beginPath(); c.rect(g.x0, g.y0 - 90, g.x1 - g.x0, 900); c.clip();
+        for (let i = 0; i < 9; i++) { const x = g.x0 + ((hash(i + 3) * 1200 + this.t * (12 + i * 3)) % (g.x1 - g.x0 + 300)) - 150; c.globalAlpha = 0.24; c.drawImage(this.dot, x - 170, g.y0 - 10 + i * 24, 340, 80); }
+        c.restore(); c.globalAlpha = 1;
+      }
+      const top = Math.max(g.y0, g.y1) - 10 + (g.big ? 120 : 0), grad = c.createLinearGradient(0, top, 0, top + 260);
       grad.addColorStop(0, `rgba(${mid},0)`); grad.addColorStop(0.35, `rgba(${mid},.75)`); grad.addColorStop(1, `rgba(${deep},1)`);
       c.fillStyle = grad; c.fillRect(g.x0 - 6, top, g.x1 - g.x0 + 12, cy + vh + 40 - top);
       if (this.look.lava) for (const [dy, col] of [[0, '#c8330c'], [9, '#ff7a1c'], [24, '#ffc23d'], [44, '#ff8f24']]) { // brodelnde Oberfläche
@@ -395,6 +418,72 @@ export class Renderer {
         else if (d.kind === 'fence') { c.rotate(Math.atan(w.slopeAt(d.x))); art.fence(c); }
         else art[d.kind](c);
       });
+    }
+  }
+
+  /** Absprungrampen: leuchtende Pfeile auf dem Schnee und zwei Fahnen am Rand. */
+  ramps(w, cx, vw) {
+    const c = this.c;
+    for (const l of w.leaps) {
+      if (l.x < cx - 260 || l.x - 300 > cx + vw) continue;
+      for (let i = 0; i < 4; i++) {
+        const x = l.x - 30 - i * 58, y = w.groundAt(x); if (y == null) continue;
+        const on = 0.45 + 0.55 * Math.max(0, Math.sin(this.t * 9 + i * 1.3));
+        this.at(x, y - 4, () => { c.lineCap = c.lineJoin = 'round'; for (const [col, lw] of [['#3a2130', 11], ['#ffc531', 6]]) { c.strokeStyle = col; c.globalAlpha = col === '#3a2130' ? 0.85 : on; c.lineWidth = lw; c.beginPath(); c.moveTo(-9, -15); c.lineTo(7, -5); c.lineTo(-9, 5); c.stroke(); } }, Math.atan(w.slopeAt(x)));
+      }
+      c.globalAlpha = 1;
+    }
+  }
+
+  /** Zweite Ebene: die Höhle unter der Piste, ihre Decke mit den brüchigen Stellen und alles, was darin liegt. */
+  decks(w, pal, cx, vw, cy, vh) {
+    const c = this.c, im = art.images.ebene, [light, mid, dark] = this.look.deck?.floor ?? [];
+    for (const d of w.decks) {
+      const b = d.below, xa = Math.max(d.x0 - 40, cx - 20), end = d.lift ? d.lift + 150 : d.x1, xb = Math.min(end, cx + vw + 20);
+      if (xb <= xa) continue;
+      const xs = []; for (let x = Math.ceil(xa / STEP) * STEP; x < xb; x += STEP) xs.push(x); xs.unshift(xa); xs.push(xb);
+      const wall = x => Math.min(1, Math.sqrt(Math.max(0, Math.min((x - d.x0 + 40) / 130, d.lift ? (end - x) / 130 : 1)))); // runde Enden
+      const roof = x => { const r = b.roofAt(x - (x >= d.x1 && !d.lift ? 0.5 : 0)), f = b.groundAt(x); return f - (f - r) * wall(x); };
+      const holes = [...d.thin.map(t => t.broken), d.out].filter(Boolean);
+      c.save(); c.beginPath();
+      xs.forEach((x, i) => i ? c.lineTo(x, roof(x)) : c.moveTo(x, roof(x)));
+      for (let i = xs.length - 1; i >= 0; i--) c.lineTo(xs[i], b.groundAt(xs[i]) + 3);
+      c.closePath();
+      for (const h of holes) { const y0 = w.groundAt(h.x0) - 1, y1 = w.groundAt(h.x1) - 1; c.moveTo(h.x0, y0); c.lineTo(h.x1, y1); c.lineTo(h.x1 - 8, y1 + 95); c.lineTo(h.x0 + 12, y0 + 95); c.closePath(); }
+      c.clip();
+      c.fillStyle = dark; c.fillRect(xa, cy - 20, xb - xa, vh + 40);
+      c.save();
+      if (im) { // zieht langsamer vorbei als die Piste und folgt ihr in der Höhe
+        const H = 560, k = H / im.height, step = im.width * k, off = cx * 0.55, first = Math.floor((cx - off) / step);
+        const m1 = clamp(cx + vw, d.x0 + 700, end), m0 = clamp(cx, d.x0 - 100, m1 - 700), mid = (m0 + m1) / 2, tilt = (b.groundAt(m1 - 1) - b.groundAt(m0)) / (m1 - 1 - m0), y = (b.groundAt(m0) + b.groundAt(m1 - 1)) / 2 - H + 120;
+        c.transform(1, tilt, 0, 1, 0, y - tilt * mid);
+        for (let i = first; i * step + off < cx + vw; i++) { c.save(); c.translate(i * step + off + (i & 1 ? step : 0), 0); c.scale(i & 1 ? -k : k, k); c.drawImage(im, 0, 0); c.restore(); }
+      }
+      c.restore();
+      // Schatten unter der Decke und Dunst am Boden
+      c.lineJoin = 'round';
+      for (const [lw, a] of [[90, 0.16], [52, 0.2], [22, 0.3]]) { c.strokeStyle = `rgba(10,8,26,${a})`; c.lineWidth = lw; c.beginPath(); xs.forEach((x, i) => i ? c.lineTo(x, roof(x)) : c.moveTo(x, roof(x))); c.stroke(); }
+      for (const s of b.spikes) if (!s.hit && s.x > cx - 120 && s.x < cx + vw + 120) { const h = Math.max(120, s.tip - b.roofAt(s.x) + 14); art.deckPart(c, 'spike', s.x - h * 0.594, s.tip - h, h * 1.1875, h); }
+      c.restore();
+      if (this.wall) { c.fillStyle = '#1c2432'; c.beginPath(); xs.forEach((x, i) => i ? c.lineTo(x, b.groundAt(x) + 6) : c.moveTo(x, b.groundAt(x) + 6)); c.lineTo(xb, cy + vh + 40); c.lineTo(xa, cy + vh + 40); c.fill(); } // unter dem Bahnhof ist kein Haus
+      for (const [col, lw, dy] of [[dark, 20, 10], [mid, 13, 7], [light, 5, 2]]) { c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'butt'; c.beginPath(); xs.forEach((x, i) => { const y = b.groundAt(x) + dy; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); }
+      this.objects(b, pal, cx, vw);
+      if (d.lift && d.lift < cx + vw + 90 && d.lift > cx - 90) this.at(d.lift + 20, b.groundAt(d.lift + 20) + 13, () => art.geyser(c, this.t + d.lift), Math.atan(b.slopeAt(d.lift + 20)));
+      // Decke über dem See: Platten, an den brüchigen Stellen gesprungen, in den Löchern nichts
+      if (d.lake < cx - 40 || d.x0 > cx + vw + 40) continue;
+      c.save();
+      if (holes.length) { c.beginPath(); c.rect(cx - 100, cy - 100, vw + 200, vh + 200); for (const h of holes) c.rect(h.x0, w.groundAt(h.x0) - 40, h.x1 - h.x0, 170); c.clip('evenodd'); }
+      const n = 5, len = (d.lake - d.x0) / n;
+      for (let i = 0; i < n; i++) { const x = d.x0 + i * len; if (x < cx + vw + 20 && x + len > cx - 20) this.at(x, w.groundAt(x), () => art.deckPart(c, 'slab', -1, -5, len + 2, 76), Math.atan(0.07)); }
+      for (const t of d.thin) {
+        if (t.x0 > cx + vw + 20 || t.x1 < cx - 20) continue;
+        const j = t.touched && !t.broken ? 3 : 0, glow = 0.5 + 0.5 * Math.sin(this.t * 5);
+        this.at(t.x0 + (Math.random() - 0.5) * j, w.groundAt(t.x0) + (Math.random() - 0.5) * j, () => {
+          art.deckPart(c, 'thin', -6, -8, 192, 82);
+          if (!t.broken) { c.globalAlpha = 0.25 + glow * 0.45; c.strokeStyle = '#ffe066'; c.lineWidth = 3; c.lineCap = 'round'; c.beginPath(); c.moveTo(4, -9); c.lineTo(176, -9); c.stroke(); c.globalAlpha = 1; }
+        }, Math.atan(0.07));
+      }
+      c.restore();
     }
   }
 
@@ -581,7 +670,7 @@ export class Renderer {
   avalanche(game, cx, cy, vh, dt) {
     // Wird sie zurückgeworfen, rollt die Front sichtbar zurück statt zu springen.
     const real = game.avalanche.x, ax = this.front = this.front == null || real > this.front ? real : Math.max(real, this.front - 1500 * dt);
-    const c = this.c, w = game.world, t = this.t;
+    const c = this.c, w = game.surface, t = this.t;
     if (ax < cx - 330) return;
     const gy = x => w.groundAt(x) ?? (w.gapAt(x)?.y0 ?? 0);
     // Die Front lehnt nach hinten: jede höhere Reihe liegt weiter zurück.
@@ -603,7 +692,7 @@ export class Renderer {
 
   /** Lichter, die nach der Abendtönung leuchten: Hüttenfenster, Scheinwerfer, Münzen. */
   lights(game, pal, cx, vw) {
-    const c = this.c, w = game.world, r = game.rider, k = clamp(pal.night * 1.1, 0, 1), seen = x => x > cx - 90 && x < cx + vw + 90;
+    const c = this.c, w = game.surface, r = game.rider, k = clamp(pal.night * 1.1, 0, 1), seen = x => x > cx - 90 && x < cx + vw + 90;
     const glow = (x, y, rad, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgb(col, a * k)); g.addColorStop(1, rgb(col, 0)); c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
     c.globalCompositeOperation = 'lighter';
     for (const d of w.decor) if (d.kind === 'cabin' && seen(d.x)) {

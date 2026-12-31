@@ -142,7 +142,7 @@ test('Jede Map ist fahrbar: bergab, sortiert, freier Start, sichere Felsen und S
     let end = FAR; while (w.groundAt(end) === null) end -= 10;
     const mean = (w.groundAt(end) - w.groundAt(0)) / end;
     assert.ok(mean > 0.2 && mean < 0.5, `${at}: ${mean}`);
-    for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) assert.ok(w[k].length > 1, `${at}: ${k}`);
+    for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) assert.ok(w[k].length > (['rails', 'rocks'].includes(k) ? 0 : 1), `${at}: ${k}`);
     for (const k of ['rocks', 'coins', 'mounts', 'decor', 'vents']) for (let i = 1; i < w[k].length; i++) assert.ok(w[k][i].x >= w[k][i - 1].x, `${at}: ${k}`);
     for (const k of ['rocks', 'gaps', 'rails', 'vents']) for (const o of w[k]) assert.ok((o.x ?? o.x0) > 700, `${at}: ${k} am Start`);
     for (const r of w.rocks) for (const g of w.gaps) assert.ok(r.x < g.x0 - 60 || r.x > g.x1 + 350, `${at}: Fels am Abgrund`);
@@ -224,5 +224,20 @@ test('Geheime Eingänge: in jeder Map höchstens einer, nicht zu früh und nicht
       assert.ok(all.length <= 1, `${id} ${s}`); if (all.length) { found++; assert.ok((all[0].x0 ?? all[0].x) >= 20000, `${id} ${s}`); }
     }
     assert.ok(found > 15 && found < 38, `${id}: ${found} von 40`);
+  }
+});
+
+test('Zweite Ebene: in jeder Map regelmäßig, mit Platz für den Kopf und erreichbaren Münzen', () => {
+  for (const { id, course } of MAPS) for (let s = 1; s <= 6; s++) {
+    const w = new World(s, course); w.ensure(90000); const at = `${id} ${s}`;
+    assert.ok(w.decks.length >= 2 && w.decks[0].x0 > 9000, `${at}: ${w.decks.length}`); assert.ok(w.leaps.length >= 3, `${at}: ${w.leaps.length} Schluchten`);
+    for (const d of w.decks) {
+      const b = d.below, near = (o, from, to) => (o.x1 ?? o.x) > from && (o.x0 ?? o.x) < to;
+      for (let x = d.x0; x < d.x1; x += 20) assert.ok(b.groundAt(x) - b.roofAt(x) > 200, `${at}: zu niedrig bei ${x - d.x0}`);
+      for (const c of b.coins) assert.ok(c.y > b.roofAt(c.x) && c.y <= b.groundAt(c.x) - 20, `${at}: Münze`);
+      for (const k of [...b.rocks, ...b.spikes, ...b.rails]) assert.ok(near(k, d.x0 + 1900, d.x1 - 60), `${at}: Hindernis in der Landestelle`);
+      for (const k of b.spikes) assert.ok(!b.rocks.some(r => Math.abs(r.x - k.x) < 380), `${at}: Zapfen über Fels`);
+      assert.ok(![...w.gaps, ...w.rocks, ...w.mounts, ...w.rails].some(o => near(o, d.x0, d.x1)), `${at}: etwas auf dem See`);
+    }
   }
 });

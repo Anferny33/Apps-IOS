@@ -25,6 +25,7 @@ export async function loadArt({ id, look }) {
   const [sprites, wear, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), ...names.map(n => fetchImage(pre + n))]);
   return () => {
     for (const n of Object.keys(images)) delete images[n];
+    for (const [k, n] of [['ebene', `ebene-${id}`], ['deck', `deck-${id}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     fetchImage(`secret-${id}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
     images.sprites = sprites; images.wear = wear; names.forEach((n, i) => { images[n] = loaded[i]; });
     useTheme(id, look);
@@ -43,6 +44,10 @@ export function sprite(c, name, sx = 1, sy = sx) {
   const s = cut(name), kx = sx / s.u, ky = sy / s.u;
   c.drawImage(s === ATLAS[name] ? images.sprites : s === WEAR_ATLAS[name] ? images.wear : images.props, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
 }
+
+/** Teile der zweiten Ebene (tools/build-decks.py): Ausschnitt im Bild und Größe in Spieleinheiten. */
+export const DECK = { slab: [0, 0, 1080, 270], thin: [0, 290, 760, 280], spike: [1100, 0, 760, 640] };
+export function deckPart(c, name, x, y, w, h) { if (images.deck) c.drawImage(images.deck, ...DECK[name], x, y, w, h); }
 
 /** Weicher Schatten auf dem Schnee. */
 export function shadow(c, x, y, rx, a = 0.22) {
