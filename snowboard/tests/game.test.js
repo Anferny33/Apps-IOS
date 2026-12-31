@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../js/maps.js';
 import { TRICKS, swipe } from '../js/tricks.js';
-import { Game, UNITS_PER_M } from '../js/game.js';
+import { Game, UNITS_PER_M, powerAt } from '../js/game.js';
 import { botControl, runBot } from './bot.js';
 
 const DT = 1 / 120;
@@ -10,7 +10,7 @@ const DT = 1 / 120;
 /** Gerader Hang ohne Hindernisse, in den Tests einzelne Dinge gesetzt werden. */
 function slopeWorld(extra = {}) {
   const w = {
-    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [],
+    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [],
     ensure() {}, trim() {},
     gapAt(x) { return this.gaps.find(g => x > g.x0 && x < g.x1) ?? null; },
     groundAt(x) { return this.gapAt(x) ? null : x * 0.32; },
@@ -704,4 +704,22 @@ test('Schiene: Wischen dreht, Tippen springt weiterhin, auch beim Halten', () =>
 
 test('Wischrichtungen', () => {
   assert.deepEqual([[40, 5], [-40, 5], [3, 40], [3, -40], [10, 10]].map(d => swipe(...d)), ['right', 'left', 'down', 'up', null]);
+});
+
+const stage = (kind, extra) => { const g = make({ shows: [{ x: 900, y: 900 * 0.32 - 62, x0: 1500, x1: 3500, kind, taken: false, used: false, begun: false, done: false }], ...extra }); g.ability = kind; g.strength = powerAt(kind); g.charge = 0; return g; };
+
+test('Paradestrecke: Symbol lädt voll, mit Superkraft geschafft gibt es Münzen und Boost', () => {
+  const g = stage('mond'); let ev = run(g, 6, x => x.rider.x > 1000); assert.ok(has(ev, 'showStart')); assert.equal(g.charge, 1);
+  const coins = g.stats.coins; assert.ok(g.usePower()); ev = run(g, 12, x => x.rider.x > 3600);
+  assert.ok(has(ev, 'showDone')); assert.equal(g.stats.coins, coins + 25); assert.equal(g.stats.shows, 1);
+});
+
+test('Paradestrecke ohne Superkraft oder mit Sturz bringt keinen Bonus', () => {
+  let g = stage('eis'), ev = run(g, 14, x => x.rider.x > 3600); assert.ok(has(ev, 'showStart') && !has(ev, 'showDone'));
+  g = stage('eis'); run(g, 6, x => x.rider.x > 1000); g.usePower(); g.active = null; g.rider.invuln = 0; g.bail(); ev = run(g, 14, x => x.rider.x > 3600); assert.ok(!has(ev, 'showDone'));
+});
+
+test('Brüller: Auf seiner Paradestrecke holt die Lawine auf, der Brüller wirft sie zurück', () => {
+  const g = stage('bruell'); g.avalanche.x = -1000; const ev = run(g, 10, x => x.rider.x > 1510); assert.ok(has(ev, 'surge'));
+  assert.ok(g.rider.x - g.avalanche.x < 640); assert.ok(g.goodMoment); g.usePower(); assert.ok(g.rider.x - g.avalanche.x > 900);
 });

@@ -191,3 +191,27 @@ test('Vor jedem Abgrund steht ein Warnschild, bei Schienen schon vor der Schiene
     });
   }
 });
+
+const POWERS = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer'];
+
+test('Paradestrecken: für jede Superkraft in jeder Map, regelmäßig und nach denselben Regeln wie der Rest', () => {
+  for (const { id, course } of MAPS) for (const power of POWERS) for (let s = 1; s <= 4; s++) {
+    const w = new World(s, course, power); w.ensure(120000); const at = `${id} ${power} ${s}`;
+    assert.ok(w.shows.length >= 3, `${at}: nur ${w.shows.length}`);
+    for (const h of w.shows) {
+      assert.equal(h.kind, power); assert.ok(h.x > 14000 && h.x0 - h.x >= 600 && h.x1 - h.x0 > 1500, at);
+      assert.ok(Math.abs(w.groundAt(h.x) - h.y - 62) < 1, at);
+      assert.ok(!w.mounts.some(m => m.x > h.x - 100 && m.x < h.x1), `${at}: Reittier auf der Paradestrecke`);
+    }
+    for (const r of w.rocks) for (const g of w.gaps) assert.ok(r.x < g.x0 - 60 || r.x > g.x1 + 350, `${at}: Fels am Abgrund`);
+    for (const c of w.coins) { const g = w.groundAt(c.x); assert.ok(g === null || c.y <= g - 20, `${at}: Münze im Boden`); }
+    const lips = []; for (let i = 1; i < w.slopes.length; i++) if (w.slopes[i - 1] < -0.2 && w.slopes[i] > 0.3 && w.heights[i] != null) lips.push((w.base + i) * 10);
+    if (id === 'berg') for (const g of w.gaps) for (const l of lips) assert.ok(g.x0 < l || g.x0 - l >= 1690, `${at}: Auslauf ${g.x0 - l}`);
+    const inside = k => w.shows.reduce((n, h) => n + w[k].filter(o => (o.x ?? o.x0) >= h.x0 && (o.x ?? o.x0) <= h.x1).length, 0) / w.shows.length;
+    assert.ok({ rakete: () => inside('rocks') >= 5, eis: () => inside('gaps') === 3, bruell: () => inside('rocks') >= 3, schirm: () => inside('gaps') === 2 && inside('coins') > 30, mond: () => inside('coins') > 40, werfer: () => inside('decor') > 14 }[power](), at);
+  }
+});
+
+test('Ohne Superkraft bleibt die Strecke, wie sie war', () => {
+  const w = new World(3, {}); w.ensure(FAR); assert.equal(w.shows.length, 0);
+});

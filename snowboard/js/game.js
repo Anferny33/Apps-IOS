@@ -51,6 +51,8 @@ const CARRIES = ['rakete', 'schirm', 'mond']; // tragen weiter, als man sehen ka
 const ROCKET = 900;
 const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const RELOAD = 0.4;       // Rocket Launcher: Sekunden zwischen zwei Schüssen
+const SHOW = { coins: 25, points: 300, boost: 1.6 }; // Lohn einer Paradestrecke
+const SURGE = 560;        // so nah rückt die Lawine auf der Paradestrecke des Brüllers heran
 const KNOCK = 110;        // so weit wirft ein Treffer die Lawine zurück
 const ROAR = 950;         // Abstand, auf den der Brüller die Lawine mindestens zurückwirft
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -61,7 +63,7 @@ const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max
 
 export class Game {
   constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], map = 'berg' } = {}) {
-    this.world = world ?? new World(seed, mapOf(map).course);
+    this.world = world ?? new World(seed, mapOf(map).course, power);
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
     this.time = 0;
@@ -89,7 +91,7 @@ export class Game {
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
       distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0,
-      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0,
+      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0,
     };
     this.cleanStart = 0;
     const slope = this.world.slopeAt(0);
@@ -148,6 +150,32 @@ export class Game {
     return true;
   }
 
+  /** Paradestrecken: Symbol einsammeln, Anfang, Belohnung am Ende. */
+  stepShows() {
+    const r = this.rider;
+    for (const s of this.world.shows) {
+      if (s.x > r.x + 60) break;
+      if (!s.taken && !s.missed && Math.abs(s.x - r.x) < 60) { // reicht hoch genug, dass auch ein Sprung hindurchführt
+        if (r.y < s.y - 190) continue;
+        s.taken = true; s.crashes = this.stats.crashes; this.spent = false;
+        if (this.active) { this.active.left = this.active.time; s.used = true; } else this.charge = 1;
+        this.emit('showStart', { x: s.x, y: s.y, kind: s.kind, name: POWERS[s.kind].name, used: s.used });
+      } else if (!s.taken && r.x > s.x + 60) s.missed = true;
+      if (!s.begun && r.x > s.x0 - (s.kind === 'bruell' ? 320 : 0)) {
+        s.begun = true;
+        if (s.kind === 'bruell' && s.taken && !s.used && r.mount !== 'glider') { this.avalanche.x = Math.max(this.avalanche.x, r.x - SURGE); this.emit('surge'); }
+      }
+      if (!s.done && r.x > s.x1) {
+        s.done = true;
+        if (!s.used || this.stats.crashes > s.crashes || r.state === 'crash') continue;
+        this.stats.shows++; this.stats.coins += SHOW.coins;
+        this.boost = Math.min(4, this.boost + SHOW.boost); this.emit('boost', { flips: 0 });
+        this.trick('Paradestrecke', SHOW.points);
+        this.emit('showDone', { coins: SHOW.coins });
+      }
+    }
+  }
+
   stepStunt(dt) {
     const r = this.rider;
     if (this.wait > 0 && (this.wait -= dt) <= 0) this.leap();
@@ -177,6 +205,7 @@ export class Game {
     const r = this.rider, w = this.world, near = r.x - this.avalanche.x < CLOSE;
     if (this.over || this.active || this.charge < 1) return false;
     if (near || r.state === 'crash') return true;
+    if (w.shows.some(s => s.taken && !s.used && r.x > s.x0 - (s.kind === 'bruell' ? 310 : 260) && r.x < s.x1)) return true;
     if (r.mount === 'glider') return false; // der Flug bringt einen schon über alles hinweg
     if (this.ability === 'rakete') return w.coins.filter(c => !c.taken && c.x > r.x && c.x < r.x + 1000).length >= 6;
     const big = r.mount && r.mount !== 'duck';
@@ -231,12 +260,13 @@ export class Game {
     this.spent = true; // geladen wird erst wieder, wenn der Fahrer danach auf dem Boden steht
     this.active = { kind, left: this.strength.time, time: this.strength.time, next: 0.15 };
     this.stats.powers++;
+    for (const s of this.world.shows) if (s.taken && r.x < s.x1) s.used = true;
     r.invuln = Math.max(r.invuln, 0.8);
     if (r.state === 'crash') r.crashTime = 0; // hilft sofort wieder auf
     this.emit('power', { kind, name: POWERS[kind].name });
     if (kind === 'bruell') {
       this.avalanche.x = Math.min(this.avalanche.x, r.x - ROAR);
-      for (const k of this.world.rocks) if (!k.hit && k.x > r.x - 60 && k.x < r.x + 900) this.smash(k);
+      for (const k of this.world.rocks) if (!k.hit && k.x > r.x - 60 && k.x < r.x + 1200) this.smash(k);
     }
     if (kind === 'mond' && r.state !== 'crash') this.moonJump();
     return true;
@@ -372,6 +402,7 @@ export class Game {
     else if (r.state === 'crash') this.stepCrash(dt);
 
     this.touchVents(from);
+    if (!this.over) this.stepShows();
     if (!this.over) this.touchObjects(dt);
     if (!this.over) this.stepAvalanche(dt);
 
@@ -637,7 +668,7 @@ export class Game {
 
   touchObjects(dt) {
     const r = this.rider, w = this.world, cy = r.y - 26;
-    const pull = { rakete: 170, schirm: 260 }[this.active?.kind] ?? 0, reach = Math.max(40 * this.mods.magnet, pull);
+    const pull = { rakete: 170, schirm: 260, mond: 110 }[this.active?.kind] ?? 0, reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {
       if (c.x > r.x + 300) break;
       if (c.taken) continue;

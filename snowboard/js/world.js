@@ -8,7 +8,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents'];
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows'];
 
 export function createRng(seed) {
   let a = seed >>> 0;
@@ -24,9 +24,11 @@ export function createRng(seed) {
 const smooth = t => t * t * (3 - 2 * t);
 
 export class World {
-  /** course: Eigenheiten einer Map aus maps.js; ohne Angaben entsteht der Schneeberg. */
-  constructor(seed = 1, course = {}) {
-    this.course = course;
+  /** course: Eigenheiten einer Map aus maps.js; ohne Angaben entsteht der Schneeberg. power: Superkraft der Figur, für ihre Paradestrecken. */
+  constructor(seed = 1, course = {}, power = null) {
+    this.course = course; this.power = power;
+    this.nextShowX = power ? 15000 : Infinity;
+    this.lastFlight = -Infinity;
     this.rng = createRng(seed);
     this.base = START_X / STEP; // Index des ersten gespeicherten Punkts
     this.heights = [START_X * START_SLOPE];
@@ -128,6 +130,7 @@ export class World {
 
   pick(x, hard) {
     if (this.intro.length) return this.intro.shift() + 'Segment';
+    if (x > this.nextShowX && x - this.lastFlight > 6500) return 'showSegment';
     if (x > this.nextMountX) return 'mountSegment';
     if (x > this.nextGliderX) return 'gliderSegment';
     if (x > this.nextDuckX) return 'duckSegment';
@@ -242,6 +245,84 @@ export class World {
     this.emit(380, 0.34);
   }
 
+  /** Paradestrecke: Ladesymbol, etwas Anlauf, dann ein Abschnitt, der zur Superkraft passt. Auch ohne sie mit normalen Sprüngen fahrbar. */
+  showSegment(hard) {
+    this.emit(260, 0.32);
+    const show = { x: this.endX, y: this.h - 62, x0: 0, x1: 0, kind: this.power, taken: false, used: false, begun: false, done: false };
+    this.emit(620, 0.34);
+    show.x0 = this.endX;
+    this[`${this.power}Show`](hard);
+    show.x1 = this.endX;
+    this.shows.push(show);
+    this.emit(420, 0.33);
+    this.nextShowX = this.endX + this.range(21000, 27000);
+    for (const k of ['nextMountX', 'nextDuckX']) this[k] = Math.max(this[k], this.endX + 900);
+    this.nextGliderX = Math.max(this.nextGliderX, this.endX + 1500);
+  }
+
+  /** Felsgasse: alle paar Meter ein Fels, dazwischen durchgehend Münzen. */
+  raketeShow() {
+    for (let i = 0; i < 4; i++) {
+      const x = this.endX; this.addRock(x);
+      if (i === 2) { this.emit(60, this.s); this.addRock(this.endX); }
+      this.emit(680, 0.36 + (i % 2) * 0.06);
+      for (let c = x + 90; c < this.endX - 40; c += 52) this.addCoin(c, this.groundAt(c) - 28);
+    }
+  }
+
+  /** Drei Abgründe kurz hintereinander, die Münzen liegen auf Höhe der Eisbrücken. */
+  eisShow(hard) {
+    const missing = RUNOUT - 460 - (this.endX - this.lastLip);
+    if (missing > 0) this.emit(missing + STEP, 0.34);
+    for (let i = 0; i < 3; i++) this.showGap(this.range(180, 220) + 60 * hard, g => { for (let x = g.x0 + 25; x < g.x1 - 10; x += 42) this.addCoin(x, g.y0 + (g.y1 - g.y0) * (x - g.x0) / (g.x1 - g.x0) - 28); }), this.coinLine(this.endX - 430, 8);
+  }
+
+  /** Abgrund mit Absprunghilfe und viel Platz zum Landen. */
+  showGap(width, fill) {
+    this.emit(300, 0.4); this.emit(160, -0.14); this.emit(40, this.s);
+    this.warn(this.endX - 290);
+    this.addGap(width, this.range(45, 75), 0.5);
+    fill?.(this.gaps.at(-1));
+    this.emit(640, 0.34);
+  }
+
+  /** Vorn Felsen; dass die Lawine dabei aufholt, regelt game.js. */
+  bruellShow() {
+    this.emit(330, 0.34);
+    this.addRock(this.endX); this.emit(430, 0.36);
+    this.addRock(this.endX); this.emit(60, this.s); this.addRock(this.endX); // alles in Reichweite des Brüllers
+    this.emit(900, 0.36); this.coinLine(this.endX - 620, 12);
+  }
+
+  /** Zwei Schluchten, darüber eine lange Münzspur in Schirmhöhe. */
+  schirmShow(hard) {
+    const from = this.endX, missing = RUNOUT - 460 - (this.endX - this.lastLip);
+    if (missing > 0) this.emit(missing + STEP, 0.34);
+    const gaps = [];
+    for (let i = 0; i < 2; i++) this.showGap(230 + 50 * hard, g => gaps.push(g));
+    this.emit(400, 0.34);
+    const line = x => { const g = gaps.find(o => x > o.x0 && x < o.x1); return g ? g.y0 + (g.y1 - g.y0) * (x - g.x0) / (g.x1 - g.x0) : this.groundAt(x); };
+    for (let x = from + 200, i = 0; x < this.endX - 100; x += 50, i++) if (i % 10 < 8) this.addCoin(x, line(x) - 205 - Math.sin(i * 0.22) * 55);
+  }
+
+  /** Münzbögen in drei Stockwerken, alle über normaler Sprunghöhe. */
+  mondShow() {
+    const from = this.endX; this.emit(1700, 0.36); this.emit(1900, 0.34);
+    for (let x = from + 150, i = 0; x < this.endX - 500; x += 330, i++) {
+      const high = [190, 270, 345, 270][i % 4];
+      for (let k = 0; k < 7; k++) this.addCoin(x + k * 44, this.groundAt(x + k * 44) - high - Math.sin(k / 6 * Math.PI) * 34);
+    }
+    this.addRock(from + 2100); this.addRock(from + 2160);
+  }
+
+  /** Schießstand: viele Ziele, dazwischen einzelne Felsen. */
+  werferShow() {
+    const from = this.endX; this.emit(1600, 0.35); this.emit(1700, 0.33);
+    for (let x = from + 260, i = 0; x < this.endX - 200; x += 145, i++) {
+      if (i % 7 === 3) this.addRock(x); else this.decor.push({ x, y: this.groundAt(x), kind: i % 2 ? 'snowman' : 'fence', size: 1 });
+    }
+  }
+
   mountSegment() {
     this.emit(260, 0.28);
     this.mounts.push({ x: this.endX, y: this.h, kind: this.nextKind, taken: false });
@@ -264,7 +345,7 @@ export class World {
     this.emit(300, 0.3);
     this.mounts.push({ x: this.endX, y: this.h - 135, kind: 'glider', taken: false });
     for (let i = 1; i < 5; i++) this.addCoin(this.endX - 40 - i * 34, this.groundAt(this.endX - 40 - i * 34) - 120 + i * 22);
-    this.nextGliderX = this.endX + this.range(9000, 14000);
+    this.nextGliderX = this.endX + this.range(9000, 14000); this.lastFlight = this.endX;
     this.nextDuckX = Math.max(this.nextDuckX, this.endX + 1800);
     this.emit(320, 0.32);
   }

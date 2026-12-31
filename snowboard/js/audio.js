@@ -161,6 +161,9 @@ export class Sound {
       }
       case 'trick': [0, 4, 7].forEach((n, i) => { const f = 440 * 2 ** (n / 12); this.tone('triangle', f, f, 0.2, 0.18, i * 0.06); }); break;
       case 'herd': [0, 0.16, 0.3].forEach((d, i) => { this.tone('sawtooth', 620 - i * 40, 330, 0.12, 0.13, d); this.tone('square', 930 - i * 60, 500, 0.1, 0.05, d); }); break;
+      case 'showStart': [0, 4, 7, 12, 16].forEach((n, i) => { const f = 659 * 2 ** (n / 12); this.tone('triangle', f, f, 0.24, 0.17, i * 0.06); }); break;
+      case 'showDone': [0, 4, 7, 12, 7, 12, 16].forEach((n, i) => { const f = 523 * 2 ** (n / 12); this.tone('triangle', f, f, 0.26, 0.2, i * 0.08); }); break;
+      case 'surge': this.burst('lowpass', 300, 1.1, 1); this.tone('sawtooth', 70, 50, 0.9, 0.2); break;
       case 'stuntStart': this.sweep(600, 2400, 0.28, 0.35); break;
       case 'stunt': [0, 5, 9, 12].forEach((n, i) => { const f = 988 * 2 ** (n / 12); this.tone('triangle', f, f, 0.16, 0.15, i * 0.05); }); break;
       case 'charged': [0, 7, 12].forEach((n, i) => { const f = 784 * 2 ** (n / 12); this.tone('sine', f, f, 0.22, 0.18, i * 0.07); }); break;

@@ -86,6 +86,9 @@ export class Renderer {
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
     if (e.type === 'stunt') { say(e.name + '!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 14; i++) this.add(e.x, e.y - 30, (Math.random() - 0.3) * 360 + game.rider.vx * 0.6, -80 - Math.random() * 260, 0.6, 2.5 + Math.random() * 2, i % 3 ? '#ffd94f' : '#fff6cf', 420); }
+    if (e.type === 'showStart') { say('Paradestrecke!', e.used ? `${e.name} hält länger` : `${e.name} ist bereit`, '#ffe066'); this.turbo = Math.max(this.turbo, 0.6); for (let i = 0; i < 18; i++) this.add(e.x, e.y, Math.cos(i / 18 * TAU) * 260 + game.rider.vx * 0.7, Math.sin(i / 18 * TAU) * 260, 0.6, 3 + Math.random() * 2, i % 2 ? '#ffe066' : '#ffffff', 200); }
+    if (e.type === 'surge') { say('Die Lawine holt auf!', 'Brüll sie zurück', '#ffd9d9'); this.shake = 0.6; }
+    if (e.type === 'showDone') { say('Paradestrecke geschafft!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 26; i++) this.add(e.x, e.y - 40, (Math.random() - 0.3) * 460 + game.rider.vx * 0.6, -120 - Math.random() * 340, 0.8, 2.5 + Math.random() * 2.5, ['#ffd94f', '#ffffff', '#ff8fc7'][i % 3], 460); }
     if (e.type === 'gap') say(this.map.gap, `+${e.points}`);
     if (e.type === 'smash') { this.chunks(e.x, e.y); if (e.roar) return; this.shake = 0.3; if (game.active?.kind !== 'werfer') say('Zertrümmert!', `+${e.points}`); }
     if (e.type === 'hit') this.chunks(e.x, e.y);
@@ -120,6 +123,7 @@ export class Renderer {
 
     this.gapsBack(w, pal, cx, viewW, cy, viewH);
     this.decor(w, pal, cx, viewW);
+    this.shows(w, cx, viewW);
     this.terrain(w, pal, cx, viewW, cy, viewH);
     this.objects(w, pal, cx, viewW);
     this.updateTrails(game, dt, board.colors);
@@ -319,6 +323,26 @@ export class Renderer {
   }
 
   at(x, y, fn, rot = 0) { const c = this.c; c.save(); c.translate(x, y); if (rot) c.rotate(rot); fn(c); c.restore(); }
+
+  /** Paradestrecken: schwebendes Ladesymbol und Wimpel am Rand der Strecke. */
+  shows(w, cx, vw) {
+    const c = this.c, seen = x => x > cx - 90 && x < cx + vw + 90, tone = { rakete: '#e8452c', eis: '#49b8e8', bruell: '#3fae5a', schirm: '#e0a526', mond: '#7b5bd6', werfer: '#f07f1f' };
+    for (const s of w.shows) {
+      if (!s.taken && seen(s.x)) this.at(s.x, s.y + Math.sin(this.t * 3) * 6, () => {
+        const k = 1 + Math.sin(this.t * 5) * 0.05, g = c.createRadialGradient(0, 0, 20, 0, 0, 62); g.addColorStop(0, 'rgba(255,244,190,.85)'); g.addColorStop(1, 'rgba(255,244,190,0)');
+        c.fillStyle = g; c.beginPath(); c.arc(0, 0, 62, 0, TAU); c.fill(); art.sprite(c, `power-${s.kind}`, 0.86 * k);
+      });
+      for (let x = s.x0, i = 0; x <= s.x1; x += 210, i++) {
+        const y = seen(x) ? w.groundAt(x) : null;
+        if (y == null) continue;
+        this.at(x, y, () => {
+          c.lineCap = 'round'; c.strokeStyle = '#3a2130'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, 6); c.lineTo(0, -66); c.stroke();
+          const f = Math.sin(this.t * 7 + i) * 4; c.fillStyle = i % 2 ? '#fff8ea' : tone[s.kind]; c.lineWidth = 3; c.lineJoin = 'round';
+          c.beginPath(); c.moveTo(0, -66); c.quadraticCurveTo(-16, -62 + f, -34, -54 + f); c.quadraticCurveTo(-16, -48 + f, 0, -42); c.closePath(); c.fill(); c.stroke();
+        });
+      }
+    }
+  }
 
   decor(w, pal, cx, vw) {
     const c = this.c;
