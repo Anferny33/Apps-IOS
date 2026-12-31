@@ -35,6 +35,7 @@ const COIN_CHARGE = 14;   // auch Münzen und Fahrzeit laden auf, gerechnet in T
 const TIME_CHARGE = 14;   // je Sekunde
 const CLOSE = 600;        // ab hier sitzt die Lawine spürbar im Nacken
 const GLIDE = { height: 185, speed: 640 };
+const MOON_TOP = 380;     // ab hier bremst der Mondsprung den Aufstieg
 const MOON = 0.3;         // Anteil der Schwerkraft beim Mondsprung
 const CARRIES = ['rakete', 'schirm', 'mond']; // tragen weiter, als man sehen kann
 const ROCKET = 900;
@@ -114,6 +115,9 @@ export class Game {
     return (this.ability !== 'bruell' && w.gaps.some(g => !g.ice && g.x1 > r.x && g.x0 < r.x + 800)) || (!big && w.rocks.some(k => !k.hit && k.x > r.x && k.x < r.x + 450));
   }
 
+  /** Tempo, auf das Superkräfte in der Luft beschleunigen: immer schneller als die Lawine. */
+  get airSpeed() { return Math.max(GLIDE.speed, this.avalanche.speed + 60); }
+
   gain(points) {
     if (!this.ability || this.active || this.spent || this.charge >= 1) return;
     this.charge = Math.min(1, this.charge + points / POWERS[this.ability].cost);
@@ -159,12 +163,13 @@ export class Game {
     const a = this.active, r = this.rider;
     if (!a) return this.gain(TIME_CHARGE * dt);
     if (CARRIES.includes(a.kind)) r.rocketed = true;
-    if (a.kind === 'mond' && r.state === 'air') { r.vx = Math.max(r.vx, Math.min(GLIDE.speed, r.vx + 500 * dt)); r.speed = Math.max(r.speed, r.vx); }
+    if (a.kind === 'mond' && r.state === 'air' && !r.ghost) { r.vx = Math.max(r.vx, Math.min(this.airSpeed, r.vx + 900 * dt)); r.speed = Math.max(r.speed, r.vx); }
+    if (a.kind === 'mond' && r.state === 'ground') r.speed = Math.max(r.speed, Math.min(this.airSpeed, r.speed + 900 * dt));
     if (a.kind === 'mond' && !a.up && r.state === 'ground') this.moonJump(); // nach einem Sturz erst aufstehen, dann springen
     if (a.kind === 'schirm') {
       r.invuln = Math.max(r.invuln, 0.3);
       if (r.state === 'ground' || r.state === 'grind') { if (r.state === 'grind') this.endGrind(); this.takeOff(); r.vy -= 420; this.armed = true; }
-      if (r.state === 'air') { r.vx = Math.max(r.vx, Math.min(GLIDE.speed, r.vx + 500 * dt)); r.speed = Math.max(r.speed, r.vx); }
+      if (r.state === 'air') { r.vx = Math.max(r.vx, Math.min(this.airSpeed, r.vx + 900 * dt)); r.speed = Math.max(r.speed, r.vx); }
       if (a.left <= dt) { // erst loslassen, wenn unten Schnee liegt
         for (let t = 0; t <= 1.1; t += 0.05) if (this.world.gapAt(r.x + r.vx * t)) return;
         r.invuln = 1.2;
@@ -270,6 +275,10 @@ export class Game {
     const glide = this.active?.kind === 'schirm' && this.line(r.x);
     if (glide) r.vy = toward(r.vy, glide.k * r.vx + clamp((glide.y - GLIDE.height - r.y) * 4, -620, 260), 3000 * dt);
     else r.vy += this.gravity * dt;
+    if (this.active?.kind === 'mond') { // nicht höher, als die Piste im Bild bleibt
+      const l = this.line(r.x), climb = l.k * r.vx, over = l.y - r.y - MOON_TOP;
+      if (over > 0 && r.vy < climb) r.vy = toward(r.vy, climb, (1500 + over * 25) * dt);
+    }
     r.x += r.vx * dt;
     r.y += r.vy * dt;
     if (r.vy >= 0) r.ghost = false;
@@ -422,7 +431,7 @@ export class Game {
     const ty = this.world.groundAt(tx) ?? gap.y1;
     r.x = Math.min(r.x, gap.x1 - 15);
     r.mount = null; r.herd = false; r.invuln = 1.6; r.ghost = true;
-    r.vx = (tx - r.x) / T; r.vy = (ty - r.y) / T - G * T / 2;
+    r.vx = (tx - r.x) / T; r.vy = (ty - r.y) / T - this.gravity * T / 2;
     r.speed = 380; r.angle = 0; r.spin = 0; r.rot = 0; r.flips = 0;
     r.state = 'air'; r.airTime = 0; r.jumped = true;
     this.emit('dismount', { kind, by: this.ability });

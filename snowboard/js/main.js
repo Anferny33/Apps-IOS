@@ -123,7 +123,7 @@ function updateHud(dt) {
   $('chase').parentElement.classList.toggle('near', lead < 350);
   // Superkraft: Ring füllt sich, während sie wirkt läuft er wieder ab
   const btn = $('power'), live = game.active, ready = game.charge === 1 && !live;
-  const ring = `${Math.round((live ? live.left / POWERS[live.kind].time : game.charge) * 100)}%`;
+  const ring = `${Math.round((live ? Math.max(0.06, live.left / POWERS[live.kind].time) : game.charge) * 100)}%`;
   if (shown.ring !== ring) btn.style.setProperty('--p', shown.ring = ring);
   if (shown.ready !== ready) { shown.ready = ready; btn.disabled = !ready; btn.classList.toggle('ready', ready); }
   btn.classList.toggle('live', !!live); btn.classList.toggle('now', ready && game.goodMoment);

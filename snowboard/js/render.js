@@ -135,7 +135,8 @@ export class Renderer {
     const r = game.rider, w = game.world;
     const gap = w.gapAt(r.x), ground = w.groundAt(r.x) ?? (gap ? lerp(gap.y0, gap.y1, (r.x - gap.x0) / (gap.x1 - gap.x0)) : r.y);
     const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
-    const wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
+    let wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
+    if (this.moon > 0) wantH = Math.max(wantH, alt * 1.38 + 90); // beim Mondsprung bleibt die Piste im Bild
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(2.6));

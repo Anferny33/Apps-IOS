@@ -477,3 +477,28 @@ test('Erkämpfter Vorsprung hält nach der Superkraft eine Weile, aber nicht ewi
   assert.ok(lead(true, 3) > lead(false, 3) + 300, `${lead(true, 3)} ${lead(false, 3)}`);
   const g = hero('rakete'); run(g, 1); g.usePower(); run(g, 40); assert.equal(g.slack, 1000);
 });
+
+test('Gleitschirm und Mondsprung sind schneller als die Lawine', () => {
+  for (const kind of ['schirm', 'mond']) {
+    const g = hero(kind); run(g, 1); g.stats.distance = 4000; g.avalanche.x = g.rider.x - 400; g.usePower(); const lead = g.rider.x - g.avalanche.x;
+    run(g, 5); assert.ok(!g.over && g.rider.x - g.avalanche.x > lead, `${kind} ${g.rider.x - g.avalanche.x}`);
+  }
+});
+
+test('Der Mondsprung bleibt so niedrig, dass die Piste zu sehen ist', () => {
+  let top = 0;
+  for (let seed = 1; seed < 25; seed++) {
+    const g = new Game({ seed, power: 'mond' }); run(g, 8); g.charge = 1; g.avalanche.x = g.rider.x - 900; g.usePower();
+    for (let i = 0; i < 120 * 6 && !g.over; i++) { if (i % 90 === 40) g.press(); else g.release(); g.step(1 / 120); g.drainEvents(); top = Math.max(top, g.line(g.rider.x).y - g.rider.y); }
+  }
+  assert.ok(top > 380 && top < 640, `${top}`);
+});
+
+test('Der Rettungssprung schleudert auch bei Mondschwerkraft niemanden hoch hinaus', () => {
+  let seed = 1, g, gap;
+  for (; !gap; seed++) { g = new Game({ seed, power: 'mond' }); g.world.ensure(60000); gap = g.world.gaps[0]; }
+  Object.assign(g.world, { rocks: [], rails: [], mounts: [] });
+  g.charge = 1; g.rider.x = gap.x0 + 40; g.rider.y = gap.y0 - 10; g.rider.state = 'air'; g.avalanche.x = g.rider.x - 900; g.usePower(); run(g, 0.02); g.fall(gap);
+  let top = 0; run(g, 5, x => { top = Math.max(top, x.line(x.rider.x).y - x.rider.y); return x.rider.state === 'ground'; });
+  assert.ok(!g.over && g.rider.x > gap.x1 && top < 420, `${top}`);
+});
