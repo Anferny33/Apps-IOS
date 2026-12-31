@@ -85,7 +85,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, rescue = false, free = null, map = free ? 'park' : 'berg' } = {}) {
+  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, rescue = false, helmet = false, free = null, map = free ? 'park' : 'berg' } = {}) {
     this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power);
     // Freeride: free = { time: Sekunden oder Infinity }. Keine Lawine, kein Aus; es zählen nur die Tricks.
     this.free = free; this.recent = [];
@@ -95,7 +95,7 @@ export class Game {
     this.time = 0;
     this.trickPoints = 0;
     this.mult = 1;
-    this.comboTime = 0; this.rescue = rescue && !free; this.magnet = false; this.safeUntil = 0; // Items: Rettungssprung dabei, Magnet an, bis wann Abgründe nichts tun
+    this.comboTime = 0; this.rescue = rescue && !free; this.helmet = helmet && !free; this.double = false; this.counted = 0; this.magnet = false; this.safeUntil = 0; // Items: Rettungssprung dabei, Magnet an, bis wann Abgründe nichts tun
     this.boost = 0;
     this.ability = power;
     this.strength = power && powerAt(power, level);
@@ -467,6 +467,12 @@ export class Game {
       if (this.active || this.rider.plunge) return false;
       this.active = { kind: 'rakete', left: 4, time: 4, next: 0.15 }; this.slack = Math.max(this.slack, 1900);
       if (this.rider.state === 'crash') this.rider.crashTime = 0;
+    } else if (id === 'doppel') { if (this.double) return false; this.double = true; this.counted = this.stats.coins; }
+    else if (id === 'pfeife') {
+      const r = this.rider; if (r.mount || r.plunge || r.ghost || !['ground', 'air'].includes(r.state)) return false;
+      if (r.stunt) { r.stunt = null; r.next = null; }
+      const kind = this.time * 120 & 1 ? 'yeti' : 'snowmobile'; r.mount = kind; r.angle = wrap(r.angle); this.armed = false;
+      this.stats.mounts++; this.boost = Math.min(4, this.boost + 0.8); this.trick((MOUNT_NAMES[this.map] ?? MOUNT_NAMES.berg)[kind], 100); this.emit('mount', { kind, from: null });
     } else return false;
     this.emit('item', { id }); return true;
   }
@@ -696,6 +702,7 @@ export class Game {
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
+    if (this.double) { this.stats.coins += this.stats.coins - this.counted; this.counted = this.stats.coins; } // Münz-Verdoppler
     if (!this.over) this.stepAvalanche(dt);
 
     if (r.state === 'ground' && this.comboTime > 0) {
@@ -996,6 +1003,11 @@ export class Game {
       r.state = 'air'; r.airTime = 0; r.jumped = true;
       this.emit('dismount', { kind });
       return;
+    }
+    if (this.helmet) { // ein kleiner Hüpfer statt des Sturzes, die Serie bleibt
+      this.helmet = false; r.invuln = 1.6; r.vy = Math.min(r.vy, 0) * 0.2 - 380; r.vx = Math.max(r.vx, 360); r.speed = Math.max(r.speed, 360);
+      Object.assign(r, { angle: Math.atan(this.world.slopeAt(r.x)), spin: 0, rot: 0, flips: 0, state: 'air', airTime: 0, jumped: true });
+      this.armed = false; this.emit('helmet'); return;
     }
     this.armed = false;
     r.state = 'crash'; r.crashTime = 1.3 * (this.pet === 'husky' ? HELP.crash : 1); r.speed *= 0.55;

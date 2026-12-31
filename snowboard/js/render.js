@@ -56,7 +56,7 @@ export class Renderer {
   }
 
   reset() {
-    this.proud = 0; this.spring = null; this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
+    this.proud = 0; this.spring = null; this.lid = null; this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
     this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.steps = []; this.petJoy = 0; this.petAt = null; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.chute = 0; this.flash = 0;
   }
 
@@ -81,7 +81,8 @@ export class Renderer {
     if (e.type === 'shot') { this.recoil = 1; this.aimBack = e.back; for (let i = 0; i < 6; i++) this.add(e.x - (e.back ? -20 : 20), e.y - 42, (e.back ? 1 : -1) * (80 + Math.random() * 200) + game.rider.vx * 0.6, (Math.random() - 0.5) * 120, 0.5, 3 + Math.random() * 5, 'snow', 0); }
     if (e.type === 'blast') { this.booms.push({ x: e.x, y: e.y, age: 0 }); this.shake = Math.max(this.shake, 0.28); this.puff(e.x, e.y + 10, 12, 320); }
     if (e.type === 'rescue') { say('Rettungssprung!', 'Gerade noch entkommen', '#ffe066'); this.shake = 1; this.turbo = 1; this.puff(e.x, e.y, 60, 620); this.booms.push({ x: e.x, y: e.y - 10, age: 0 }); this.spring = { x: e.x, y: e.y, age: 0 }; }
-    if (e.type === 'item') { say(e.id === 'magnet' ? 'Münzmagnet!' : 'Startrakete!', e.id === 'magnet' ? 'Er hält den ganzen Lauf' : 'Und los!', '#ffe066'); this.turbo = 1; this.puff(e.x, e.y, 24, 320); }
+    if (e.type === 'helmet') { say('Helm sei Dank!', 'Weiter geht’s, nichts passiert', '#8df0ff'); this.shake = 0.5; this.puff(e.x, e.y, 26, 300); this.lid = { x: e.x, y: e.y - 60, vx: game.rider.vx * 0.55, vy: -460, a: 0, age: 0 }; }
+    if (e.type === 'item') { if (e.id !== 'pfeife') say(...{ magnet: ['Münzmagnet!', 'Er hält den ganzen Lauf'], doppel: ['Doppelte Münzen!', 'Den ganzen Lauf lang'], startrakete: ['Startrakete!', 'Und los!'] }[e.id], '#ffe066'); this.turbo = 1; this.puff(e.x, e.y, 24, 320); }
     if (e.type === 'cool' && this.proud <= 0) this.proud = 1.35; // Siegerlächeln in die Kamera
     if (e.type === 'skyUp') { say('Über die Wolken!', 'Tippen trägt dich noch höher', '#8df0ff'); this.turbo = 1; }
     if (e.type === 'cushion') { this.cushionAge = 0; for (let i = 0; i < 9; i++) this.add(e.x + (Math.random() - 0.5) * 70, e.y + 6, (Math.random() - 0.5) * 260 + game.rider.vx * 0.7, 60 + Math.random() * 120, 0.4 + Math.random() * 0.3, 3 + Math.random() * 5, 'snow', -120); }
@@ -494,6 +495,13 @@ export class Renderer {
     this.at(s.x, s.y + 8, () => { c.globalAlpha = Math.min(1, (1.6 - s.age) * 3); c.scale(k * (1.2 - 0.2 * pop), k * pop); c.drawImage(im, -im.width / 2, -im.height); c.globalAlpha = 1; });
   }
 
+  /** Der verbrauchte Schutzhelm fliegt davon. */
+  helmet(dt) {
+    const h = this.lid, im = art.images.helm; if (!h) return;
+    h.age += dt; h.vy += 900 * dt; h.x += h.vx * dt; h.y += h.vy * dt; h.a -= dt * 9; if (h.age > 1.4) { this.lid = null; return; }
+    if (im) this.at(h.x, h.y, () => { const k = 46 / im.width; this.c.scale(k, k); this.c.drawImage(im, -im.width / 2, -im.height / 2); }, h.a);
+  }
+
   /** Luftkissen unter dem Board: pralle Luftringe, die sich beim Tippen aufblähen. */
   airbag(r, dt) {
     this.puffed = clamp((this.puffed ?? 0) + (r.puff > 0 && r.state === 'air' ? dt * 9 : -dt * 5), 0, 1); this.cushionAge = (this.cushionAge ?? 9) + dt;
@@ -722,7 +730,7 @@ export class Renderer {
     if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
     if (r.invuln > 0 && !r.mount && !r.plunge && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt); this.buddy(game, dt);
-    const pivot = big ? 40 : 28; this.airbag(r, dt); this.coil(dt);
+    const pivot = big ? 40 : 28; this.airbag(r, dt); this.coil(dt); this.helmet(dt);
     this.chute = clamp(this.chute + (game.active?.kind === 'schirm' && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
     if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
     c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);

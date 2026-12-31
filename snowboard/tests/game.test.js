@@ -993,3 +993,16 @@ test('Wolken-Surfen: die Rampe trägt jeden auf die erste Wolke, wer springt, ko
     assert.ok(seen.size >= 3 && done && !g.over, `${map} ${speed}: ${seen.size} ${done}`);
   }
 });
+
+test('Schutzhelm: der erste Sturz zählt nicht, der zweite schon', () => {
+  const rocks = [800, 2400].map(x => ({ x, y: x * 0.32, size: 1, hit: false })), g = make({ rocks }); g.helmet = true; g.mult = 3; g.comboTime = 9;
+  const ev = run(g, 12, y => y.stats.crashes); assert.ok(has(ev, 'helmet') && rocks.every(k => k.hit)); assert.equal(g.stats.crashes, 1); assert.equal(ev.filter(e => e.type === 'helmet').length, 1);
+  assert.equal(new Game({ seed: 1, helmet: true, free: { time: 9 } }).helmet, false);
+});
+
+test('Lockpfeife ruft ein großes Reittier, aber nicht, wenn man schon reitet; Verdoppler zählt Münzen doppelt', () => {
+  const g = make(); run(g, 1); assert.ok(g.startItem('pfeife')); assert.ok(['yeti', 'snowmobile'].includes(g.rider.mount)); assert.equal(g.stats.mounts, 1); assert.equal(g.startItem('pfeife'), false);
+  run(g, 3); assert.ok(!g.over && g.rider.mount);
+  const coins = () => [600, 700, 800].map(x => ({ x, y: x * 0.32 - 20, taken: false })), a = make({ coins: coins() }), b = make({ coins: coins() });
+  assert.ok(b.startItem('doppel') && !b.startItem('doppel')); run(a, 4); run(b, 4); assert.equal(a.stats.coins, 3); assert.equal(b.stats.coins, 6);
+});

@@ -1,6 +1,6 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = 'a7eb3b0157af';
+const VERSION = 'f5f5db40161e';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/items.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
@@ -10,7 +10,7 @@ const FILES = [
   'assets/deck-berg.webp', 'assets/ebene-berg.webp', 'assets/deck-vulkan.webp', 'assets/ebene-vulkan.webp', 'assets/deck-wueste.webp', 'assets/ebene-wueste.webp', 'assets/deck-stadt.webp', 'assets/ebene-stadt.webp',
   'assets/huette-berg.webp', 'assets/huette-vulkan.webp', 'assets/huette-wueste.webp', 'assets/huette-stadt.webp',
   'assets/mounts-vulkan.webp', 'assets/mounts-wueste.webp', 'assets/mounts-stadt.webp',
-  'assets/item-rettung.webp', 'assets/item-startrakete.webp', 'assets/item-magnet.webp',
+  'assets/item-rettung.webp', 'assets/item-startrakete.webp', 'assets/item-magnet.webp', 'assets/item-helm.webp', 'assets/item-pfeife.webp', 'assets/item-doppel.webp',
   'assets/pets.webp', 'assets/park-far.webp', 'assets/park-forest.webp', 'assets/park-props.webp',
   'assets/hoch-berg.webp', 'assets/hoch-vulkan.webp', 'assets/hoch-wueste.webp', 'assets/hoch-stadt.webp',
   'assets/secret-berg.webp', 'assets/secret-vulkan.webp', 'assets/secret-wueste.webp', 'assets/secret-stadt.webp',
