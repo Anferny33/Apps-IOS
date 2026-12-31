@@ -22,14 +22,16 @@ const profile = on => on ? unlockAll(loadSave(storage, TEST_KEY)) : loadSave(sto
 let save = profile(test), other = null; // other: der gerade nicht benutzte Spielstand
 let game, screen = 'menu', acc = 0, last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
+// Kommen die Bilder der gewählten Map nicht, fährt man auf einer anderen; die Wahl in `save.map` bleibt gespeichert.
+let missing = false;
 // Ohne die Bilder gibt es nichts zu sehen: erst laden, dann das Startbild zeigen.
 try {
-  (await loadArt(mapOf(save.map)).catch(() => { save = { ...save, map: MAPS[0].id }; return loadArt(MAPS[0]); }))();
+  (await loadArt(mapOf(save.map)).catch(() => { missing = true; return loadArt(MAPS[0]); }))();
 } catch {
   document.getElementById('loading').textContent = 'Die Bilder konnten nicht geladen werden. Prüfe die Verbindung und öffne das Spiel neu.';
   throw new Error('Bilder fehlen');
 }
-const view = new Renderer($('view'), mapOf(save.map)), sound = new Sound();
+const view = new Renderer($('view'), missing ? MAPS[0] : mapOf(save.map)), sound = new Sound();
 sound.setMuted(save.muted);
 
 const board = () => BOARDS.find(b => b.id === save.board), hero = () => HEROES.find(h => h.id === save.hero);
@@ -47,9 +49,17 @@ function newGame() {
   toastTime = 0; $('toast').classList.remove('on');
 }
 
-/** Zur gewählten Map wechseln, sobald ihre Bilder da sind; kommen sie nicht, bleibt die bisherige. */
+/** Was Menü und Shop als ausgewählt zeigen: die gewählte Map, oder die befahrene, wenn jene nicht zu laden war. */
+const shownMap = () => missing ? view.map.id : save.map;
+const sorry = () => {
+  toast(`${mapOf(save.map).name} konnte nicht geladen werden. Bis es klappt, fährst du hier: ${view.map.name}.`);
+  setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 4000);
+};
+
+/** Zur gewählten Map wechseln, sobald ihre Bilder da sind; kommen sie nicht, bleibt vorerst die bisherige. */
 let trip = 0;
 async function travel() {
+  missing = false;
   const map = mapOf(save.map), mine = ++trip;
   const wait = on => { $('start').disabled = on; $('start').textContent = on ? 'Lädt …' : 'Los geht’s'; };
   wait(map !== view.map);
@@ -60,11 +70,21 @@ async function travel() {
     swap(); view.setMap(map); newGame(); stale = true;
   } catch {
     if (mine !== trip) return;
-    persist({ ...save, map: view.map.id }); refresh(); renderShop();
-    toast('Diese Map konnte nicht geladen werden.'); setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 3000);
+    missing = true; refresh(); renderShop(); sorry();
   }
   wait(false);
 }
+/** Im Menü still noch einmal versuchen; ein inzwischen begonnener Lauf wird nicht gestört. */
+async function retry() {
+  if (!missing || screen !== 'menu') return;
+  const map = mapOf(save.map), mine = ++trip;
+  try {
+    const swap = await loadArt(map);
+    if (mine !== trip || screen !== 'menu') return;
+    missing = false; swap(); view.setMap(map); newGame(); refresh();
+  } catch { /* beim nächsten Mal */ }
+}
+addEventListener('online', retry);
 
 function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } }
 
@@ -96,7 +116,7 @@ function refresh() {
   $('test').setAttribute('aria-pressed', test); $('test').textContent = test ? 'Testmodus: alles frei' : 'Testmodus: aus';
   const b = board();
   $('best').textContent = save.best ? `Rekord ${num(save.best)}` : 'Fahr der Lawine davon.';
-  $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero())); $('place').style.backgroundImage = `url(assets/map-${save.map}.webp)`;
+  $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero())); $('place').style.backgroundImage = `url(assets/map-${shownMap()}.webp)`;
   $('power').replaceChildren(emblem(hero().power, 58)); $('power').classList.add('has');
   document.querySelectorAll('[data-purse]').forEach(e => { e.textContent = num(save.coins); });
   document.querySelectorAll('[data-missions]').forEach(ul => renderMissions(ul, save.missions, game.stats));
@@ -118,7 +138,7 @@ function renderShop() {
   const shelf = SHELVES[tab];
   for (const k in SHELVES) $(SHELVES[k].tab).setAttribute('aria-pressed', k === tab);
   $('boards').replaceChildren(...shelf.items.map(b => {
-    const own = save[shelf.own].includes(b.id), on = save[shelf.on] === b.id, el = document.createElement('div');
+    const own = save[shelf.own].includes(b.id), on = (tab === 'maps' ? shownMap() : save[shelf.on]) === b.id, el = document.createElement('div');
     el.className = `board capped ${shelf.look}${on ? ' on' : ''}`;
     const deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), btn = document.createElement('button');
     deck.className = 'deck'; deck.append(...shelf.show(b));
@@ -129,8 +149,9 @@ function renderShop() {
       btn.setAttribute('aria-label', `${b.name} für ${b.price} Münzen kaufen`);
     }
     btn.onclick = () => {
+      if (tab === 'maps') missing = false;
       persist((own ? shelf.select : shelf.buy)(save, b.id));
-      sound.play({ type: own ? 'ui' : 'win' }); refresh(); renderShop(); travel();
+      sound.play({ type: own ? 'ui' : 'win' }); refresh(); renderShop(); if (tab === 'maps') travel();
     };
     el.append(deck, h, p, btn); return el;
   }));
@@ -185,7 +206,7 @@ function showResult() {
 
 function start() { sound.unlock(); sound.play({ type: 'ui' }); newGame(); settled = false; show('run'); }
 function pause() { if (screen === 'run' && !game.over) { show('pause'); refresh(); store(); } }
-function toMenu() { if (updated) return location.reload(); newGame(); refresh(); show('menu'); }
+function toMenu() { if (updated) return location.reload(); newGame(); refresh(); show('menu'); retry(); }
 
 $('start').onclick = start; $('again').onclick = start;
 $('resume').onclick = () => { sound.unlock(); last = 0; show('run'); };
@@ -194,7 +215,7 @@ $('quit').onclick = showResult; $('home').onclick = toMenu;
 $('test').onclick = () => {
   store();
   const next = other ?? profile(!test), muted = save.muted;
-  other = save; test = !test; save = { ...next, muted }; store();
+  other = save; test = !test; save = { ...next, muted }; missing = false; store();
   try { storage.setItem(TEST_ON, test ? '1' : '0'); } catch { /* gilt dann nur bis zum Schließen */ }
   sound.unlock(); sound.play({ type: test ? 'win' : 'ui' }); newGame(); refresh(); travel();
 };
@@ -262,6 +283,7 @@ function frame(now) {
 }
 
 newGame(); refresh(); show('menu'); requestAnimationFrame(frame);
+if (missing) sorry();
 
 if (query.has('debug')) window.pulverjagd = { get game() { return game; }, get screen() { return screen; }, get save() { return save; }, view };
 // Neue Version: beim Zurückkehren suchen, aber nie einen Lauf dafür unterbrechen.

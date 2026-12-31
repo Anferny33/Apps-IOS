@@ -76,6 +76,7 @@ h2.big { font-size: 32px; font-weight: 900; font-style: italic; line-height: 1; 
 .hint { left: calc(50% + 44px); bottom: calc(var(--b) + 8px); background: var(--ink); color: #fff; padding: 9px 18px; border-radius: 8px; font-size: 20px; white-space: nowrap; }
 .toast { z-index: 5; pointer-events: none; left: calc(50% + 44px); max-width: calc(100% - 200px); bottom: calc(var(--b) + 8px); background: var(--paper); color: #00686c; padding: 6px 14px; border-radius: 8px; font-size: 17px; width: max-content; }
 .hint.on, .toast.on { opacity: 1; }
+body[data-screen=menu] .toast { left: 50%; bottom: calc(var(--b) + 66px); }
 body[data-screen=pause] :is(.hint, .toast) { visibility: hidden; }
 
 /* Pause, Ergebnis, Boards */
