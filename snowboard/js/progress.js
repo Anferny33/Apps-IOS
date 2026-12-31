@@ -1,4 +1,4 @@
-// Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards.
+// Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards, Figuren.
 const KEY = 'pulverjagd.v1';
 
 export const BOARDS = [
@@ -7,6 +7,13 @@ export const BOARDS = [
   { id: 'magnet', name: 'Goldrausch', price: 350, perk: 'Zieht Münzen an', colors: ['#f4a300', '#5b2a86'], mods: { magnet: 2.4 } },
   { id: 'feder', name: 'Bergziege', price: 700, perk: 'Springt höher und dreht schneller', colors: ['#7b2cbf', '#80ffdb'], mods: { jump: 1.12, flip: 1.1 } },
   { id: 'blitz', name: 'Nordlicht', price: 1200, perk: 'Mehr Tempo, Serien halten länger', colors: ['#0b132b', '#5bf0b8'], mods: { speed: 1.08, combo: 1.4 } },
+];
+
+// look: Kürzel der gemalten Einzelteile im Bildbogen; scarf: zwei Schalfarben
+export const HEROES = [
+  { id: 'kind', name: 'Rotmütze', price: 0, power: 'rakete', look: '', perk: 'Raketenschub: ein paar Sekunden Höchsttempo', scarf: ['#d23c50', '#fff1e2'] },
+  { id: 'eis', name: 'Eisprinzessin', price: 500, power: 'eis', look: 'ice-', perk: 'Eisbrücke: Abgründe frieren zu, Felsen zerspringen', scarf: ['#8a63c9', '#dff8ff'] },
+  { id: 'yeti', name: 'Yeti-Kind', price: 900, power: 'bruell', look: 'kid-', perk: 'Brüller: wirft die Lawine ein Stück zurück', scarf: ['#f07f1f', '#ffe9a8'] },
 ];
 
 // Jede Aufgabe gilt für einen einzelnen Lauf. goals wächst mit der Anzahl erledigter Aufgaben.
@@ -19,8 +26,9 @@ const MISSIONS = {
   grind: { goals: [20, 40, 70, 110, 160, 220], stat: 'grind', text: g => `Grinde insgesamt ${g} m` },
   mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Reite ${g === 1 ? 'einen' : g} Yeti${g === 1 ? '' : 's'} oder Schneemobil${g === 1 ? '' : 'e'}` },
   marmots: { goals: [1, 2, 2, 3, 4, 5], stat: 'marmots', text: g => `Rutsche auf ${n(g, 'einem Murmeltier', 'Murmeltieren')}` },
-  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} mit Yeti oder Schneemobil` },
+  smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} im Ritt oder mit Superkraft` },
   gaps: { goals: [1, 2, 3, 5, 7, 10], stat: 'gaps', text: g => `Überquere ${n(g, 'einen Abgrund', 'Abgründe')}` },
+  powers: { goals: [1, 1, 2, 3, 4, 5], stat: 'powers', text: g => `Setze deine Superkraft ${g === 1 ? 'einmal' : `${g}-mal`} ein` },
   maxMult: { goals: [3, 4, 6, 8, 10, 10], stat: 'maxMult', text: g => `Erreiche Multiplikator ×${g}` },
   cleanRun: { goals: [200, 400, 700, 1000, 1500, 2000], stat: 'cleanRun', text: g => `Fahre ${g} m ohne Sturz` },
 };
@@ -42,7 +50,7 @@ function newMission(level, taken) {
 }
 
 const defaults = () => ({
-  coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], muted: false,
+  coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], powerSeen: false, muted: false,
   missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
 });
 
@@ -57,6 +65,9 @@ export function loadSave(storage) {
   s.muted = raw.muted === true;
   if (Array.isArray(raw.owned)) s.owned = BOARDS.filter((b, i) => i === 0 || raw.owned.includes(b.id)).map(b => b.id);
   if (s.owned.includes(raw.board)) s.board = raw.board;
+  if (Array.isArray(raw.heroes)) s.heroes = HEROES.filter((h, i) => i === 0 || raw.heroes.includes(h.id)).map(h => h.id);
+  if (s.heroes.includes(raw.hero)) s.hero = raw.hero;
+  s.powerSeen = raw.powerSeen === true;
   const ok = Array.isArray(raw.missions) && raw.missions.length === 3
     && raw.missions.every(m => m && Object.hasOwn(MISSIONS, m.type) && count(m.goal) > 0)
     && new Set(raw.missions.map(m => m.type)).size === 3;
@@ -93,4 +104,14 @@ export function buyBoard(save, id) {
 
 export function selectBoard(save, id) {
   return save.owned.includes(id) ? { ...save, board: id } : save;
+}
+
+export function buyHero(save, id) {
+  const h = HEROES.find(x => x.id === id);
+  if (!h || save.heroes.includes(id) || save.coins < h.price) return save;
+  return { ...save, coins: save.coins - h.price, heroes: [...save.heroes, id], hero: id };
+}
+
+export function selectHero(save, id) {
+  return save.heroes.includes(id) ? { ...save, hero: id } : save;
 }

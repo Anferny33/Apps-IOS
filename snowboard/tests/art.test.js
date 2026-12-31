@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ATLAS } from '../js/atlas.js';
 import * as art from '../js/art.js';
 import { POSES } from '../js/pose.js';
-import { BOARDS } from '../js/progress.js';
+import { BOARDS, HEROES } from '../js/progress.js';
 
 /** Zeichenfläche, die nur mitschreibt, welche Ausschnitte benutzt werden. */
 function recorder() {
@@ -22,9 +22,12 @@ test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
   for (const [i, name] of Object.keys(POSES).entries()) {
     const neck = art.rider(c, POSES[name], { board: BOARDS[i % BOARDS.length].id, seated: name === 'sit' });
     assert.ok(Number.isFinite(neck.x) && Number.isFinite(neck.y), name);
+    for (const h of HEROES) art.rider(c, POSES[name], { ...h, rocket: i * 0.05 });
   }
   for (let i = 0; i < 12; i++) assert.ok(art.marmot(c, i * 0.37 - 2) < 0);
   art.herd(c, 1, 0.3); art.sprite(c, 'marmotBall');
+  for (const h of HEROES) art.sprite(c, `power-${h.power}`);
+  art.iceBridge(c, { x0: 0, y0: 0, x1: 200, y1: 90 }, 0.5);
   art.yeti(c, null, 1); art.snowmobile(c, 1);
   for (const f of ['cabin', 'snowman', 'fence', 'warning']) art[f](c);
   for (let i = 0; i < 4; i++) { art.sprite(c, `puff${i}`); art.sprite(c, `cloud${i}`); }

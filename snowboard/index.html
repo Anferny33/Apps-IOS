@@ -29,6 +29,7 @@
       <div id="combo" class="combo"><span id="mult">×1</span><i id="comboBar"></i></div>
       <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
     </div>
+    <button id="power" class="power" aria-label="Superkraft" disabled></button>
     <p id="hint" class="hint"></p>
     <p id="toast" class="toast"></p>
   </div>
@@ -36,14 +37,15 @@
   <main id="menu" class="screen" data-on="menu">
     <header>
       <h1>Pulver&shy;jagd</h1>
-      <p class="best" id="best"></p>
+      <p class="best"><span id="best"></span><span class="coin"></span><span data-purse></span></p>
     </header>
     <section class="card capped">
       <h2>Aufgaben für diesen Lauf</h2>
       <ul class="missions" data-missions></ul>
     </section>
     <nav>
-      <button class="ghost" id="toShop"><span class="swatch" id="swatch"></span>Boards<em><span class="coin"></span><span data-purse></span></em></button>
+      <button class="ghost" id="toHeroes"><span class="swatch" id="face"></span>Figuren</button>
+      <button class="ghost" id="toShop"><span class="swatch" id="swatch"></span>Boards</button>
       <button class="round" data-mute aria-label="Ton"></button>
       <button class="go capped" id="start">Los geht’s</button>
     </nav>
@@ -82,7 +84,7 @@
   <section id="shop" class="screen sheet" data-on="shop">
     <div class="shophead">
       <button class="ghost" id="back">Zurück</button>
-      <h2 class="big">Boards</h2>
+      <div class="tabs"><button id="tabHeroes">Figuren</button><button id="tabBoards">Boards</button></div>
       <div class="purse"><span class="coin"></span><span data-purse></span></div>
     </div>
     <div class="boards" id="boards"></div>

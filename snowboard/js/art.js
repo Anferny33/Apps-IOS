@@ -55,41 +55,47 @@ export function coin(c, t) {
 
 function part(c, name, x, y, a, mirror = 1) { c.save(); c.translate(x, y); c.rotate(a); c.scale(mirror, 1); sprite(c, name); c.restore(); }
 
-function arm(c, x, y, up, low, k) {
-  const L = ATLAS.upper.end[1], ex = x - Math.sin(up) * L, ey = y + Math.cos(up) * L;
-  part(c, 'fore' + k, ex, ey, low, k ? -1 : 1); part(c, 'upper' + k, x, y, up);
+function arm(c, x, y, up, low, k, look) {
+  const L = ATLAS[look + 'upper'].end[1], ex = x - Math.sin(up) * L, ey = y + Math.cos(up) * L;
+  part(c, look + 'fore' + k, ex, ey, low, k ? -1 : 1); part(c, look + 'upper' + k, x, y, up);
 }
 
-function limb(c, hx, hy, fx, fy, turn, bend, k, mirror) {
-  const [bx, by] = ATLAS.boot.ankle, ax = fx + (bx * mirror) * Math.cos(turn) - by * Math.sin(turn), ay = fy + bx * mirror * Math.sin(turn) + by * Math.cos(turn);
+function limb(c, hx, hy, fx, fy, turn, bend, k, mirror, look) {
+  const [bx, by] = ATLAS[look + 'boot'].ankle, ax = fx + (bx * mirror) * Math.cos(turn) - by * Math.sin(turn), ay = fy + bx * mirror * Math.sin(turn) + by * Math.cos(turn);
   const l = leg(hx, hy, ax, ay, bend);
-  part(c, 'shin' + k, l.kx, l.ky, l.shin); part(c, 'boot' + k, fx, fy, turn, mirror); part(c, 'thigh' + k, hx, hy, l.thigh);
+  part(c, look + 'shin' + k, l.kx, l.ky, l.shin); part(c, look + 'boot' + k, fx, fy, turn, mirror); part(c, look + 'thigh' + k, hx, hy, l.thigh);
 }
 
-export const stripes = [[1, '#3a2130', []], [0.74, '#d23c50', []], [0.74, '#fff1e2', [0.4, 0.62]]];
+export const stripes = ([a, b] = ['#d23c50', '#fff1e2']) => [[1, '#3a2130', []], [0.74, a, []], [0.74, b, [0.4, 0.62]]];
 
 /**
  * p: Gelenkwerte aus pose.js; board: Kennung des Boards oder null; seated: beide Schuhe zeigen nach vorn.
+ * look und scarf kommen aus HEROES; rocket: Zeit für die flackernde Flamme oder null.
  * Gibt den Hals zurück, dort beginnt der Schal.
  */
-export function rider(c, p = POSES.ride, { board = null, seated = false } = {}) {
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, rocket = null } = {}) {
   if (board) sprite(c, `board-${board}`);
   const deck = board ? -3.4 : 0, hx = p.hx, hy = p.hy + deck, back = seated ? 1 : -1, bend = seated ? -1 : 1;
-  const T = ATLAS.torso, cs = Math.cos(p.torso), sn = Math.sin(p.torso);
+  const T = ATLAS[look + 'torso'], cs = Math.cos(p.torso), sn = Math.sin(p.torso);
   const on = ([x, y]) => [hx + x * cs - y * sn, hy + x * sn + y * cs];
-  arm(c, ...on(T.front), p.fu, p.fl, '2');
-  limb(c, hx + 3.6, hy - 1, p.fx, p.fy + deck, p.fa, -1, '2', 1);
-  limb(c, hx - 3.6, hy - 1, p.rx, p.ry + deck, p.ra, bend, '', back);
-  part(c, 'torso', hx, hy, p.torso);
+  if (rocket != null) { // Raketenrucksack, schräg nach hinten unten gerichtet
+    c.save(); c.translate(...on([-19, -11])); c.rotate(p.torso + 0.85); c.scale(1.35, 1.35);
+    const f = 0.9 + Math.sin(rocket * 61) * 0.14, [nx, ny] = ATLAS.rocket.nozzle;
+    c.save(); c.translate(nx, ny - 2); c.scale(f * 1.25, f * 1.7); sprite(c, `flame${Math.floor(rocket * 22) & 1}`); c.restore(); sprite(c, 'rocket'); c.restore();
+  }
+  arm(c, ...on(T.front), p.fu, p.fl, '2', look);
+  limb(c, hx + 3.6, hy - 1, p.fx, p.fy + deck, p.fa, -1, '2', 1, look);
+  limb(c, hx - 3.6, hy - 1, p.rx, p.ry + deck, p.ra, bend, '', back, look);
+  part(c, look + 'torso', hx, hy, p.torso);
   const [nx, ny] = on(T.neck);
   c.save(); c.translate(nx, ny); c.rotate(p.torso + p.head * 0.5);
-  for (const [w, col, dash] of stripes) { // Schalwickel
+  for (const [w, col, dash] of stripes(scarf)) { // Schalwickel
     c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 6.4)); c.strokeStyle = col; c.lineWidth = w * 7.6;
     c.beginPath(); c.moveTo(-6.6, -0.5); c.quadraticCurveTo(0, 5, 7.4, 0.5); c.stroke();
   }
   c.setLineDash([]); c.restore();
-  part(c, 'head', nx + 0.4, ny + 0.4, p.torso * 0.35 + p.head);
-  arm(c, ...on(T.rear), p.ru, p.rl, '');
+  part(c, look + 'head', nx + 0.4, ny + 0.4, p.torso * 0.35 + p.head);
+  arm(c, ...on(T.rear), p.ru, p.rl, '', look);
   return { x: nx - 6.5, y: ny + 0.5 };
 }
 
@@ -120,4 +126,11 @@ export function herd(c, t, slope) {
     const hop = Math.max(0, Math.sin(t * 6 + dx)) * 4, y = dx * slope;
     shadow(c, dx, y, 17 * k); c.save(); c.translate(dx, y - hop); sprite(c, name, k * m, k * (1 + Math.sin(t * 6 + dx) * 0.02)); c.restore();
   }
+}
+
+/** Eisbrücke über einen Abgrund; grow läuft von 0 bis 1. */
+export function iceBridge(c, g, grow) {
+  const a = Math.atan2(g.y1 - g.y0, g.x1 - g.x0), len = Math.hypot(g.x1 - g.x0, g.y1 - g.y0) + 28;
+  c.save(); c.translate(g.x0, g.y0); c.rotate(a); c.translate(-14, 1); sprite(c, 'icebridge', len / ATLAS.icebridge.end[0] * grow, 0.85); c.restore();
+  for (const [x, y, s] of [[g.x0 - 16, g.y0 + 3, 0.8], [g.x1 + 18, g.y1 + 3, -0.9]]) { c.save(); c.translate(x, y); sprite(c, 'crystals', s * grow, Math.abs(s) * grow); c.restore(); }
 }

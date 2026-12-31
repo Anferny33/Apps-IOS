@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard } from '../js/progress.js';
+import { POWERS } from '../js/game.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero } from '../js/progress.js';
 
 const mem = (init = {}) => ({ d: { ...init }, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); } });
 const stats = (o = {}) => ({ distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, ...o });
@@ -85,4 +86,30 @@ test('Es gibt eine Aufgabe für Murmeltiere, und sie zählt nur Murmeltiere', ()
   assert.match(missionText(m), /Murmeltier/);
   assert.equal(missionProgress(m, { mounts: 5, marmots: 1 }).done, false);
   assert.equal(missionProgress(m, { mounts: 0, marmots: 2 }).done, true);
+});
+
+test('Figuren freischalten und auswählen', () => {
+  const h = HEROES[1], s = loadSave(mem());
+  assert.equal(HEROES.length, 3); assert.equal(HEROES[0].price, 0); assert.equal(s.hero, HEROES[0].id);
+  assert.equal(buyHero(s, h.id), s, 'zu teuer');
+  const rich = { ...s, coins: h.price + 5 }, b = buyHero(rich, h.id);
+  assert.equal(b.coins, 5); assert.equal(b.hero, h.id); assert.deepEqual(b.heroes, [HEROES[0].id, h.id]);
+  assert.equal(buyHero({ ...b, coins: 9999 }, h.id).coins, 9999, 'nicht doppelt bezahlen');
+  assert.equal(selectHero(b, HEROES[0].id).hero, HEROES[0].id);
+  assert.equal(selectHero(s, HEROES[2].id), s, 'nicht im Besitz');
+  const m = mem(); writeSave(m, b); assert.deepEqual(loadSave(m), b);
+});
+
+test('Ein Spielstand ohne Figuren bleibt erhalten und startet mit der ersten', () => {
+  const m = mem(), s = loadSave(m); s.coins = 321; s.best = 9; delete s.hero; delete s.heroes; delete s.powerSeen; writeSave(m, s);
+  const l = loadSave(m);
+  assert.equal(l.coins, 321); assert.equal(l.best, 9); assert.equal(l.hero, HEROES[0].id); assert.deepEqual(l.heroes, [HEROES[0].id]);
+  writeSave(m, { ...l, hero: 'gibtsnicht', heroes: 'nix' });
+  assert.equal(loadSave(m).hero, HEROES[0].id);
+});
+
+test('Jede Figur hat eine Superkraft, die das Spiel kennt', () => {
+  assert.equal(new Set(HEROES.map(h => h.power)).size, 3);
+  for (const h of HEROES) assert.ok(POWERS[h.power] && h.name && h.perk && h.scarf.length === 2);
+  assert.match(missionText({ type: 'powers', goal: 2 }), /Superkraft/);
 });

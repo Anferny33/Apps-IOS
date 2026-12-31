@@ -112,3 +112,11 @@ test('Murmeltiere kommen öfter als große Reittiere und stehen auf freiem Boden
   }
   assert.ok(small > big, `${small} gegen ${big}`);
 });
+
+test('Ein vereister Abgrund bleibt auch nach dem Aufräumen lückenlos', () => {
+  const w = built(1), gap = w.gaps[2];
+  w.trim(gap.x0 - 700); w.freeze(gap); w.freeze(gap);
+  let last = w.groundAt(gap.x0);
+  for (let x = gap.x0; x <= gap.x1 + 40; x += 5) { const y = w.groundAt(x); assert.ok(y != null && Math.abs(y - last) < 12, `${x}`); last = y; }
+  assert.ok(Math.abs(w.groundAt(gap.x0) - gap.y0) < 0.01 && Math.abs(w.groundAt(gap.x1) - gap.y1) < 0.01);
+});

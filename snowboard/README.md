@@ -4,11 +4,12 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 
 **Installieren:** Seite in Safari öffnen, Teilen-Symbol, „Zum Home-Bildschirm“. Danach läuft das Spiel im Vollbild und ohne Netz.
 
-**Steuern:** Tippen springt. In der Luft halten dreht einen Backflip, vor der Landung loslassen. Am Computer geht auch die Leertaste.
+**Steuern:** Tippen springt. In der Luft halten dreht einen Backflip, vor der Landung loslassen. Am Computer geht auch die Leertaste. Tricks laden die Superkraft auf; ist der Ring um das Symbol unten links voll, löst ein Tipp darauf sie aus (Computer: E oder Umschalttaste).
 
 ## Entwickeln
 - Lokal starten: `python3 -m http.server` in diesem Ordner. Mit `?debug` ohne Offline-Cache, mit `?seed=5` immer dieselbe Strecke.
 - Testen: `npm test`
 - Nach jeder Änderung `npm run stamp`, damit installierte Apps die neue Version laden.
 - Grafik: `assets/*.webp` und `js/atlas.js` entstehen mit `python3 tools/build-art.py <Ordner>` aus den großen Bildbögen (mit Higgsfield erzeugt, liegen nicht im Repo). Licht, Board, Schal, Schnee und Tageszeiten zeichnet `js/render.js` live dazu. Die Figur besteht aus Einzelteilen, ihre Haltungen und Federung stehen in `js/pose.js`. Abend und Nacht haben eigene Berg- und Waldbilder, die beim Bauen durch die Tönung aus `render.js` geteilt werden (Werte dort und in `build-art.py` gleich halten).
-- Spielgefühl einstellen: Konstanten oben in `js/game.js`, Strecke in `js/world.js`, Aufgaben und Boards in `js/progress.js`.
+- Spielgefühl einstellen: Konstanten oben in `js/game.js`, Strecke in `js/world.js`, Aufgaben, Boards und Figuren in `js/progress.js`.
+- Neue Figur: Eintrag in `HEROES` (`js/progress.js`) mit Kürzel `look`, gleichnamige Einzelteile in `tools/build-art.py`, Superkraft in `POWERS` (`js/game.js`).

@@ -1,9 +1,9 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
-import { Game } from './game.js';
-import { loadArt, sprite } from './art.js';
+import { Game, POWERS } from './game.js';
+import { loadArt, sprite, rider } from './art.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard } from './progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero } from './progress.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 120;
@@ -24,7 +24,7 @@ try { await loadArt(); } catch {
 const view = new Renderer($('view')), sound = new Sound();
 sound.setMuted(save.muted);
 
-const board = () => BOARDS.find(b => b.id === save.board);
+const board = () => BOARDS.find(b => b.id === save.board), hero = () => HEROES.find(h => h.id === save.hero);
 // Während eines Laufs wird er so gespeichert, als wäre er jetzt zu Ende. Beendet iOS die
 // pausierte App, bleibt alles erhalten; fährt man weiter, überschreibt der Endstand das.
 let settled = true;
@@ -33,7 +33,7 @@ const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods });
+  game = new Game({ seed, board: board().mods, power: hero().power });
   view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
 }
@@ -52,42 +52,55 @@ function renderMissions(ul, missions, stats, forceDone = []) {
   }));
 }
 
-/** Gemaltes Board aus dem Bildbogen, Breite in CSS-Pixeln. */
-function boardPicture(id, width) {
-  const cv = document.createElement('canvas'), dpr = Math.min(3, devicePixelRatio || 1), k = width * dpr / 82;
-  cv.width = Math.round(width * dpr); cv.height = Math.round(10 * k); cv.style.width = `${width}px`; cv.style.height = `${10 * k / dpr}px`;
-  const c = cv.getContext('2d'); c.scale(k, k); c.translate(41, 9); sprite(c, `board-${id}`);
+/** Kleines Bild aus dem Bildbogen: Breite in CSS-Pixeln, Ausschnitt in Spieleinheiten mit Ursprung (ox, oy). */
+function picture(width, uw, uh, ox, oy, paint) {
+  const cv = document.createElement('canvas'), dpr = Math.min(3, devicePixelRatio || 1), k = width * dpr / uw;
+  cv.width = Math.round(width * dpr); cv.height = Math.round(uh * k); cv.style.width = `${width}px`; cv.style.height = `${uh * k / dpr}px`;
+  const c = cv.getContext('2d'); c.scale(k, k); c.translate(ox, oy); paint(c);
   return cv;
 }
+const boardPicture = (id, width) => picture(width, 82, 10, 41, 9, c => sprite(c, `board-${id}`));
+const emblem = (power, width) => picture(width, 66, 66, 33, 33, c => sprite(c, `power-${power}`));
+const facePicture = h => picture(30, 30, 30, 14, 27, c => sprite(c, `${h.look}head`));
+function heroPicture(h) { const cv = picture(150, 72, 72, 38, 70, c => rider(c, undefined, h)); cv.style.width = 'auto'; cv.style.height = ''; return cv; }
 
 function refresh() {
   const b = board();
   $('best').textContent = save.best ? `Rekord ${num(save.best)}` : 'Fahr der Lawine davon.';
-  $('swatch').replaceChildren(boardPicture(b.id, 58));
+  $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero()));
+  $('power').replaceChildren(emblem(hero().power, 58)); $('power').classList.add('has');
   document.querySelectorAll('[data-purse]').forEach(e => { e.textContent = num(save.coins); });
   document.querySelectorAll('[data-missions]').forEach(ul => renderMissions(ul, save.missions, game.stats));
   document.querySelectorAll('[data-mute]').forEach(e => {
     e.setAttribute('aria-label', save.muted ? 'Ton einschalten' : 'Ton ausschalten');
-    e.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/>${save.muted ? '<path d="m16 9 5 6m0-6-5 6" fill="none" stroke="#d1345b" stroke-width="2.2" stroke-linecap="round"/>' : '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#16224c" stroke-width="2" stroke-linecap="round"/>'}</svg>`;
+    e.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/>${save.muted ? '<path d="m16 9 5 6m0-6-5 6" fill="none" stroke="#d1345b" stroke-width="2.2" stroke-linecap="round"/>' : '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#3a2130" stroke-width="2" stroke-linecap="round"/>'}</svg>`;
   });
 }
 
+let tab = 'heroes';
 function renderShop() {
-  $('boards').replaceChildren(...BOARDS.map(b => {
-    const own = save.owned.includes(b.id), on = save.board === b.id, el = document.createElement('div');
-    el.className = `board capped${on ? ' on' : ''}`;
+  const heroes = tab === 'heroes';
+  $('tabHeroes').setAttribute('aria-pressed', heroes); $('tabBoards').setAttribute('aria-pressed', !heroes);
+  $('boards').replaceChildren(...(heroes ? HEROES : BOARDS).map(b => {
+    const own = (heroes ? save.heroes : save.owned).includes(b.id), on = (heroes ? save.hero : save.board) === b.id, el = document.createElement('div');
+    el.className = `board capped${heroes ? ' hero' : ''}${on ? ' on' : ''}`;
     const deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), btn = document.createElement('button');
-    deck.className = 'deck'; deck.append(boardPicture(b.id, 160));
+    deck.className = 'deck';
+    if (heroes) { const body = heroPicture(b); body.className = 'body'; deck.append(body, emblem(b.power, 58)); } else deck.append(boardPicture(b.id, 160));
     h.textContent = b.name; p.textContent = b.perk;
     if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; }
     else {
       const c = document.createElement('span'); c.className = 'coin'; btn.append(c, num(b.price)); btn.disabled = save.coins < b.price;
       btn.setAttribute('aria-label', `${b.name} für ${b.price} Münzen kaufen`);
     }
-    btn.onclick = () => { persist(own ? selectBoard(save, b.id) : buyBoard(save, b.id)); sound.play({ type: own ? 'ui' : 'win' }); refresh(); renderShop(); };
+    btn.onclick = () => {
+      persist(heroes ? (own ? selectHero : buyHero)(save, b.id) : (own ? selectBoard : buyBoard)(save, b.id));
+      sound.play({ type: own ? 'ui' : 'win' }); refresh(); renderShop();
+    };
     el.append(deck, h, p, btn); return el;
   }));
 }
+function openShop(which) { tab = which; sound.play({ type: 'ui' }); renderShop(); $('boards').scrollLeft = 0; show('shop'); }
 
 function toast(text) { $('toast').textContent = text; $('toast').classList.add('on'); toastTime = 2.2; }
 
@@ -101,6 +114,12 @@ function updateHud(dt) {
   $('comboBar').style.setProperty('--p', `${game.comboTime / (game.comboMax || 1) * 100}%`);
   $('chase').style.width = `${Math.max(0, Math.min(1, 1 - lead / 1050)) * 100}%`;
   $('chase').parentElement.classList.toggle('near', lead < 350);
+  // Superkraft: Ring füllt sich, während sie wirkt läuft er wieder ab
+  const btn = $('power'), live = game.active, ready = game.charge === 1 && !live;
+  const ring = `${Math.round((live ? live.left / POWERS[live.kind].time : game.charge) * 100)}%`;
+  if (shown.ring !== ring) btn.style.setProperty('--p', shown.ring = ring);
+  if (shown.ready !== ready) { shown.ready = ready; btn.disabled = !ready; btn.classList.toggle('ready', ready); }
+  btn.classList.toggle('live', !!live);
   if (toastTime > 0 && (toastTime -= dt) <= 0) $('toast').classList.remove('on');
   save.missions.forEach(m => { if (!doneToasts.has(m) && missionProgress(m, s).done) { doneToasts.add(m); toast(`Geschafft: ${missionText(m)}`); sound.play({ type: 'win' }); } });
   // Kurze Anleitung, bis der erste Lauf vorbei ist
@@ -110,6 +129,7 @@ function updateHud(dt) {
     if (x < 1000) hint = 'Tippen: springen';
     else if (x < 2500) hint = s.flips ? '' : 'In der Luft halten: Backflip. Zum Landen loslassen.';
   }
+  if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
   if (toastTime > 0) hint = '';
   if (hint) $('hint').textContent = hint;
   $('hint').classList.toggle('on', !!hint);
@@ -136,13 +156,17 @@ $('start').onclick = start; $('again').onclick = start;
 $('resume').onclick = () => { sound.unlock(); last = 0; show('run'); };
 $('pause').onclick = pause;
 $('quit').onclick = showResult; $('home').onclick = toMenu;
-$('toShop').onclick = () => { sound.play({ type: 'ui' }); renderShop(); show('shop'); };
+$('toShop').onclick = $('tabBoards').onclick = () => openShop('boards');
+$('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('back').onclick = toMenu;
 document.querySelectorAll('[data-mute]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, muted: !save.muted }); sound.setMuted(save.muted); refresh(); }; });
 
 // ---- Eingabe: der erste Finger zählt, weitere werden ignoriert ----
 
 let pointer = null;
+// Sofort beim Berühren auslösen, auch wenn ein anderer Finger gerade den Backflip hält
+function power() { if (screen === 'run' && game.usePower() && !save.powerSeen) persist({ ...save, powerSeen: true }); }
+$('power').addEventListener('pointerdown', power); $('power').addEventListener('click', e => { if (e.detail === 0) power(); }); // nur Tastatur und VoiceOver
 addEventListener('pointerdown', e => {
   if (screen !== 'run' || pointer !== null || e.target.closest?.('button')) return;
   pointer = e.pointerId; game.press();
@@ -153,6 +177,7 @@ addEventListener('pointercancel', lift);
 addEventListener('pointerup', () => sound.unlock());
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') return screen === 'pause' ? $('resume').click() : pause();
+  if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') return power();
   if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
   if (screen === 'run') { e.preventDefault(); if (!e.repeat) game.press(); }
 });
@@ -190,7 +215,7 @@ function frame(now) {
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }
   const live = screen === 'run' || screen === 'menu' ? dt : 0;
-  view.draw(game, live, board(), screen === 'menu' ? 'menu' : 'run');
+  view.draw(game, live, board(), screen === 'menu' ? 'menu' : 'run', hero());
 }
 
 newGame(); refresh(); show('menu'); requestAnimationFrame(frame);

@@ -62,7 +62,15 @@ export class World {
   }
 
   gapAt(x) {
-    return this.gaps.find(g => x > g.x0 && x < g.x1) ?? null;
+    return this.gaps.find(g => !g.ice && x > g.x0 && x < g.x1) ?? null;
+  }
+
+  /** Abgrund mit einer Eisbrücke schließen. */
+  freeze(g) {
+    if (g.ice) return;
+    g.ice = true;
+    const i0 = Math.round(g.x0 / STEP) - this.base, i1 = Math.round(g.x1 / STEP) - this.base, k = (g.y1 - g.y0) / (g.x1 - g.x0);
+    for (let i = Math.max(0, i0 + 1); i < i1; i++) { this.heights[i] = g.y0 + k * (i - i0) * STEP; this.slopes[i] = k; }
   }
 
   // ---- Erzeugung ----

@@ -79,6 +79,13 @@ export class Sound {
       }
       case 'trick': [0, 4, 7].forEach((n, i) => { const f = 440 * 2 ** (n / 12); this.tone('triangle', f, f, 0.2, 0.18, i * 0.06); }); break;
       case 'herd': [0, 0.13, 0.26].forEach(d => this.tone('sine', 2300, 3100, 0.1, 0.15, d)); break;
+      case 'charged': [0, 7, 12].forEach((n, i) => { const f = 784 * 2 ** (n / 12); this.tone('sine', f, f, 0.22, 0.18, i * 0.07); }); break;
+      case 'power':
+        if (e.kind === 'rakete') { this.sweep(260, 2600, 2, 0.8); this.tone('sawtooth', 70, 240, 1.1, 0.16); }
+        else if (e.kind === 'eis') [0, 3, 7, 10, 14, 19].forEach((n, i) => { const f = 1320 * 2 ** (n / 12); this.tone('triangle', f, f * 1.01, 0.4, 0.13, i * 0.05); });
+        else { this.tone('sawtooth', 210, 85, 1, 0.34); this.tone('square', 150, 62, 0.95, 0.16, 0.04); this.burst('lowpass', 700, 1.1, 0.7); }
+        break;
+      case 'freeze': this.burst('highpass', 4200, 0.35, 0.3); break;
       case 'boost': this.sweep(500, 3600, 0.55, 0.5); this.tone('sine', 220, 880, 0.35, 0.14); break;
       case 'crash': this.burst('lowpass', 900, 0.5, 0.8); this.tone('sawtooth', 300, 70, 0.4, 0.16); break;
       case 'hit': case 'smash': this.burst('bandpass', 700, 0.28, 0.9); this.tone('square', 150, 50, 0.18, 0.18); break;

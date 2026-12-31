@@ -55,7 +55,7 @@ export class Renderer {
 
   reset() {
     this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
-    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0;
+    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0; this.front = null; this.waves = [];
   }
 
   resize() {
@@ -71,11 +71,16 @@ export class Renderer {
     if (e.type === 'land') { this.squash = clamp(e.impact / 600, 0.2, 1); this.puff(e.x, e.y, 6 + e.impact / 50, 130); }
     if (e.type === 'jump') this.puff(e.x, e.y, 7, 90);
     if (e.type === 'crash') { this.puff(e.x, e.y, 26, 260); this.shake = 0.5; say('Autsch!', 'Tippen zum Aufstehen', '#ffd9d9'); }
-    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', 'Dein Reittier hat dich abgeworfen'); this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
+    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : 'Die Rakete zündet noch einmal'); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
+    if (e.type === 'power') {
+      say(e.name + '!', 'Superkraft', '#8df0ff'); this.shake = e.kind === 'bruell' ? 0.9 : 0.3; this.puff(e.x, e.y, 18, 260); this.turbo = 1;
+      if (e.kind === 'bruell') this.waves = [0, -0.14, -0.28, -0.42, -0.9, -1.04, -1.18].map(age => ({ age }));
+    }
+    if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
     if (e.type === 'gap') say('Abgrund!', `+${e.points}`);
-    if (e.type === 'smash') { this.chunks(e.x, e.y); this.shake = 0.3; say('Zertrümmert!', `+${e.points}`); }
+    if (e.type === 'smash') { this.chunks(e.x, e.y); if (e.roar) return; this.shake = 0.3; say('Zertrümmert!', `+${e.points}`); }
     if (e.type === 'hit') this.chunks(e.x, e.y);
     if (e.type === 'coin') for (let i = 0; i < 5; i++) this.add(e.x, e.y, (hash(i + this.t) - 0.5) * 220 + game.rider.vx * 0.6, -hash(i * 3 + this.t) * 200, 0.4, 2.5, '#ffd94f', 0);
     if (e.type === 'over') { this.shake = e.reason === 'avalanche' ? 0.9 : 0.4; }
@@ -88,9 +93,9 @@ export class Renderer {
   // ---- Bild ----
 
   /** mode: 'menu' | 'run' */
-  draw(game, dt, board, mode = 'run') {
+  draw(game, dt, board, mode = 'run', hero = {}) {
     const c = this.c, r = game.rider, w = game.world;
-    this.t += dt;
+    this.t += dt; this.dt = dt;
     const pal = this.pal = paletteAt(game.stats.distance);
     this.updateCamera(game, dt, mode);
     const { x: cx, y: cy, viewH } = this.cam, scale = this.h / viewH, viewW = this.w / scale;
@@ -109,7 +114,8 @@ export class Renderer {
     this.terrain(w, pal, cx, viewW, cy, viewH);
     this.objects(w, pal, cx, viewW);
     this.updateTrails(game, dt, board.colors);
-    this.player(game, dt, board.id, mode);
+    this.roar(r, dt);
+    this.player(game, dt, board.id, mode, hero);
     this.particles(pal, dt);
     this.avalanche(game, cx, cy, viewH, dt);
 
@@ -126,7 +132,7 @@ export class Renderer {
     const r = game.rider, w = game.world;
     const gap = w.gapAt(r.x), ground = w.groundAt(r.x) ?? (gap ? lerp(gap.y0, gap.y1, (r.x - gap.x0) / (gap.x1 - gap.x0)) : r.y);
     const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
-    const wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0);
+    const wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(2.6));
@@ -221,7 +227,7 @@ export class Renderer {
   runs(w, x0, x1) {
     const out = []; let cur = null;
     for (let x = Math.floor(x0 / STEP) * STEP; x <= x1 + STEP; x += STEP) {
-      const y = w.groundAt(x);
+      const y = w.gaps.some(g => g.ice && x > g.x0 && x < g.x1) ? null : w.groundAt(x); // unter der Eisbrücke bleibt der Abgrund offen
       if (y == null) { cur = null; continue; }
       if (!cur) out.push(cur = []);
       cur.push(x, y);
@@ -246,6 +252,7 @@ export class Renderer {
       c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.lineCap = 'butt';
       for (const p of runs) { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1] + dy); c.stroke(); }
     }
+    for (const g of w.gaps) if (g.ice && g.x1 > cx - 60 && g.x0 < cx + vw + 60) art.iceBridge(c, g, g.grow = Math.min(1, (g.grow ?? 0) + this.dt * 4));
     // Eiskante an Abgründen: Verlauf von hellem Eis ins Dunkle
     for (const g of w.gaps) {
       if (g.x1 < cx || g.x0 > cx + vw) continue;
@@ -324,8 +331,11 @@ export class Renderer {
       this.add(r.x - (r.mount === 'marmot' ? 48 : 26), r.y - 2, r.vx * 0.35 - Math.random() * 90, r.vy * 0.3 - 40 - Math.random() * 110, 0.3 + Math.random() * 0.35, 2 + Math.random() * 5, 'snow', 420);
     }
     if (r.state === 'grind' && dt) for (let i = 0; i < 2; i++) this.add(r.x - 14, r.y, -Math.random() * 160 + r.vx * 0.4, -60 - Math.random() * 160, 0.25 + Math.random() * 0.2, 2, Math.random() < 0.5 ? '#ffe066' : '#ff9d3c', 700);
+    const kind = game.active?.kind;
+    if (kind === 'rakete') { colors = ['#ff7a2f', '#ffd94f']; if (dt) for (let i = 0; i < 2; i++) this.add(r.x - 34, r.y - 22, r.vx * 0.3 - 120 - Math.random() * 160, 60 + Math.random() * 90, 0.35 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe066', '#ff9d3c', 'snow'][i + (Math.random() < 0.3 ? 1 : 0)], -120); }
+    if (kind === 'eis') { colors = ['#7fe0ee', '#e4fbff']; if (dt && Math.random() < 0.7) this.add(r.x - 20, r.y - 4, r.vx * 0.4, -60 - Math.random() * 120, 0.5, 2 + Math.random() * 2.5, Math.random() < 0.5 ? '#c9f7ff' : '#7fe0ee', 380); }
     // Farbband bei Extratempo
-    if (dt) { this.ribbon.push(game.boost > 0 && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
+    if (dt) { this.ribbon.push((game.boost > 0 || kind === 'rakete' || kind === 'eis') && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
     const c = this.c, rb = this.ribbon; c.lineCap = 'round';
     for (let i = 1; i < rb.length; i++) {
       const a = rb[i - 1], b = rb[i]; if (!a || !b) continue;
@@ -335,7 +345,19 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
-  player(game, dt, board, mode) {
+  /** Schallwellen des Brüllers, sie laufen der Lawine entgegen. */
+  roar(r, dt) {
+    if (!this.waves.length) return;
+    const c = this.c; c.lineCap = 'round';
+    this.waves = this.waves.filter(v => (v.age += dt) < 0.8);
+    for (const v of this.waves) if (v.age > 0) {
+      const f = v.age / 0.8, rad = 30 + f * 520;
+      for (const [col, lw] of [['#58c94a', 17], ['#ffffff', 8]]) { c.globalAlpha = Math.min(1, (1 - f) * 1.6); c.strokeStyle = col; c.lineWidth = lw * (1 - f * 0.5); c.beginPath(); c.arc(r.x, r.y - 40, rad, Math.PI * 0.72, Math.PI * 1.34); c.stroke(); }
+    }
+    c.globalAlpha = 1;
+  }
+
+  player(game, dt, board, mode, { look = '', scarf } = {}) {
     const c = this.c, r = game.rider;
     if (this.lost) {
       const l = this.lost; l.age += dt; l.vy += 900 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 4 * dt;
@@ -355,11 +377,11 @@ export class Renderer {
     else if (r.state === 'grind') { const b = Math.sin(t * 8); add.torso = b * 0.09; add.ru = b * 0.35; add.fu = b * 0.35; add.hx = b * 1.2; }
     else { add.hy = this.squash * 8 + fast * 2.6 + wave * 0.5; add.torso = fast * 0.16 + this.squash * 0.2 + wave * 0.02; add.ru = wave * 0.1 + fast * 0.25 + this.squash * 0.5; add.rl = wave * 0.16; add.fu = wave * 0.08 - this.squash * 0.5; add.fl = -wave * 0.12; add.head = -fast * 0.08; }
     if (mode === 'menu') { add.hy = wave * 0.7 - 1; }
-    const pose = this.puppet.update(name, dt, add), figure = opts => art.rider(c, pose, opts);
+    const pose = this.puppet.update(name, dt, add), rocket = game.active?.kind === 'rakete' ? t : null, figure = opts => art.rider(c, pose, { look, scarf, rocket, ...opts });
     // Schatten am Boden zeigt, wo man landet
     const ground = game.world.groundAt(r.x);
     if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.world.slopeAt(r.x))); }
-    if (r.invuln > 0 && !r.mount && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
+    if (r.invuln > 0 && !r.mount && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt);
     const pivot = big ? 40 : 28;
     let m, neck;
@@ -375,7 +397,7 @@ export class Renderer {
       const back = art.marmot(c, this.t * 5); c.translate(-5, back); neck = figure({}); m = c.getTransform();
     } else { neck = figure({ board }); m = c.getTransform(); }
     c.restore(); c.globalAlpha = 1;
-    this.drawScarf(m, neck, r, dt);
+    this.drawScarf(m, neck, r, dt, scarf);
   }
 
   /** Die übrigen Murmeltiere rutschen in der Spur hinterher. */
@@ -392,7 +414,7 @@ export class Renderer {
   /** Tempolinien nach einem gestandenen Backflip. */
   streaks(game, dt) {
     const c = this.c, { w, h } = this;
-    this.turbo = game.boost > 0 && !game.over ? Math.max(0.35, this.turbo - dt * 0.7) : Math.max(0, this.turbo - dt * 2.5);
+    this.turbo = (game.boost > 0 || game.active?.kind === 'rakete') && !game.over ? Math.max(0.35, this.turbo - dt * 0.7) : Math.max(0, this.turbo - dt * 2.5);
     if (this.turbo <= 0 || this.calm) return;
     c.strokeStyle = '#fff'; c.lineCap = 'round';
     for (let i = 0; i < 16; i++) {
@@ -404,7 +426,7 @@ export class Renderer {
   }
 
   /** Schal als kleine Punktkette, die dem Hals in Weltkoordinaten folgt. */
-  drawScarf(m, neck, r, dt) {
+  drawScarf(m, neck, r, dt, colors) {
     const c = this.c, k = c.getTransform(), p = k.inverse().multiply(m).transformPoint(new DOMPoint(neck.x, neck.y));
     if (!this.scarf || Math.hypot(this.scarf[0].x - p.x, this.scarf[0].y - p.y) > 200) this.scarf = Array.from({ length: 7 }, (_, i) => ({ x: p.x - i * 6, y: p.y }));
     const s = this.scarf; s[0] = { x: p.x, y: p.y };
@@ -415,7 +437,7 @@ export class Renderer {
       const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = a.x + (b.x - a.x) / d * 6.2; b.y = a.y + (b.y - a.y) / d * 6.2;
     }
     c.lineJoin = 'round';
-    for (const [w, col, dash] of art.stripes) {
+    for (const [w, col, dash] of art.stripes(colors)) {
       c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11.5)); c.strokeStyle = col; c.lineWidth = w * 8.4;
       c.beginPath(); s.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
     }
@@ -436,7 +458,9 @@ export class Renderer {
   }
 
   avalanche(game, cx, cy, vh, dt) {
-    const c = this.c, ax = game.avalanche.x, w = game.world, t = this.t;
+    // Wird sie zurückgeworfen, rollt die Front sichtbar zurück statt zu springen.
+    const real = game.avalanche.x, ax = this.front = this.front == null || real > this.front ? real : Math.max(real, this.front - 1500 * dt);
+    const c = this.c, w = game.world, t = this.t;
     if (ax < cx - 330) return;
     const gy = x => w.groundAt(x) ?? (w.gapAt(x)?.y0 ?? 0);
     // Die Front lehnt nach hinten: jede höhere Reihe liegt weiter zurück.
@@ -462,7 +486,7 @@ export class Renderer {
     c.globalCompositeOperation = 'lighter';
     for (const d of w.decor) if (d.kind === 'cabin' && seen(d.x)) {
       const low = Math.max(d.y, w.groundAt(d.x + 46) ?? d.y), [wx, wy] = ATLAS.cabin.window;
-      glow(d.x + wx, low + 3 + wy, 58, [255, 186, 84], 0.75);
+      glow(d.x + wx, low + 3 + wy, 46, [255, 170, 60], 0.5);
     }
     for (const o of w.coins) if (!o.taken && seen(o.x)) glow(o.x, o.y, 22, [255, 190, 60], 0.4);
     if (r.mount === 'snowmobile' && r.state !== 'dead') this.at(r.x, r.y - 38, () => {

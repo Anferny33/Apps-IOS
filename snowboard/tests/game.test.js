@@ -259,3 +259,111 @@ test('Ein gestandener Backflip meldet den Schub und bringt spürbar Tempo, eine 
   assert.ok(has(a.ev, 'boost') && !has(b.ev, 'boost'));
   assert.ok(a.speed > b.speed * 1.3, `${a.speed} gegen ${b.speed}`);
 });
+
+// ---- Superkräfte ----
+
+const hero = (power, extra) => { const g = new Game({ seed: 1, world: slopeWorld(extra), power }); g.avalanche.x = -1000; g.charge = 1; return g; };
+
+test('Tricks laden die Superkraft auf, ohne Figur mit Kraft passiert nichts', () => {
+  const g = new Game({ seed: 1, world: slopeWorld(), power: 'rakete' });
+  assert.equal(g.usePower(), false, 'leer');
+  const before = g.charge; g.trick('Backflip', 200);
+  assert.ok(g.charge > before + 0.1 && g.charge < 1, `${g.charge}`);
+  for (let i = 0; i < 12; i++) g.trick('Backflip', 200);
+  assert.equal(g.charge, 1);
+  assert.equal(g.drainEvents().filter(e => e.type === 'charged').length, 1);
+  assert.equal(g.usePower(), true);
+  assert.equal(g.charge, 0); assert.equal(g.stats.powers, 1);
+  g.trick('Backflip', 200);
+  assert.equal(g.charge, 0, 'während die Kraft wirkt, lädt nichts');
+  const none = make(); for (let i = 0; i < 20; i++) none.trick('Backflip', 200);
+  assert.equal(none.charge, 0); assert.equal(none.usePower(), false);
+});
+
+test('Der Multiplikator beschleunigt das Aufladen nicht', () => {
+  const a = hero('rakete'), b = hero('rakete'); a.charge = b.charge = 0; b.mult = 10;
+  a.trick('x', 200); b.trick('x', 200);
+  assert.equal(a.charge, b.charge);
+});
+
+test('Raketenschub: Höchsttempo, Felsen zerspringen, danach ist Schluss', () => {
+  const g = hero('rakete', { rocks: [{ x: 1000, y: 320, size: 1, hit: false }] }), plain = make();
+  run(g, 1); run(plain, 1);
+  g.usePower(); const ev = run(g, 1.9); run(plain, 1.9);
+  assert.ok(g.rider.speed > 800, `${g.rider.speed}`);
+  assert.ok(g.rider.x > plain.rider.x + 300);
+  assert.ok(has(ev, 'smash') && !has(ev, 'crash') && !has(ev, 'hit'));
+  const end = run(g, 2);
+  assert.ok(has(end, 'powerEnd')); assert.equal(g.active, null);
+  run(g, 8); assert.ok(g.rider.speed < 650, 'fällt auf normales Tempo zurück');
+});
+
+test('Raketenschub beschleunigt auch in der Luft', () => {
+  const g = hero('rakete'); run(g, 1); launch(g, -900); g.usePower(); const v = g.rider.vx; run(g, 0.5);
+  assert.equal(g.rider.state, 'air'); assert.ok(g.rider.vx > v + 200);
+});
+
+test('Eisbrücke: der Abgrund vor dem Fahrer wird befahrbar und zählt als überquert', () => {
+  let seed = 1, g, gap;
+  for (; !gap; seed++) { g = new Game({ seed, power: 'eis' }); g.world.ensure(30000); gap = g.world.gaps[0]; }
+  const w = g.world;
+  assert.equal(w.groundAt((gap.x0 + gap.x1) / 2), null);
+  Object.assign(g.rider, { x: gap.x0 - 300, y: w.groundAt(gap.x0 - 300) }); g.avalanche.x = g.rider.x - 900; g.stats.distance = g.rider.x / UNITS_PER_M;
+  w.rocks = []; w.rails = []; w.mounts = [];
+  g.charge = 1; g.usePower();
+  const ev = run(g, 4, x => x.rider.x > gap.x1 + 60);
+  assert.ok(gap.ice && !g.over && !has(ev, 'crash'));
+  for (let x = gap.x0; x <= gap.x1; x += 5) assert.ok(Number.isFinite(w.groundAt(x)) && Number.isFinite(w.slopeAt(x)));
+  assert.equal(w.gapAt((gap.x0 + gap.x1) / 2), null);
+  assert.equal(g.stats.gaps, 1);
+});
+
+test('Eisbrücke rettet auch, wer schon in den Abgrund fällt', () => {
+  let seed = 1, g, gap;
+  for (; !gap; seed++) { g = new Game({ seed, power: 'eis' }); g.world.ensure(30000); gap = g.world.gaps[0]; }
+  Object.assign(g.rider, { x: gap.x0 + 60, y: gap.y0 + 90, state: 'air', vy: 300, vx: 200, speed: 360 });
+  g.avalanche.x = g.rider.x - 900; g.charge = 1; g.usePower(); run(g, 1);
+  assert.ok(!g.over); assert.ok(g.rider.y <= g.world.groundAt(g.rider.x) + 1);
+});
+
+test('Brüller wirft die Lawine zurück und sprengt nahe Felsen', () => {
+  const g = hero('bruell', { rocks: [{ x: 900, y: 288, size: 1, hit: false }, { x: 4000, y: 1280, size: 1, hit: false }] });
+  run(g, 0.5); g.avalanche.x = g.rider.x - 120;
+  g.usePower(); const ev = run(g, 1.5);
+  assert.ok(!g.over && g.rider.x - g.avalanche.x > 900, `${g.rider.x - g.avalanche.x}`);
+  assert.ok(g.world.rocks[0].hit && !g.world.rocks[1].hit); assert.equal(g.stats.smashed, 1);
+  assert.ok(has(ev, 'power') && has(ev, 'smash'));
+});
+
+test('Nach einem Sturz hilft die Superkraft sofort wieder auf, am Ende des Laufs wirkt sie nicht', () => {
+  for (const kind of ['rakete', 'eis', 'bruell']) {
+    const g = hero(kind); run(g, 1); g.bail(); assert.equal(g.rider.state, 'crash');
+    assert.equal(g.usePower(), true); run(g, 0.1);
+    assert.equal(g.rider.state, 'ground', kind);
+    g.charge = 1; g.active = null; g.end('avalanche');
+    assert.equal(g.usePower(), false);
+  }
+});
+
+test('Wer mit der Rakete in einen Abgrund fliegt, wird hinübergetragen, ohne Rakete nicht', () => {
+  for (const power of ['rakete', null]) {
+    let seed = 1, g, gap;
+    for (; !gap; seed++) { g = new Game({ seed, power }); g.world.ensure(30000); gap = g.world.gaps[0]; }
+    Object.assign(g.world, { rocks: [], rails: [], mounts: [] });
+    Object.assign(g.rider, { x: gap.x0 - 200, y: gap.y0 - 60, state: 'air', vx: 500, vy: 100, speed: 510 });
+    g.avalanche.x = g.rider.x - 900; g.charge = power ? 1 : 0; g.usePower();
+    // hart nach unten gedrückt, damit der Flug sicher im Abgrund endet
+    for (let i = 0; i < 480 && !g.over && !(g.rider.x > gap.x1 && g.rider.state === 'ground'); i++) { if (g.rider.x > gap.x0 && !g.rider.ghost) { g.rider.vx = 100; g.rider.vy = 900; } g.step(1 / 120); }
+    assert.equal(g.overReason ?? null, power ? null : 'gap');
+  }
+});
+
+test('Der Raketenschutz endet, sobald das Tempo wieder normal ist', () => {
+  const g = hero('rakete'); run(g, 0.5); g.usePower(); run(g, 1); assert.ok(g.rider.rocketed);
+  run(g, 9); assert.ok(!g.rider.rocketed);
+});
+
+test('Die Rakete bleibt schneller als das Gleiten auf Eis', () => {
+  const top = kind => { const g = hero(kind); let v = 0; run(g, 1); g.usePower(); run(g, 6, x => { v = Math.max(v, x.rider.speed); }); return v; };
+  assert.ok(top('rakete') > top('eis') + 80, `${top('rakete')} ${top('eis')}`);
+});
