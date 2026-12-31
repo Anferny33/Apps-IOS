@@ -31,8 +31,12 @@ export function createRng(seed) {
 
 const smooth = t => t * t * (3 - 2 * t);
 
+/** Schanzen im Freeride: Tempo beim Abheben und Neigung, auf die die Flugzeit gerechnet ist. */
+export const KICK = { min: 640, max: 780, slope: 0.42 };
+const FREE_LAND = 1.02;
+
 /** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */
-export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, intro: ['park', 'rail', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
+export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, often: { ...course.often, tower: 1.7, plunge: 1.3 }, intro: ['park', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
 
 export class World {
   /** course: Eigenheiten einer Map aus maps.js; ohne Angaben entsteht der Schneeberg. power: Superkraft der Figur, für ihre Paradestrecken. */
@@ -163,7 +167,7 @@ export class World {
     if (x > this.nextGliderX) return 'gliderSegment';
     if (x > this.nextDuckX) return 'duckSegment';
     if (this.course.free) { // Schanzen und Schienen im Wechsel, dazu die Eigenheit der Map
-      const own = this.course.weights ?? {}, list = [['parkSegment', 6], ['railSegment', 2], ['geyserSegment', own.geyserSegment ? 2 : 0], ['duneSegment', own.duneSegment ? 2 : 0]].filter(([k, v]) => v && (k === 'parkSegment' || k !== this.last));
+      const own = this.course.weights ?? {}, list = [['parkSegment', 8], ['railSegment', 1], ['geyserSegment', own.geyserSegment ? 2 : 0], ['duneSegment', own.duneSegment ? 2 : 0]].filter(([k, v]) => v && (k === 'parkSegment' || k !== this.last));
       let r = this.rng() * list.reduce((s, e) => s + e[1], 0);
       for (const [k, v] of list) if ((r -= v) <= 0) return k;
       return list[0][0];
@@ -205,22 +209,24 @@ export class World {
     this.emit(180, 0.32);
   }
 
-  /** Freeride: Linie aus Schanzen, ein großer Tisch, eine Riesenschanze oder eine Schiene mit Schanze am Ende. */
+  /** Freeride: Linie aus Schanzen, großer Tisch und Riesenschanze im Wechsel oder eine Schiene mit Schanze am Ende. */
   parkSegment() {
-    // down: Anlauf, up: Länge der Schanze, lip: wie steil sie wirft, run: Länge der steilen Landung
-    const jump = (down, up, lip, run) => {
-      this.emit(down, 0.72 + down / 3000); const x0 = this.endX + up * 0.35; this.emit(up, -lip); this.emit(50, this.s); this.kickers.push({ x0, x1: this.endX });
-      this.coinArc(this.endX, this.h, this.s, 9, 540, 1.25); this.lastLip = this.endX; this.s = 0.95; this.emit(run, 0.42); this.emit(240, 0.33);
+    // air: Flugzeit in Sekunden; die Landung ist so lang wie der Flug, danach kommt gleich die nächste Schanze
+    const jump = (down, up, lip, air) => {
+      this.emit(down, 0.68); const x0 = this.endX + up * 0.35; this.emit(up, -lip); this.emit(50, this.s);
+      const x = this.endX, y = this.h, vx = 700, g = 325; this.kickers.push({ x0, x1: x, y, air });
+      for (let i = 1; i <= 12; i++) { const t = air * i / 13; this.addCoin(x + vx * t, y - 26 + (KICK.slope * vx - g * air) * t + g * t * t); }
+      this.lastLip = x; this.s = 0.95; this.emit(KICK.max * air * FREE_LAND, 0.42);
     };
     const kind = this.rng();
-    if (kind < 0.36) for (let i = 0, n = 2 + Math.floor(this.rng() * 2); i < n; i++) jump(this.range(380, 440), this.range(270, 310), 0.58, 820);
-    else if (kind < 0.62) jump(560, 360, 0.72, 1250);
-    else if (kind < 0.8) jump(760, 420, 0.9, 1700); // Riesenschanze
+    if (kind < 0.4) for (let i = 0, n = 2 + Math.floor(this.rng() * 2); i < n; i++) jump(this.range(320, 380), this.range(250, 290), 0.58, 2);
+    else if (kind < 0.62) { jump(360, 270, 0.58, 2); jump(420, 330, 0.7, 2.4); }
+    else if (kind < 0.84) { jump(520, 380, 0.84, 2.9); jump(360, 270, 0.58, 2); } // Riesenschanze
     else {
-      this.emit(200, 0.32);
-      const slope = this.s, x0 = this.endX + 40, len = 520, y0 = this.h + slope * 40 - 50;
+      this.emit(160, 0.32);
+      const slope = this.s, x0 = this.endX + 40, len = 480, y0 = this.h + slope * 40 - 50;
       this.rails.push({ x0, y0, x1: x0 + len, y1: y0 + slope * len }); for (let c = 80; c < len; c += 124) this.addCoin(x0 + c, y0 + slope * c - 30);
-      this.emit(40 + len, slope); this.emit(260, 0.34); jump(420, 300, 0.62, 900);
+      this.emit(40 + len, slope); this.emit(180, 0.34); jump(380, 290, 0.62, 2.3);
     }
   }
 

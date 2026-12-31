@@ -365,7 +365,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') return screen === 'pause' ? $('resume').click() : pause();
   if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') return power();
   const arrow = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
-  if (screen === 'run' && arrow && !e.repeat && game.stunt(arrow)) return e.preventDefault();
+  if (screen === 'run' && arrow && !e.repeat && game.stunt(arrow, true)) return e.preventDefault();
   if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
   if (screen === 'run') { e.preventDefault(); if (!e.repeat) game.press(); }
 });

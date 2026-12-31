@@ -214,7 +214,7 @@ export class Renderer {
     if (gap?.big) wantH = Math.max(wantH, alt * 1.3 + 260); // Schlucht und Landung sollen zu sehen sein
     if (this.moon > 0) wantH = Math.max(wantH, alt * 1.38 + 90); // beim Mondsprung bleibt die Piste im Bild
     // Bei sehr hohen Flügen schon beim Abheben so weit herauszoomen, dass die Piste im Bild bleibt.
-    const rise = r.state === 'air' && !r.plunge ? Math.max(0, w.slopeAt(r.x) * r.vx - r.vy) : 0, peak = alt + rise * rise / 2600, high = peak > 330;
+    const rise = r.state === 'air' && !r.plunge ? Math.max(0, w.slopeAt(r.x) * r.vx - r.vy) : 0, peak = alt + rise * rise / (2 * game.gravity), high = peak > 330;
     if (high) wantH = Math.max(wantH, peak * 1.38 + 90);
     // Nahe einer Höhle weiter weg und tiefer schauen, damit beide Ebenen ins Bild passen
     const deck = !game.hidden && mode !== 'menu' && r.mount !== 'glider' && game.surface.decks.find(d => r.x > d.x0 - 450 && r.x < d.x1 - (d.lift ? 0 : 250));
@@ -222,7 +222,7 @@ export class Renderer {
     // Vor dem Hochweg den Blick nach oben öffnen
     const tower = !deck && !game.hidden && mode !== 'menu' && r.mount !== 'glider' && !r.floor && game.world.towers.find(t => r.x > t.x0 - 480 && r.x < t.x1 - 300);
     if (tower) wantH = Math.max(wantH, 600);
-    if (game.free) wantH = Math.min(wantH, r.plunge ? 660 : 860); // sonst wird der Fahrer auf den Riesenschanzen zum Punkt
+    if (game.free) wantH = Math.min(wantH, r.plunge ? 660 : 940); // sonst wird der Fahrer auf den Riesenschanzen zum Punkt
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y, dip: 0 };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(high ? 5 : 2.6));

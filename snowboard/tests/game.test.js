@@ -893,3 +893,29 @@ test('Freeride: Abwechslung lohnt sich, Kombis bringen extra', () => {
   assert.equal(g.stats.combos, 1); assert.ok(ev.some(e => e.type === 'trick' && e.name === '2er-Kombi'));
   const h = f(); h.world.gaps.push({ x0: h.rider.x + 60, x1: h.rider.x + 460, y0: (h.rider.x + 60) * 0.32, y1: (h.rider.x + 460) * 0.32, counted: false }); h.mult = 4; h.comboTime = 9; run(h, 4); assert.ok(!h.over && h.mult === 1);
 });
+
+test('Freeride: jede Schanze wirft gleich weit, egal wann man tippt; reichlich Luft für Kombis', () => {
+  const ride = lead => {
+    const times = [], share = []; let jumps = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const g = new Game({ seed, free: { time: 120 } }); let from = null, air = 0; const used = new Set();
+      for (let i = 0; i < 120 * 120; i++) {
+        const r = g.rider, k = g.world.kickers.find(q => q.x1 > r.x);
+        if (lead && k && r.state === 'ground' && k.x1 - r.x < lead && !used.has(k)) { used.add(k); g.press(); g.release(); }
+        g.step(DT); g.drainEvents();
+        if (g.rider.state === 'air') { from ??= g.time; air += DT; } else if (from !== null) { if (g.time - from > 1) { times.push(g.time - from); jumps++; } from = null; }
+      }
+      share.push(air / 120);
+    }
+    return { mid: times.sort((a, b) => a - b)[times.length >> 1], jumps: jumps / 5, share: Math.min(...share) };
+  };
+  for (const lead of [0, 15, 90, 180]) { const o = ride(lead), at = `${lead}: ${JSON.stringify(o)}`; assert.ok(o.mid > 2.2, at); assert.ok(o.jumps >= 24, at); assert.ok(o.share > 0.5, at); }
+});
+
+test('Ein zu früher zweiter Wisch wird vorgemerkt, ein langer Wisch zählt nur einmal', () => {
+  const f = () => { const g = new Game({ seed: 1, world: slopeWorld(), free: { time: 120 }, tricks: TRICKS.map(t => t.id) }); run(g, 1); launch(g, -900); return g; };
+  let g = f(); g.press(); g.stunt('down'); run(g, 0.1); assert.equal(g.stunt('right'), false); // derselbe Finger
+  g.release(); g.press(); assert.ok(g.stunt('right')); run(g, 0.5); assert.equal(g.rider.stunt?.id, 'dreher');
+  g = f(); g.press(); g.stunt('down'); g.release(); run(g, 0.1); g.press(); g.stunt('right'); g.rider.vy = 900; g.rider.y = g.world.groundAt(g.rider.x) - 60 - 900 * 0.31; g.rider.vx = 0;
+  run(g, 0.31); assert.equal(g.rider.stunt, null); // zu nah am Boden: lieber gar nicht
+});

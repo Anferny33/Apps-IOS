@@ -1,6 +1,6 @@
 // Spielregeln und Fahrphysik. Kein DOM; Darstellung und Ton lesen den Zustand
 // und die Ereignisse aus drainEvents().
-import { World, Cave, GEYSER, LEAP, STEP, PLUNGE, freeCourse } from './world.js';
+import { World, Cave, GEYSER, LEAP, STEP, PLUNGE, freeCourse, KICK } from './world.js';
 import { mapOf } from './maps.js';
 import { TRICKS, trickOf } from './tricks.js';
 import { HELP } from './pets.js';
@@ -70,7 +70,7 @@ const HEAD = 58;          // Platz für den Kopf unter der Höhlendecke
 const CAVE_LEAD = 450;    // näher kommt die Lawine oben nicht, solange man unten ist
 const TOWER = { coins: 15, points: 200, boost: 1.2 }; // Lohn für den Hochweg bis zum Ende
 const RACE = { time: 5, speed: 1050 }; // Raketenschlitten: Sekunden und Tempo
-const FREE = { jump: 1.12, push: 70 }; // Freeride: höhere Sprünge und mehr Grundtempo
+const FREE = { jump: 1.12, push: 70, air: 0.5, tap: 1.12, leap: 0.72 }; // Freeride: mehr Grundtempo, halbe Schwerkraft in der Luft; tap: so viel länger fliegt, wer auf der Schanze tippt
 const REPEAT = [1.25, 0.7, 0.45, 0.3]; // Freeride: Wert eines Tricks, je nachdem, wie oft er unter den letzten fünf war
 const OVERTIME = 4;       // so lange darf der letzte Sprung noch zu Ende gehen
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -84,7 +84,7 @@ export class Game {
     this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power);
     // Freeride: free = { time: Sekunden oder Infinity }. Keine Lawine, kein Aus; es zählen nur die Tricks.
     this.free = free; this.recent = [];
-    this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? {} : mapOf(map).course.feel) }; // Fahrgefühl der Map
+    this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? { air: FREE.air } : mapOf(map).course.feel) }; // Fahrgefühl der Map
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
     this.time = 0;
@@ -143,13 +143,14 @@ export class Game {
     if (this.over || this.holding) return;
     this.holding = true;
     this.holdTime = 0;
-    const r = this.rider;
+    const r = this.rider; r.next = null;
     if (r.mount === 'glider') { // Flügelschlag; nahe der größten Höhe trägt er immer weniger
       const l = this.line(r.x), up = clamp((FLY.top - (l.y - r.y)) * 4, 0, FLY.flap);
       r.flap = FLY.beat; r.vy = Math.min(r.vy, l.k * r.vx - up); this.emit('flap'); return;
     }
     this.grip = { angle: r.angle, rot: r.rot, at: this.time };
     if (r.state === 'grind' && !r.mount && (r.stunt || this.tricks.includes('schiene'))) this.wait = RAIL_WAIT;
+    else if (r.state === 'ground' && this.onKicker()) this.onKicker().tap = true; // die Schanze wirft selbst, nie zu früh
     else if (r.state === 'ground' || r.state === 'grind') this.jump();
     else if (r.state === 'crash') r.crashTime -= 0.22;
     else if (!r.jumped && r.airTime < COYOTE) this.jump();
@@ -168,16 +169,19 @@ export class Game {
     if (!r.stunt && (r.state === 'grind' || (r.state === 'air' && !r.jumped && r.airTime < COYOTE))) this.jump();
   }
 
-  /** Wischen: 'up', 'down', 'left' oder 'right'. true, wenn ein Trick beginnt. */
-  stunt(dir) {
+  /** Wischen: 'up', 'down', 'left' oder 'right'. true, wenn ein Trick beginnt oder vorgemerkt ist. fresh: neue Eingabe, nicht derselbe lange Wisch. */
+  stunt(dir, fresh = false) {
     const r = this.rider, onRail = r.state === 'grind';
+    if (r.stunt && r.state === 'air' && (fresh || this.grip?.at > r.stunt.at) && this.tricks.includes(TRICKS.find(x => x.dir === dir)?.id)) { // zu früh gewischt: kommt gleich danach
+      r.next = dir; this.holding = false; this.armed = false; this.buffer = 0; return true;
+    }
     if (this.over || r.stunt || r.mount || r.ghost || this.active?.kind === 'schirm' || (r.state !== 'air' && !onRail)) return false;
     const t = TRICKS.find(x => x.dir === (onRail ? 'rail' : dir) && this.tricks.includes(x.id));
     if (!t) return false;
     // Die Berührung selbst hat schon eine Drehung begonnen: zurücknehmen
     if (!onRail && this.grip && this.time - this.grip.at < 0.3 && r.rot - this.grip.rot < 1.2) { r.angle = this.grip.angle; r.rot = this.grip.rot; }
     this.holding = false; this.wait = 0; this.buffer = 0; this.armed = false; r.spin = 0;
-    r.stunt = { id: t.id, left: t.time, time: t.time };
+    r.stunt = { id: t.id, left: t.time, time: t.time, at: this.time };
     this.emit('stuntStart', { id: t.id });
     return true;
   }
@@ -312,7 +316,16 @@ export class Game {
     if (r.state !== 'air' && r.state !== 'grind') { r.stunt = null; if (r.state === 'crash') r.done = []; return; }
     if (!r.stunt || (r.stunt.left -= dt) > 0) return;
     r.done.push(r.stunt.id); r.stunt = null;
-    if (r.state === 'grind') this.settle();
+    if (r.state === 'grind') return this.settle();
+    const next = r.next; r.next = null;
+    if (next && this.clear(TRICKS.find(t => t.dir === next).time)) this.stunt(next);
+  }
+
+  /** Bleibt der Fahrer noch so lange in der Luft? */
+  clear(time) {
+    const r = this.rider;
+    for (let t = 0.1; t <= time; t += 0.05) if (r.y + r.vy * t + this.gravity * t * t / 2 > (this.world.groundAt(r.x + r.vx * t) ?? Infinity)) return false;
+    return true;
   }
 
   /** Geschaffte Tricks auszahlen: Boost, Münzen, Punkte. */
@@ -542,8 +555,26 @@ export class Game {
       if (r.mount === 'glider' || this.active?.kind === 'schirm') continue;
       const vy = r.y < l.y - 280 ? -LEAP.vy * 0.75 : -LEAP.vy; this.takeOff(); // wer schon hoch fliegt, braucht weniger
       if (r.state === 'air' && r.crashTime > 0) { r.crashTime = 0; r.angle = 0; r.invuln = Math.max(r.invuln, 1.2); }
-      r.vy = Math.min(r.vy, vy); r.vx = Math.max(r.vx, LEAP.vx); r.speed = Math.max(r.speed, r.vx); r.jumped = true; r.ghost = false;
+      r.vy = Math.min(r.vy, vy * (this.free ? FREE.leap : 1)); r.vx = Math.max(r.vx, LEAP.vx); r.speed = Math.max(r.speed, r.vx); r.jumped = true; r.ghost = false;
       this.emit('leap');
+    }
+  }
+
+  /** Freeride: die Schanze, auf der man gerade fährt. */
+  onKicker() { const x = this.rider.x; return this.free ? this.world.kickers?.find(k => x > k.x0 - 130 && x <= k.x1 && !k.done) : null; }
+
+  /** Freeride: Die Kante wirft jeden, der über sie fährt, gleich weit; Tippen auf der Schanze verlängert den Flug. */
+  touchKickers() {
+    const r = this.rider;
+    for (const k of this.world.kickers ?? []) {
+      if (k.x1 - 8 > r.x) break;
+      if (k.done) continue;
+      k.done = true;
+      if ((r.state !== 'ground' && r.state !== 'air') || r.plunge || r.y < k.y - 140) continue;
+      const vx = clamp(r.vx, KICK.min, KICK.max), time = k.air * (k.tap ? FREE.tap : 1);
+      this.takeOff(); this.buffer = 0;
+      Object.assign(r, { vx, vy: KICK.slope * vx - this.gravity * time / 2, jumped: true, ghost: false }); r.speed = Math.max(r.speed, vx);
+      this.armed = this.holding; this.emit('jump');
     }
   }
 
@@ -587,7 +618,7 @@ export class Game {
     else if (r.state === 'grind') this.stepGrind(dt);
     else if (r.state === 'crash') this.stepCrash(dt);
 
-    this.touchVents(from); this.touchLeaps(); this.stepRace(dt); this.stepPlunge();
+    this.touchVents(from); this.touchLeaps(); if (this.free) this.touchKickers(); this.stepRace(dt); this.stepPlunge();
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
