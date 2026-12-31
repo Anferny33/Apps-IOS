@@ -8,7 +8,7 @@ Freigegeben am 31.12.2026.
 
 **Stufen:** Jede Figur einzeln, Stufe 1 bis 5, Kosten 100, 200, 350, 500. Je Stufe wirkt die Superkraft länger und lädt schneller.
 
-**Kleidung:** Vier Bereiche (Mütze, Brille, Jacke, Schal), je 4 Teile, 40 bis 250 Münzen, frei kombinierbar. Einmal gekauft, für alle Figuren nutzbar; jede Figur merkt sich ihr Outfit. Nur Aussehen, keine Vorteile.
+**Kleidung:** Vier Bereiche (Mütze, Brille, Jacke, Schal), je 8 Teile (zum Start 4), 40 bis 250 Münzen, frei kombinierbar. Einmal gekauft, für alle Figuren nutzbar; jede Figur merkt sich ihr Outfit. Nur Aussehen, keine Vorteile.
 
 **Nicht dabei:** Hosen, Schuhe, Werte durch Kleidung, Echtgeld.
 

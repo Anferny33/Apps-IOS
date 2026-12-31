@@ -7,19 +7,36 @@ export const WEAR = [
   { id: 'hat-fuchs', slot: 'hat', name: 'Fuchsmütze', price: 90 },
   { id: 'hat-cowboy', slot: 'hat', name: 'Cowboyhut', price: 150 },
   { id: 'hat-krone', slot: 'hat', name: 'Krone', price: 250 },
+  { id: 'hat-nikolaus', slot: 'hat', name: 'Nikolausmütze', price: 60 },
+  { id: 'hat-panda', slot: 'hat', name: 'Pandamütze', price: 110 },
+  { id: 'hat-wikinger', slot: 'hat', name: 'Wikingerhelm', price: 180 },
+  { id: 'hat-zauber', slot: 'hat', name: 'Zauberhut', price: 220 },
   { id: 'goggles-neon', slot: 'goggles', name: 'Neonbrille', price: 40 },
   { id: 'goggles-herz', slot: 'goggles', name: 'Herzbrille', price: 80 },
   { id: 'goggles-cool', slot: 'goggles', name: 'Sonnenbrille', price: 120 },
   { id: 'goggles-stern', slot: 'goggles', name: 'Sternbrille', price: 200 },
+  { id: 'goggles-taucher', slot: 'goggles', name: 'Taucherbrille', price: 60 },
+  { id: 'goggles-bunt', slot: 'goggles', name: 'Hippiebrille', price: 100 },
+  { id: 'goggles-pixel', slot: 'goggles', name: 'Pixelbrille', price: 150 },
+  { id: 'goggles-feuer', slot: 'goggles', name: 'Feuerbrille', price: 220 },
   { id: 'jacket-strick', slot: 'jacket', name: 'Norwegerpulli', price: 60 },
   { id: 'jacket-leder', slot: 'jacket', name: 'Lederjacke', price: 120 },
   { id: 'jacket-dino', slot: 'jacket', name: 'Dino-Kostüm', price: 180 },
   { id: 'jacket-gold', slot: 'jacket', name: 'Goldjacke', price: 250 },
+  { id: 'jacket-hawaii', slot: 'jacket', name: 'Hawaiihemd', price: 90 },
+  { id: 'jacket-skelett', slot: 'jacket', name: 'Skelett-Pulli', price: 140 },
+  { id: 'jacket-held', slot: 'jacket', name: 'Superheld', price: 200 },
+  { id: 'jacket-ritter', slot: 'jacket', name: 'Ritterrüstung', price: 230 },
   { id: 'scarf-minze', slot: 'scarf', name: 'Minze', price: 40, colors: ['#2fae93', '#e6fff4'] },
   { id: 'scarf-hummel', slot: 'scarf', name: 'Hummel', price: 60, colors: ['#2b2430', '#ffcf33'] },
   { id: 'scarf-lila', slot: 'scarf', name: 'Zauberer', price: 90, colors: ['#5a2fa0', '#ffd45e'] },
   { id: 'scarf-bogen', slot: 'scarf', name: 'Regenbogen', price: 150, colors: ['#e8432e', '#ffb52e', '#3fbf62', '#2f86e0', '#8d49c9'] },
+  { id: 'scarf-zucker', slot: 'scarf', name: 'Zuckerstange', price: 50, colors: ['#e02b3c', '#ffffff'] },
+  { id: 'scarf-bonbon', slot: 'scarf', name: 'Bonbon', price: 80, colors: ['#ff8fc7', '#8fe3ff'] },
+  { id: 'scarf-feuer', slot: 'scarf', name: 'Flammen', price: 120, colors: ['#c81e1e', '#ff7a1c', '#ffd23f'] },
+  { id: 'scarf-ozean', slot: 'scarf', name: 'Ozean', price: 120, colors: ['#123a7a', '#2a8fd6', '#7fe0e6', '#f2fbff'] },
 ];
+WEAR.sort((a, b) => a.price - b.price); // im Shop vom günstigsten zum teuersten
 export const wearOf = id => WEAR.find(w => w.id === id);
 
 /**
@@ -35,4 +52,4 @@ export const FIT = {
   'spreng-': { rim: [-0.6, -13.4, 0.8, 0.1], eyes: [1.7, -9.8, 0.82, 0.06] },
 };
 /** Feinabstimmung einzelner Mützen: Verschiebung, Größe, Drehung. */
-export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0] };
+export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0], 'hat-nikolaus': [-0.5, 0.4, 0.92, 0], 'hat-panda': [-0.6, 0.2, 0.9, 0], 'hat-wikinger': [0, -1, 0.86, 0], 'hat-zauber': [0, -1, 0.9, 0] };

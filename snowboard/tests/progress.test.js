@@ -173,8 +173,8 @@ test('Kleidung: kaufen, anlegen, ablegen; jede Figur merkt sich ihr Outfit', () 
   const poor = { ...loadSave(mem()), coins: 1 }; assert.equal(buyWear(poor, a, hat.id), poor);
 });
 
-test('Vier Bereiche mit je vier Teilen, bezahlbar und eindeutig', () => {
-  for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id).length, 4);
+test('Vier Bereiche mit je acht Teilen, bezahlbar und eindeutig', () => {
+  for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id).length, 8);
   assert.equal(new Set(WEAR.map(w => w.id)).size, WEAR.length);
   for (const w of WEAR) assert.ok(w.price >= 40 && w.price <= 250 && (w.slot !== 'scarf' || w.colors.length > 1), w.id);
 });

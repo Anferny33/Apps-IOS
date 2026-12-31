@@ -1,6 +1,6 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
 import { Game, POWERS, powerAt } from './game.js';
-import { loadArt, sprite, rider, head, stripes } from './art.js';
+import { loadArt, sprite, cut, rider, head, stripes } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
@@ -182,7 +182,8 @@ function wearPicture(h, slot, w) {
   if (slot === 'scarf') return picture(56, 40, 26, 20, 11, c => { for (const [lw, col, dash, off] of stripes(w?.colors ?? h.scarf)) { c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11)); c.lineDashOffset = off * 11; c.strokeStyle = col; c.lineWidth = lw * 11; c.beginPath(); c.moveTo(-13, -3); c.quadraticCurveTo(0, 12, 13, -3); c.stroke(); } });
   if (slot === 'jacket') return picture(48, 22, 22, 11, 20.5, c => sprite(c, w ? `${w.id}-torso` : `${h.look}torso`));
   if (!w) return picture(52, 34, 32, 15, 28, c => head(c, h.look));
-  return slot === 'hat' ? picture(64, 44, 34, 21, 25, c => sprite(c, w.id)) : picture(64, 28, 16, 14, 8, c => sprite(c, w.id));
+  const s = cut(w.id), uw = s.w / s.u, uh = s.h / s.u; // das ganze Teil, höchstens 64 x 56 Punkte groß
+  return picture(Math.min(64, 56 * uw / uh), uw, uh, s.ax, s.ay, c => sprite(c, w.id));
 }
 
 function renderDress() {
@@ -199,7 +200,7 @@ function renderDress() {
   const up = $('levelUp'); up.hidden = price === null;
   if (price !== null) { priced(up, 'Aufleveln', price); up.setAttribute('aria-label', `Auf Stufe ${level + 1} für ${price} Münzen`); }
 
-  $('slots').replaceChildren(...SLOTS.map(s => { const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('aria-pressed', s.id === dress.slot); b.onclick = () => { dress.slot = s.id; dress.trial = null; sound.play({ type: 'ui' }); renderDress(); }; return b; }));
+  $('slots').replaceChildren(...SLOTS.map(s => { const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('aria-pressed', s.id === dress.slot); b.onclick = () => { dress.slot = s.id; dress.trial = null; sound.play({ type: 'ui' }); renderDress(); $('tiles').scrollLeft = 0; }; return b; }));
   $('tiles').replaceChildren(...[null, ...WEAR.filter(w => w.slot === dress.slot)].map(w => {
     const own = !w || save.wear.includes(w.id), on = trial ? trial === w : worn === (w?.id ?? null), b = document.createElement('button'), tag = document.createElement('span'), name = document.createElement('b');
     name.textContent = w ? w.name : 'Original'; b.className = `tile${on ? ' on' : ''}`; b.setAttribute('aria-pressed', on);

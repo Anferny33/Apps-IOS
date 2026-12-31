@@ -113,7 +113,7 @@ body[data-screen=pause] :is(.hint, .toast) { visibility: hidden; }
 .sheet .card.level { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px; width: 100%; } .level b { font-size: 20px; margin-right: 10px; } .level p { font-size: 15px; line-height: 1.2; margin: 2px 0 0; font-weight: 500; }
 .dots { display: inline-flex; gap: 4px; } .dots i { width: 13px; height: 13px; border: 2px solid var(--ink); border-radius: 50%; background: #e4dcc8; } .dots i.on { background: var(--sun); }
 #slots button { min-height: 44px; font-size: 18px; padding: 0 12px; flex: 1; }
-.tiles { display: flex; gap: 8px; overflow-x: auto; touch-action: pan-x; -webkit-overflow-scrolling: touch; padding: 2px; }
+.tiles { display: flex; gap: 8px; overflow-x: auto; touch-action: pan-x; -webkit-overflow-scrolling: touch; padding: 2px 30px 2px 2px; -webkit-mask-image: linear-gradient(to left, transparent, #000 34px); mask-image: linear-gradient(to left, transparent, #000 34px); }
 .tile { flex: 1 0 92px; max-width: 150px; min-height: 112px; background: var(--paper); border: 3px solid var(--ink); border-radius: 12px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; font-size: 14px; line-height: 1.1; } .tile.on { box-shadow: inset 0 0 0 4px var(--sun); }
 .tile canvas { flex: none; margin: auto; } .tile > span { display: inline-flex; gap: 4px; align-items: center; font-weight: 700; font-size: 15px; }
 @media (min-height: 560px) { .stage { justify-content: center; } #model { flex: 0 1 auto; } .tile { min-height: 150px; } .tile canvas { scale: 1.3; } }
