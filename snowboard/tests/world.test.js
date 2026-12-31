@@ -93,12 +93,14 @@ test('trim gibt Speicher frei, ohne die Strecke vor uns zu ändern', () => {
 });
 
 test('Hinter jeder Schanze bleibt genug Auslauf vor dem nächsten Abgrund', () => {
+  let all = 0;
   for (let s = 1; s <= 30; s++) {
     const w = built(s), lips = [];
     for (let i = 1; i < w.slopes.length; i++) if (w.slopes[i - 1] < -0.2 && w.slopes[i] > 0.3 && w.heights[i] != null) lips.push((w.base + i) * 10);
-    assert.ok(lips.length > 5);
+    all += lips.length;
     for (const g of w.gaps) for (const l of lips) assert.ok(g.x0 < l || g.x0 - l >= 1690, `Seed ${s}: ${g.x0 - l}`);
   }
+  assert.ok(all > 200, `nur ${all} Schanzen auf 30 Strecken`);
 });
 
 test('Enten kommen öfter als große Reittiere und stehen auf freiem Boden', () => {
@@ -172,4 +174,20 @@ test('Neonstadt: Gräben unter Schienen kommen erst nach dem Einfahren und bleib
     rails += w.rails.length; over += cut.length;
   }
   assert.ok(over > 0 && over < rails * 0.25, `${over} von ${rails}`);
+});
+
+test('Vor jedem Abgrund steht ein Warnschild, bei Schienen schon vor der Schiene', () => {
+  for (const { id, course } of MAPS) for (let s = 1; s <= 8; s++) {
+    const w = new World(s, course); w.ensure(FAR);
+    const signs = w.decor.filter(d => d.kind === 'warning');
+    assert.equal(signs.length, w.gaps.length, `${id} ${s}`);
+    w.gaps.forEach((g, i) => {
+      const at = `${id} ${s}: Abgrund ${Math.round(g.x0)}`, d = signs[i], rail = w.rails.find(r => r.x0 < g.x0 && r.x1 > g.x1);
+      assert.ok(g.x0 - d.x > 250 && g.x0 - d.x < 450, `${at}: Schild ${g.x0 - d.x} davor`);
+      if (rail) assert.ok(rail.x0 - d.x > 200, `${at}: Schild zu spät`);
+      assert.equal(d.y, w.groundAt(d.x), at);
+      assert.ok(!w.rails.some(r => d.x > r.x0 - 20 && d.x < r.x1 + 20), `${at}: Schild unter einer Schiene`);
+      assert.ok(![...w.rocks, ...w.mounts.filter(m => m.kind !== 'glider')].some(o => Math.abs(o.x - d.x) < 90), `${at}: Schild verdeckt etwas`);
+    });
+  }
 });

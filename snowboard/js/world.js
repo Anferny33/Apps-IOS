@@ -219,6 +219,7 @@ export class World {
       const cut = hard > cutFrom && this.rng() < often && this.endX + 200 - this.lastLip >= RUNOUT;
       if (cut) {
         // Schiene über einem Abgrund
+        this.warn(x0 - 230); // früh genug, um noch auf die Schiene zu springen
         this.emit(200, slope);
         this.addGap(Math.min(300, len - 240), 0, slope);
         this.emit(Math.max(60, x0 + len - this.endX), slope);
@@ -235,7 +236,7 @@ export class World {
     this.emit(160, -0.14);
     this.emit(40, this.s);
     const width = this.range(170, 220) + 100 * hard;
-    this.decor.push({ x: this.endX - 290, y: this.groundAt(this.endX - 290), kind: 'warning', size: 1 });
+    this.warn(this.endX - 290);
     this.coinArc(this.endX, this.h, this.s, 7, 540);
     this.addGap(width, this.range(45, 85), 0.5);
     this.emit(380, 0.34);
@@ -278,6 +279,8 @@ export class World {
     this.slopes.push(this.s);
     this.gaps.push({ x0, y0, x1: this.endX, y1: this.h, counted: false });
   }
+
+  warn(x) { this.decor.push({ x, y: this.groundAt(x), kind: 'warning', size: 1 }); }
 
   addRock(x) { this.rocks.push({ x, y: this.groundAt(x), hit: false, size: this.range(0.85, 1.2) }); }
 
