@@ -1,6 +1,7 @@
 // Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards, Figuren, Maps.
 import { MAPS } from './maps.js';
 import { WEAR, SLOTS, wearOf } from './wear.js';
+import { TRICKS } from './tricks.js';
 
 const KEY = 'pulverjagd.v1';
 export const TEST_KEY = 'pulverjagd.test'; // eigener Spielstand für den Testmodus
@@ -62,6 +63,7 @@ function newMission(level, taken) {
 
 const defaults = () => ({
   coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
+  tricks: [], landed: [], // gekaufte Tricks; schon einmal gestandene brauchen keinen Hinweis mehr
   levels: {}, wear: [], outfits: {}, // Stufe je Figur, gekaufte Kleidung, angelegte Kleidung je Figur
   missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
 });
@@ -83,6 +85,7 @@ export function loadSave(storage, key = KEY) {
   if (Array.isArray(raw.maps)) s.maps = MAPS.filter((m, i) => i === 0 || raw.maps.includes(m.id)).map(m => m.id);
   if (s.maps.includes(raw.map)) s.map = raw.map;
   s.powerSeen = raw.powerSeen === true;
+  for (const k of ['tricks', 'landed']) if (Array.isArray(raw[k])) s[k] = TRICKS.filter(t => raw[k].includes(t.id)).map(t => t.id);
   if (Array.isArray(raw.wear)) s.wear = WEAR.filter(w => raw.wear.includes(w.id)).map(w => w.id);
   for (const h of HEROES) {
     const level = Math.min(count(raw.levels?.[h.id]), LEVELS.length + 1);
@@ -149,6 +152,12 @@ export function selectMap(save, id) {
   return save.maps.includes(id) ? { ...save, map: id } : save;
 }
 
+export function buyTrick(save, id) {
+  const t = TRICKS.find(x => x.id === id);
+  if (!t || save.tricks.includes(id) || save.coins < t.price) return save;
+  return { ...save, coins: save.coins - t.price, tricks: [...save.tricks, id] };
+}
+
 export const levelOf = (save, hero) => save.levels[hero] ?? 1;
 /** Preis der nächsten Stufe, null bei der höchsten. */
 export const levelPrice = (save, hero) => LEVELS[levelOf(save, hero) - 1] ?? null;
@@ -177,5 +186,5 @@ export function buyWear(save, hero, id) {
 
 /** Testmodus: alles, was man freischalten kann. Neue Inhalte aus den Listen sind automatisch dabei. */
 export function unlockAll(save) {
-  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id), wear: WEAR.map(w => w.id) };
+  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id), wear: WEAR.map(w => w.id), tricks: TRICKS.map(t => t.id) };
 }

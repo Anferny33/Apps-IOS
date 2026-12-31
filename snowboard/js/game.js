@@ -2,6 +2,7 @@
 // und die Ereignisse aus drainEvents().
 import { World, GEYSER } from './world.js';
 import { mapOf } from './maps.js';
+import { TRICKS, trickOf } from './tricks.js';
 
 export const UNITS_PER_M = 25;
 const G = 1300;
@@ -11,6 +12,8 @@ const DRAG = 0.45;
 const MAX_SPEED = 1050;
 const FLIP_RATE = 7.8;
 const HOLD_DELAY = 0.13;   // so lange nach dem Absprung gilt Halten noch als Tippen
+const RAIL_WAIT = 0.11;    // auf der Schiene: so lange kann aus einem Tippen noch ein Wischen werden
+const LATE = 0.08;         // so knapp vor dem Ende gilt ein Trick bei der Landung als geschafft
 const COYOTE = 0.09;       // Sprung kurz nach der Schanzenkante
 const BUFFER = 0.1;        // Sprung kurz vor der Landung
 const COMBO_TIME = 5;
@@ -57,7 +60,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null, level = 1, map = 'berg' } = {}) {
+  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], map = 'berg' } = {}) {
     this.world = world ?? new World(seed, mapOf(map).course);
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
@@ -68,6 +71,9 @@ export class Game {
     this.boost = 0;
     this.ability = power;
     this.strength = power && powerAt(power, level);
+    this.tricks = tricks; // gekaufte Tricks
+    this.lastStunt = null;
+    this.wait = 0; // Sprung von der Schiene, der noch ein Trick werden kann
     this.charge = power ? 0.5 : 0; // die erste Kraft kommt früh im Lauf
     this.active = null; // { kind, left }
     this.spent = false;
@@ -83,7 +89,7 @@ export class Game {
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
       distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0,
-      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0,
+      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0,
     };
     this.cleanStart = 0;
     const slope = this.world.slopeAt(0);
@@ -91,6 +97,7 @@ export class Game {
       x: 0, y: this.world.groundAt(0), vx: 0, vy: 0, speed: 260, angle: Math.atan(slope),
       spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
       rail: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0,
+      stunt: null, done: [], // laufender Trick { id, left, time } und geschaffte, die auf die Landung warten
     };
   }
 
@@ -107,13 +114,61 @@ export class Game {
     this.holding = true;
     this.holdTime = 0;
     const r = this.rider;
-    if (r.state === 'ground' || r.state === 'grind') this.jump();
+    this.grip = { angle: r.angle, rot: r.rot, at: this.time };
+    if (r.state === 'grind' && !r.mount && (r.stunt || this.tricks.includes('schiene'))) this.wait = RAIL_WAIT;
+    else if (r.state === 'ground' || r.state === 'grind') this.jump();
     else if (r.state === 'crash') r.crashTime -= 0.22;
     else if (!r.jumped && r.airTime < COYOTE) this.jump();
     else { this.holdTime = HOLD_DELAY; this.armed = true; this.buffer = BUFFER; }
   }
 
-  release() { this.holding = false; }
+  release() {
+    this.holding = false;
+    if (this.wait > 0) this.leap();
+  }
+
+  /** Der aufgeschobene Sprung von der Schiene; er zählt auch noch, wenn sie inzwischen zu Ende ist. */
+  leap() {
+    const r = this.rider;
+    this.wait = 0; this.holdTime = 0;
+    if (!r.stunt && (r.state === 'grind' || (r.state === 'air' && !r.jumped && r.airTime < COYOTE))) this.jump();
+  }
+
+  /** Wischen: 'up', 'down', 'left' oder 'right'. true, wenn ein Trick beginnt. */
+  stunt(dir) {
+    const r = this.rider, onRail = r.state === 'grind';
+    if (this.over || r.stunt || r.mount || r.ghost || this.active?.kind === 'schirm' || (r.state !== 'air' && !onRail)) return false;
+    const t = TRICKS.find(x => x.dir === (onRail ? 'rail' : dir) && this.tricks.includes(x.id));
+    if (!t) return false;
+    // Die Berührung selbst hat schon eine Drehung begonnen: zurücknehmen
+    if (!onRail && this.grip && this.time - this.grip.at < 0.3 && r.rot - this.grip.rot < 1.2) { r.angle = this.grip.angle; r.rot = this.grip.rot; }
+    this.holding = false; this.wait = 0; this.buffer = 0; this.armed = false; r.spin = 0;
+    r.stunt = { id: t.id, left: t.time, time: t.time };
+    this.emit('stuntStart', { id: t.id });
+    return true;
+  }
+
+  stepStunt(dt) {
+    const r = this.rider;
+    if (this.wait > 0 && (this.wait -= dt) <= 0) this.leap();
+    if (r.state !== 'air' && r.state !== 'grind') { r.stunt = null; if (r.state === 'crash') r.done = []; return; }
+    if (!r.stunt || (r.stunt.left -= dt) > 0) return;
+    r.done.push(r.stunt.id); r.stunt = null;
+    if (r.state === 'grind') this.settle();
+  }
+
+  /** Geschaffte Tricks auszahlen: Boost, Münzen, Punkte. */
+  settle() {
+    const r = this.rider, list = r.done; r.done = [];
+    for (const id of list) {
+      const t = trickOf(id), coins = this.lastStunt === id ? Math.ceil(t.coins / 2) : t.coins;
+      this.lastStunt = id; this.stats.stunts++; this.stats.coins += coins;
+      this.boost = Math.min(4, this.boost + t.boost);
+      this.emit('boost', { flips: 0 });
+      this.trick(t.name, t.points);
+      this.emit('stunt', { id, name: t.name, coins });
+    }
+  }
 
   get gravity() { return this.active?.kind === 'mond' ? G * MOON : G; }
 
@@ -308,6 +363,7 @@ export class Game {
     r.invuln = Math.max(0, r.invuln - dt);
     this.stepPower(dt);
     this.stepShots(dt);
+    this.stepStunt(dt);
 
     const from = r.x;
     if (r.state === 'ground') this.stepGround(dt);
@@ -426,6 +482,7 @@ export class Game {
   board() {
     const r = this.rider;
     if (r.flips > 0) this.scoreFlips(r.flips, false); // ein fertiger Salto geht beim Einsteigen nicht verloren
+    r.stunt = null; this.settle();
     if (r.state === 'grind') this.endGrind();
     r.state = 'air'; r.jumped = true; r.ghost = false; r.airTime = 0; r.rot = 0; r.spin = 0; r.flips = 0;
     r.angle = wrap(r.angle); r.fly = FLY.time;
@@ -439,7 +496,7 @@ export class Game {
 
   rotate(dt) {
     const r = this.rider;
-    if (this.holding && this.armed && this.holdTime >= HOLD_DELAY) {
+    if (this.holding && this.armed && !r.stunt && this.holdTime >= HOLD_DELAY) {
       r.spin = toward(r.spin, -FLIP_RATE * this.mod('flip'), 55 * dt);
     } else {
       // Loslassen: der Fahrer richtet sich gemächlich zur Piste aus.
@@ -465,12 +522,17 @@ export class Game {
   land(th, onRail) {
     const r = this.rider, diff = Math.abs(wrap(r.angle - th));
     if (diff > 1.0 * this.mods.tolerance * (r.mount ? 1.15 : 1) && r.invuln <= 0) { this.bail(); return false; }
+    if (r.stunt) { // mittendrin gelandet
+      if (r.stunt.left <= LATE) r.done.push(r.stunt.id); else if (r.invuln <= 0) { this.bail(); return false; }
+      r.stunt = null;
+    }
     const impact = r.vy * Math.cos(th) - r.vx * Math.sin(th);
     const along = r.vx * Math.cos(th) + r.vy * Math.sin(th);
     r.speed = clamp(along, 220, Math.max(r.speed, 300) + (r.flips ? 90 : 15));
     const flips = r.flips, clean = diff < 0.24 && r.airTime > 0.5;
     if (flips > 0) this.scoreFlips(flips, clean);
     else if (r.airTime > 1.6) this.trick('Big Air', 100, clean);
+    this.settle();
     this.emit('land', { impact, clean, flips, onRail });
     r.angle = th + wrap(r.angle - th);
     r.rot = 0; r.flips = 0; r.spin = 0;
@@ -527,6 +589,7 @@ export class Game {
   /** Sturz; ein Reittier fängt ihn ab. */
   bail() {
     const r = this.rider;
+    r.stunt = null; r.done = []; this.wait = 0;
     if (r.mount) {
       const kind = r.mount;
       r.mount = null; r.herd = false; r.invuln = 1;

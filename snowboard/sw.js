@@ -1,9 +1,9 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '44de9ffaa5e4';
+const VERSION = 'e40b45a1a96b';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
+  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
   'assets/far.webp', 'assets/far-dusk.webp', 'assets/far-night.webp',
   'assets/forest.webp', 'assets/forest-dusk.webp', 'assets/forest-night.webp',
   'assets/snow.webp', 'assets/snowcap.webp', 'assets/sprites.webp', 'assets/wear.webp',

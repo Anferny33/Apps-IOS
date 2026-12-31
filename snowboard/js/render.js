@@ -1,7 +1,7 @@
 // Kamera, Landschaft, Partikel und Einblendungen auf dem Canvas.
 import * as art from './art.js';
 import { STEP } from './world.js';
-import { Puppet, trailPoint } from './pose.js';
+import { Puppet, trailPoint, STUNT_POSE } from './pose.js';
 
 const TAU = Math.PI * 2;
 const { hash } = art;
@@ -85,6 +85,7 @@ export class Renderer {
     if (e.type === 'geyser') { say('Geysir!', 'Halten für Backflips', '#ffd25a'); this.shake = 0.3; this.turbo = 1; for (let i = 0; i < 26; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10, (Math.random() - 0.3) * 260, -200 - Math.random() * 620, 0.6 + Math.random() * 0.5, 3 + Math.random() * 5, ['#ffd25a', '#ff8a24', 'snow'][i % 3], 700); }
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
+    if (e.type === 'stunt') { say(e.name + '!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 14; i++) this.add(e.x, e.y - 30, (Math.random() - 0.3) * 360 + game.rider.vx * 0.6, -80 - Math.random() * 260, 0.6, 2.5 + Math.random() * 2, i % 3 ? '#ffd94f' : '#fff6cf', 420); }
     if (e.type === 'gap') say(this.map.gap, `+${e.points}`);
     if (e.type === 'smash') { this.chunks(e.x, e.y); if (e.roar) return; this.shake = 0.3; if (game.active?.kind !== 'werfer') say('Zertrümmert!', `+${e.points}`); }
     if (e.type === 'hit') this.chunks(e.x, e.y);
@@ -409,6 +410,7 @@ export class Renderer {
     this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
     const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', fly = r.mount === 'glider', big = r.mount === 'yeti' || r.mount === 'snowmobile';
     const name = big ? (r.mount === 'yeti' ? 'cling' : 'sit') : fly ? 'hang' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    const stunt = r.stunt && !r.mount ? { id: r.stunt.id, phase: clamp(1 - r.stunt.left / r.stunt.time, 0, 1) } : null;
     // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
     const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};
     if (big) { add.hy = Math.sin(t * 13) * 0.5 + this.squash * 2; add.head = Math.sin(t * 6) * 0.04; if (air) { add.ru = add.rl = -0.5; add.fu = add.fl = -0.5; } }
@@ -419,7 +421,7 @@ export class Renderer {
     else { add.hy = this.squash * 8 + fast * 2.6 + wave * 0.5; add.torso = fast * 0.16 + this.squash * 0.2 + wave * 0.02; add.ru = wave * 0.1 + fast * 0.25 + this.squash * 0.5; add.rl = wave * 0.16; add.fu = wave * 0.08 - this.squash * 0.5; add.fl = -wave * 0.12; add.head = -fast * 0.08; }
     if (mode === 'menu') { add.hy = wave * 0.7 - 1; }
     let m, neck, last;
-    const pose = this.puppet.update(name, dt, add), rocket = game.active?.kind === 'rakete' ? t : null, launcher = game.active?.kind === 'werfer' && !crash ? this.recoil : null, figure = opts => art.rider((last = opts, c), pose, { look, scarf, outfit, rocket, launcher, back: this.aimBack, ...opts });
+    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, launcher = game.active?.kind === 'werfer' && !crash ? this.recoil : null, figure = opts => art.rider((last = opts, c), pose, { look, scarf, outfit, rocket, launcher, back: this.aimBack, stunt, ...opts });
     this.recoil = Math.max(0, this.recoil - dt * 5);
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet

@@ -115,10 +115,18 @@ export function head(c, look, { hat, goggles } = {}) {
  * p: Gelenkwerte aus pose.js; board: Kennung des Boards oder null; seated: beide Schuhe zeigen nach vorn.
  * look und scarf kommen aus HEROES; rocket: Zeit für die flackernde Flamme oder null;
  * launcher: Rückstoß des Rocket Launchers von 0 bis 1 oder null, back: er zielt nach hinten.
+ * stunt: laufender Trick { id, phase von 0 bis 1 }.
  * Gibt den Hals zurück, dort beginnt der Schal.
  */
-export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false } = {}) {
-  if (board) sprite(c, `board-${board}`);
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false, stunt = null } = {}) {
+  const p1 = stunt ? stunt.phase : 0, spin = stunt && ['dreher', 'schiene'].includes(stunt.id) ? Math.cos(p1 * TAU) : 1, turn = Math.sign(spin || 1) * Math.max(0.42, Math.abs(spin));
+  c.save(); c.scale(turn, 1);
+  if (board) {
+    c.save();
+    if (stunt?.id === 'wirbel') { const k = Math.cos(p1 * TAU * 2); c.translate(0, -4); c.rotate(Math.sin(p1 * Math.PI) * 0.12); c.scale(1, Math.sign(k || 1) * Math.max(0.22, Math.abs(k))); c.translate(0, 4); }
+    if (stunt?.id === 'superman') { const k = Math.sin(Math.min(1, p1 * 3, (1 - p1) * 4) * Math.PI / 2); c.translate(20 * k, -14 * k); c.rotate(-0.16 * k); }
+    sprite(c, `board-${board}`); c.restore();
+  }
   const deck = board ? -3.4 : 0, hx = p.hx, hy = p.hy + deck, back = seated ? 1 : -1, bend = seated ? -1 : 1;
   const coat = outfit.jacket ? `${outfit.jacket}-` : look, T = cut(coat + 'torso'), cs = Math.cos(p.torso), sn = Math.sin(p.torso);
   const on = ([x, y]) => [hx + x * cs - y * sn, hy + x * sn + y * cs];
@@ -143,7 +151,8 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
     c.save(); c.translate(...on([T.rear[0] + 5 - launcher * 5, T.rear[1] + 3.5])); c.rotate(p.torso * 0.4 - 0.06 - launcher * 0.12); sprite(c, 'launcher', rear ? -0.84 : 0.84, 0.84); c.restore();
   }
   arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', coat);
-  return { x: nx - 6.5, y: ny + 0.5 };
+  c.restore();
+  return { x: (nx - 6.5) * turn, y: ny + 0.5 };
 }
 
 /** phase zählt Schritte; null heißt stehen und winken. */

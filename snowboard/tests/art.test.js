@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ATLAS, MAP_ATLAS } from '../js/atlas.js';
 import * as art from '../js/art.js';
-import { POSES } from '../js/pose.js';
+import { POSES, STUNT_POSE } from '../js/pose.js';
+import { TRICKS } from '../js/tricks.js';
 import { BOARDS, HEROES } from '../js/progress.js';
 import { MAPS } from '../js/maps.js';
 import { existsSync } from 'node:fs';
@@ -69,6 +70,12 @@ test('Kleidung passt auf jede Figur, und jedes Bild daraus wird gebraucht', () =
   const hit = new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`));
   for (const [n, s] of Object.entries(WEAR_ATLAS)) assert.ok(hit.has(`${s.x},${s.y},${s.w},${s.h}`), `${n} wird nie gezeichnet`);
   for (const w of WEAR) if (w.slot !== 'scarf') assert.ok(WEAR_ATLAS[w.id] || WEAR_ATLAS[`${w.id}-torso`], w.id);
+  assert.ok(used.every(u => u.to.every(Number.isFinite)));
+});
+
+test('Jeder Trick hat eine Haltung und lässt sich in jeder Phase zeichnen', () => {
+  const { c, used } = recorder();
+  for (const { id } of TRICKS) { assert.ok(POSES[STUNT_POSE[id]], id); for (let p = 0; p <= 1; p += 0.05) { const n = art.rider(c, POSES[STUNT_POSE[id]], { board: 'klassik', stunt: { id, phase: p } }); assert.ok(Number.isFinite(n.x + n.y)); } }
   assert.ok(used.every(u => u.to.every(Number.isFinite)));
 });
 

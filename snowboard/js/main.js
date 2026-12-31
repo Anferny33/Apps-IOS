@@ -2,10 +2,12 @@
 import { Game, POWERS, powerAt } from './game.js';
 import { loadArt, sprite, cut, rider, head, stripes } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
+import { TRICKS, trickOf, swipe } from './tricks.js';
+import { POSES, STUNT_POSE } from './pose.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
 import { MAPS, mapOf } from './maps.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear } from './progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick } from './progress.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 120;
@@ -46,7 +48,7 @@ const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), map: view.map.id });
+  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: save.tricks, map: view.map.id });
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
   view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
@@ -135,10 +137,22 @@ function refresh() {
 
 const face = b => { const body = heroPicture(dressed(b)); body.className = 'body'; return [body, emblem(b.power, 58)]; };
 const photo = b => { const im = new Image(); im.src = `assets/map-${b.id}.webp`; im.alt = ''; return [im]; };
+/** Die eigene Figur mitten im Trick, daneben die Wischrichtung. */
+function stuntPicture(t) {
+  const phase = { grab: 0.5, dreher: 0.08, schiene: 0.42, superman: 0.5, wirbel: 0.2 }[t.id], h = hero(), dir = document.createElement('span');
+  const cv = picture(150, 78, 82, 39, 75, c => {
+    if (t.dir === 'rail') for (const [col, w] of [['#3a2130', 6], ['#cf3a50', 3.4]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-60, 5); c.lineTo(60, 5); c.stroke(); }
+    rider(c, POSES[STUNT_POSE[t.id]], { ...h, board: save.board, stunt: { id: t.id, phase } });
+  });
+  cv.className = 'body'; cv.style.width = 'auto'; cv.style.height = '';
+  dir.className = `dir to-${t.dir}`; dir.innerHTML = `<svg viewBox="0 0 24 24"><path d="${t.dir === 'rail' ? 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4' : 'M4 12h15M13 6l6 6-6 6'}" fill="none" stroke="#3a2130" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return [cv, dir];
+}
 const SHELVES = {
   heroes: { tab: 'tabHeroes', items: HEROES, own: 'heroes', on: 'hero', buy: buyHero, select: selectHero, look: 'hero', show: face },
   boards: { tab: 'tabBoards', items: BOARDS, own: 'owned', on: 'board', buy: buyBoard, select: selectBoard, look: '', show: b => [boardPicture(b.id, 160)] },
   maps: { tab: 'tabMaps', items: MAPS, own: 'maps', on: 'map', buy: buyMap, select: selectMap, look: 'map', show: photo },
+  tricks: { tab: 'tabTricks', items: TRICKS, own: 'tricks', buy: buyTrick, look: 'trick', show: stuntPicture },
 };
 let tab = 'heroes';
 function renderShop() {
@@ -149,8 +163,9 @@ function renderShop() {
     el.className = `board capped ${shelf.look}${on ? ' on' : ''}`;
     const deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), btn = document.createElement('button');
     deck.className = 'deck'; deck.append(...shelf.show(b));
-    h.textContent = b.name; p.textContent = b.perk;
-    if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; }
+    h.textContent = b.name; p.textContent = b.how ? `${b.how}. Bringt ${b.coins} Münzen und Boost.` : b.perk;
+    if (own && tab === 'tricks') { btn.textContent = 'Gelernt'; btn.className = 'own'; btn.disabled = true; }
+    else if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; }
     else {
       const c = document.createElement('span'); c.className = 'coin'; btn.append(c, num(b.price)); btn.disabled = save.coins < b.price;
       btn.setAttribute('aria-label', `${b.name} für ${b.price} Münzen kaufen`);
@@ -255,6 +270,9 @@ function updateHud(dt) {
     if (x < 1000) hint = 'Tippen: springen';
     else if (x < 2500) hint = s.flips ? '' : 'In der Luft halten: Backflip. Zum Landen loslassen.';
   }
+  // Gekaufte Tricks, die noch nie geklappt haben, bringt der Lauf am Anfang in Erinnerung
+  const fresh = save.tricks.find(id => !save.landed.includes(id));
+  if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
   if (toastTime > 0) hint = '';
   if (hint) $('hint').textContent = hint;
@@ -285,19 +303,25 @@ $('quit').onclick = showResult; $('home').onclick = toMenu;
 $('toShop').onclick = $('tabBoards').onclick = () => openShop('boards');
 $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('toMaps').onclick = $('tabMaps').onclick = () => openShop('maps');
+$('tabTricks').onclick = () => openShop('tricks');
 $('back').onclick = toMenu;
 document.querySelectorAll('[data-mute]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, muted: !save.muted }); sound.setMuted(save.muted); refresh(); }; });
 document.querySelectorAll('[data-music]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, music: !save.music }); sound.setMusic(save.music); refresh(); }; });
 
 // ---- Eingabe: der erste Finger zählt, weitere werden ignoriert ----
 
-let pointer = null;
+let pointer = null, from = null; // from: Anfang der Wischbewegung; rückt nach, solange der Finger ruht
 // Sofort beim Berühren auslösen, auch wenn ein anderer Finger gerade den Backflip hält
 function power() { if (screen === 'run' && game.usePower() && !save.powerSeen) persist({ ...save, powerSeen: true }); }
 $('power').addEventListener('pointerdown', power); $('power').addEventListener('click', e => { if (e.detail === 0) power(); }); // nur Tastatur und VoiceOver
 addEventListener('pointerdown', e => {
   if (screen !== 'run' || pointer !== null || e.target.closest?.('button')) return;
-  pointer = e.pointerId; game.press();
+  pointer = e.pointerId; from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; game.press();
+});
+addEventListener('pointermove', e => {
+  if (screen !== 'run' || e.pointerId !== pointer) return;
+  const dir = swipe(e.clientX - from.x, e.clientY - from.y);
+  if ((dir && game.stunt(dir)) || e.timeStamp - from.t > 200) from = { x: e.clientX, y: e.clientY, t: e.timeStamp };
 });
 const lift = e => { if (e.pointerId === pointer) { pointer = null; game.release(); } };
 addEventListener('pointerup', lift);
@@ -306,6 +330,8 @@ addEventListener('pointerup', () => sound.unlock());
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') return screen === 'pause' ? $('resume').click() : pause();
   if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') return power();
+  const arrow = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
+  if (screen === 'run' && arrow && !e.repeat && game.stunt(arrow)) return e.preventDefault();
   if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
   if (screen === 'run') { e.preventDefault(); if (!e.repeat) game.press(); }
 });
@@ -338,7 +364,7 @@ function frame(now) {
   if (screen === 'run') {
     acc += dt;
     while (acc >= DT) { acc -= DT; game.step(DT); }
-    for (const e of game.drainEvents()) { view.onEvent(e, game); sound.play(e); }
+    for (const e of game.drainEvents()) { view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); }
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }

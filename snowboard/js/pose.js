@@ -14,7 +14,14 @@ export const POSES = {
   cling: { ...base, hx: 0, hy: 0, torso: 0.3, head: -0.2, ru: -1.0, rl: -1.3, fu: -1.1, fl: -1.4, rx: 9, ry: 14, fx: 12, fy: 13 },
   hang: { ...base, hx: -1, hy: -21, torso: 0.16, head: -0.1, ru: 3.0, rl: 3.1, fu: -2.75, fl: -3.0, rx: -10, fx: 11 },
   surf: { ...base, hy: -17.5, torso: 0.14, ru: 1.35, rl: 1.7, fu: -1.25, fl: -1.6, rx: -9, fx: 8 },
+  // Tricks
+  reach: { ...base, hx: -5, hy: -13.5, torso: 0.85, head: -0.45, ru: 2.5, rl: 2.9, fu: -0.15, fl: 0.2, rx: -10, fx: 10 },
+  twist: { ...base, hx: 0, hy: -21, torso: 0.02, ru: 0.5, rl: -0.9, fu: -0.5, fl: 0.9, rx: -8, fx: 8 },
+  super: { ...base, hx: -6, hy: -24, torso: 1.36, head: -1.1, ru: -0.75, rl: -1.45, fu: -1.0, fl: -1.5, rx: -31, ry: -21, ra: 1.4, fx: -30, fy: -27, fa: 1.4 },
+  hop: { ...base, hx: 0, hy: -27, torso: 0.2, ru: 2.0, rl: 2.3, fu: -2.0, fl: -2.3, rx: -9, ry: -10, fx: 9, fy: -10 },
 };
+/** Haltung zu jedem Trick aus tricks.js. */
+export const STUNT_POSE = { grab: 'reach', dreher: 'twist', schiene: 'twist', superman: 'super', wirbel: 'hop' };
 const KEYS = Object.keys(base);
 
 export class Puppet {

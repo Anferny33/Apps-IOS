@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear } from '../js/progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick } from '../js/progress.js';
 import { MAPS } from '../js/maps.js';
 import { WEAR, SLOTS } from '../js/wear.js';
+import { TRICKS } from '../js/tricks.js';
 
 const mem = (init = {}) => ({ d: { ...init }, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); } });
 const stats = (o = {}) => ({ distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, ...o });
@@ -177,4 +178,11 @@ test('Vier Bereiche mit je acht Teilen, bezahlbar und eindeutig', () => {
   for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id).length, 8);
   assert.equal(new Set(WEAR.map(w => w.id)).size, WEAR.length);
   for (const w of WEAR) assert.ok(w.price >= 40 && w.price <= 250 && (w.slot !== 'scarf' || w.colors.length > 1), w.id);
+});
+
+test('Tricks kaufen; sie bleiben gespeichert, Unbekanntes fliegt raus', () => {
+  const t = TRICKS[0]; let s = { ...loadSave(mem()), coins: t.price + 7 }; const m = mem();
+  s = buyTrick(s, t.id); assert.deepEqual([s.coins, s.tricks], [7, [t.id]]); assert.equal(buyTrick(s, t.id), s); assert.equal(buyTrick(s, TRICKS[1].id), s);
+  writeSave(m, { ...s, tricks: [t.id, 'quatsch'], landed: [t.id, 5] }); assert.deepEqual([loadSave(m).tricks, loadSave(m).landed], [[t.id], [t.id]]);
+  assert.deepEqual(unlockAll(s).tricks.length, TRICKS.length); assert.equal(new Set(TRICKS.map(x => x.dir)).size, TRICKS.length);
 });

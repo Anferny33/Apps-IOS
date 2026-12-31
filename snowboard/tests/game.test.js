@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../js/maps.js';
+import { TRICKS, swipe } from '../js/tricks.js';
 import { Game, UNITS_PER_M } from '../js/game.js';
 import { botControl, runBot } from './bot.js';
 
@@ -652,4 +653,55 @@ test('Höhere Stufe: Superkraft wirkt länger und lädt schneller', () => {
   const run = level => { const g = new Game({ seed: 1, power: 'rakete', level }); g.charge = 0; g.gain(100); const c = g.charge; g.charge = 1; g.usePower(); return [c, g.active.left]; };
   const [c1, t1] = run(1), [c5, t5] = run(5);
   assert.ok(Math.abs(t1 - 3.5) < 1e-9 && t5 > t1 * 1.4 && c5 > c1 * 1.3, `${[c1, t1, c5, t5]}`);
+});
+
+const ALL = TRICKS.map(t => t.id), railWorld = { rails: [{ x0: 400, y0: 400 * 0.32 - 50, x1: 2400, y1: 2400 * 0.32 - 50 }] };
+const onRail = tricks => { const g = make(railWorld); g.tricks = tricks; g.rider.x = 380; g.rider.y = 380 * 0.32 - 90; g.rider.vx = 500; g.rider.state = 'air'; g.rider.vy = 100; run(g, 2, x => x.rider.state === 'grind'); assert.equal(g.rider.state, 'grind'); return g; };
+
+test('Wischen in der Luft: gekaufter Trick bringt nach der Landung Boost, Münzen und Punkte', () => {
+  for (const t of TRICKS.filter(x => x.dir !== 'rail')) {
+    const g = make(); g.tricks = ALL; run(g, 1); launch(g, -500); const coins = g.stats.coins, points = g.trickPoints;
+    assert.ok(g.stunt(t.dir), t.id); assert.ok(!g.stunt(t.dir), 'nicht zwei zugleich');
+    let ev = run(g, t.time + 0.05); assert.equal(g.stats.coins, coins, 'noch nicht gelandet');
+    ev = run(g, 3, x => x.rider.state === 'ground');
+    assert.ok(!has(ev, 'crash') && has(ev, 'stunt'), t.id); assert.equal(g.stats.coins, coins + t.coins); assert.ok(g.trickPoints >= points + t.points && g.boost > 0.3);
+  }
+});
+
+test('Ohne Kauf, am Boden, auf dem Reittier und unter dem Schirm gibt es keinen Trick', () => {
+  const g = make(); run(g, 1); launch(g); assert.ok(!g.stunt('down'));
+  g.tricks = ALL; g.rider.mount = 'yeti'; assert.ok(!g.stunt('down')); g.rider.mount = null;
+  g.active = { kind: 'schirm', left: 3 }; assert.ok(!g.stunt('down')); g.active = null;
+  g.rider.state = 'ground'; assert.ok(!g.stunt('down')); assert.ok(!g.rider.stunt);
+});
+
+test('Mitten im Trick gelandet heißt gestürzt, ohne Belohnung', () => {
+  const g = make(); g.tricks = ALL; run(g, 1); launch(g, 250); const coins = g.stats.coins; g.rider.y -= 30; g.stunt('up');
+  const ev = run(g, 0.5); assert.ok(has(ev, 'crash') && !has(ev, 'stunt')); assert.equal(g.stats.coins, coins); assert.ok(!g.rider.stunt && !g.rider.done.length);
+});
+
+test('Mehrere Tricks in einem Sprung; derselbe zweimal hintereinander bringt nur halbe Münzen', () => {
+  const g = make(); g.tricks = ALL; run(g, 1); launch(g, -900); const coins = g.stats.coins;
+  for (const d of ['down', 'down', 'right']) { assert.ok(g.stunt(d)); run(g, 0.52); }
+  run(g, 3, x => x.rider.state === 'ground');
+  assert.equal(g.stats.coins - coins, 3 + 2 + 5); assert.equal(g.stats.stunts, 3);
+});
+
+test('Wischen nimmt die von der Berührung begonnene Drehung zurück', () => {
+  const g = make(); g.tricks = ALL; run(g, 1); launch(g, -700); const angle = g.rider.angle;
+  g.press(); run(g, 0.08); assert.ok(Math.abs(g.rider.angle - angle) > 0.05); g.stunt('right');
+  assert.ok(Math.abs(g.rider.angle - angle) < 1e-9 && !g.holding);
+  const ev = run(g, 3, x => x.rider.state === 'ground'); assert.ok(!has(ev, 'crash')); assert.equal(g.stats.flips, 0);
+});
+
+test('Schiene: Wischen dreht, Tippen springt weiterhin, auch beim Halten', () => {
+  let g = onRail(ALL), coins = g.stats.coins; g.press(); run(g, 0.05); assert.ok(g.stunt('left')); g.release();
+  let ev = run(g, 0.5); assert.ok(has(ev, 'stunt') && g.rider.state === 'grind'); assert.equal(g.stats.coins, coins + 5);
+  g = onRail(ALL); g.press(); run(g, 0.03); g.release(); assert.equal(g.rider.state, 'air');
+  g = onRail(ALL); g.press(); run(g, 0.13); assert.equal(g.rider.state, 'air');
+  g = onRail([]); g.press(); assert.equal(g.rider.state, 'air', 'ohne den Trick springt er sofort');
+});
+
+test('Wischrichtungen', () => {
+  assert.deepEqual([[40, 5], [-40, 5], [3, 40], [3, -40], [10, 10]].map(d => swipe(...d)), ['right', 'left', 'down', 'up', null]);
 });

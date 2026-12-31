@@ -4,7 +4,7 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 
 **Installieren:** Seite in Safari öffnen, Teilen-Symbol, „Zum Home-Bildschirm“. Danach läuft das Spiel im Vollbild und ohne Netz.
 
-**Steuern:** Tippen springt. In der Luft halten dreht einen Backflip, vor der Landung loslassen. Am Computer geht auch die Leertaste. Tricks, Münzen und Fahrzeit laden die Superkraft auf; ist der Ring um das Symbol unten links voll, löst ein Tipp darauf sie aus (Computer: E oder Umschalttaste). „Jetzt!“ über dem Symbol zeigt einen günstigen Moment.
+**Steuern:** Tippen springt, in der Luft wischen macht gekaufte Tricks (Computer: Pfeiltasten). In der Luft halten dreht einen Backflip, vor der Landung loslassen. Am Computer geht auch die Leertaste. Tricks, Münzen und Fahrzeit laden die Superkraft auf; ist der Ring um das Symbol unten links voll, löst ein Tipp darauf sie aus (Computer: E oder Umschalttaste). „Jetzt!“ über dem Symbol zeigt einen günstigen Moment.
 
 ## Entwickeln
 - Lokal starten: `python3 -m http.server` in diesem Ordner. Mit `?debug` ohne Offline-Cache, mit `?seed=5` immer dieselbe Strecke.
@@ -18,4 +18,5 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 - Glider: schwebt ab und zu über der Piste; Flugzeit und Flughöhen stehen in `FLY` (`js/game.js`), Halten steigt, Loslassen sinkt.
 - Neue Figur: Eintrag in `HEROES` (`js/progress.js`) mit Kürzel `look`, gleichnamige Einzelteile in `tools/build-art.py`, Superkraft in `POWERS` (`js/game.js`).
 - Stufen und Kleidung: Preise der Stufen in `LEVELS` (`js/progress.js`), ihre Wirkung in `powerAt` (`js/game.js`). Kleidungsstücke, ihr Sitz auf jedem Kopf (`FIT`) und Schalfarben stehen in `js/wear.js`, die Bilder entstehen mit `python3 tools/build-wear.py <Ordner>`. Eine neue Figur braucht dort Köpfe ohne Mütze und Brille. Entwurf: `docs/charakter-shop.md`.
+- Tricks: Preis, Richtung, Dauer und Belohnung in `js/tricks.js`, Ablauf in `stunt` und `settle` (`js/game.js`), Haltungen in `STUNT_POSE` (`js/pose.js`). Entwurf: `docs/tricks.md`.
 - Maps: Schneeberg, Vulkan, Wüste, Neonstadt. Eigenheiten der Strecke (`course`) und Aussehen (`look`) stehen in `js/maps.js`. Eine neue Map braucht dort einen Eintrag, ihre Bögen in `tools/build-art.py` (`PROPS`, `TOPS`, `PUFFS`; die Gegenstände heißen wie am Schneeberg) und ihre Bilder in der Liste in `sw.js`. Geladen werden nur die Bilder der gewählten Map.
