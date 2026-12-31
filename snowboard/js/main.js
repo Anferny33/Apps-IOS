@@ -14,12 +14,9 @@ const num = n => Math.floor(n).toLocaleString('de-DE');
 
 CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, w, h) { this.rect(x, y, w, h); };
 
-// Testmodus: alles freigeschaltet, mit eigenem Spielstand. Der echte bleibt unberührt.
-const TEST_ON = 'pulverjagd.testmodus';
-let test = false;
-try { test = storage.getItem(TEST_ON) === '1'; } catch { /* Speicher gesperrt */ }
-const profile = on => on ? unlockAll(loadSave(storage, TEST_KEY)) : loadSave(storage);
-let save = profile(test), other = null; // other: der gerade nicht benutzte Spielstand
+// Testmodus, nur über die Adresse mit `?test`: alles freigeschaltet, mit eigenem Spielstand. Der echte bleibt unberührt.
+const test = query.has('test');
+let save = test ? unlockAll(loadSave(storage, TEST_KEY)) : loadSave(storage);
 let game, screen = 'menu', acc = 0, last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
 // Kommen die Bilder der gewählten Map nicht, fährt man auf einer anderen; die Wahl in `save.map` bleibt gespeichert.
@@ -114,7 +111,6 @@ const facePicture = h => picture(30, 30, 30, 14, 27, c => sprite(c, `${h.look}he
 function heroPicture(h) { const cv = picture(150, 72, 72, 38, 70, c => rider(c, undefined, h)); cv.style.width = 'auto'; cv.style.height = ''; return cv; }
 
 function refresh() {
-  $('test').setAttribute('aria-pressed', test); $('test').textContent = test ? 'Testmodus: alles frei' : 'Testmodus: aus';
   const b = board();
   $('best').textContent = save.best ? `Rekord ${num(save.best)}` : 'Fahr der Lawine davon.';
   $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero())); $('place').style.backgroundImage = `url(assets/map-${shownMap()}.webp)`;
@@ -217,13 +213,6 @@ $('start').onclick = start; $('again').onclick = start;
 $('resume').onclick = () => { sound.unlock(); last = 0; show('run'); };
 $('pause').onclick = pause;
 $('quit').onclick = showResult; $('home').onclick = toMenu;
-$('test').onclick = () => {
-  store();
-  const next = other ?? profile(!test), { muted, music } = save;
-  other = save; test = !test; save = { ...next, muted, music }; missing = false; store();
-  try { storage.setItem(TEST_ON, test ? '1' : '0'); } catch { /* gilt dann nur bis zum Schließen */ }
-  sound.unlock(); sound.play({ type: test ? 'win' : 'ui' }); newGame(); refresh(); travel();
-};
 $('toShop').onclick = $('tabBoards').onclick = () => openShop('boards');
 $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('toMaps').onclick = $('tabMaps').onclick = () => openShop('maps');
