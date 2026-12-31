@@ -114,7 +114,7 @@ test('Ein Spielstand ohne Figuren bleibt erhalten und startet mit der ersten', (
 
 test('Jede Figur hat eine Superkraft, die das Spiel kennt', () => {
   assert.equal(new Set(HEROES.map(h => h.power)).size, HEROES.length);
-  for (const h of HEROES) assert.ok(POWERS[h.power] && h.name && h.perk && h.scarf.length === 2);
+  for (const h of HEROES) assert.ok(POWERS[h.power] && h.name && h.perk);
   assert.match(missionText({ type: 'powers', goal: 2 }), /Superkraft/);
 });
 
@@ -178,7 +178,7 @@ test('Kleidung: kaufen, anlegen, ablegen; jede Figur merkt sich ihr Outfit', () 
 test('Vier Bereiche mit je acht Teilen, bezahlbar und eindeutig', () => {
   for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id && !w.found).length, 8);
   assert.equal(new Set(WEAR.map(w => w.id)).size, WEAR.length);
-  for (const w of WEAR.filter(x => !x.found)) assert.ok(w.price >= 40 && w.price <= 250 && (w.slot !== 'scarf' || w.colors.length > 1), w.id);
+  for (const w of WEAR.filter(x => !x.found)) assert.ok(w.price >= 40 && w.price <= 250, w.id);
 });
 
 test('Tricks kaufen; sie bleiben gespeichert, Unbekanntes fliegt raus', () => {

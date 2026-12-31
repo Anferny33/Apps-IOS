@@ -94,12 +94,29 @@ function limb(c, hx, hy, fx, fy, turn, bend, k, mirror, look) {
   part(c, look + 'shin' + k, l.kx, l.ky, l.shin); part(c, look + 'boot' + k, fx, fy, turn, mirror); part(c, look + 'thigh' + k, hx, hy, l.thigh);
 }
 
-/** Schal aus Umriss und Farben: [Breite, Farbe, Strichmuster, Versatz]. Ab drei Farben gleich breite Streifen. */
-export function stripes(colors = ['#d23c50', '#fff1e2']) {
-  const [a, b] = colors, n = colors.length;
-  if (n < 3) return [[1, '#3a2130', [], 0], [0.74, a, [], 0], [0.74, b, [0.4, 0.62], 0]];
-  return [[1, '#3a2130', [], 0], [0.74, a, [], 0], ...colors.slice(1).map((col, i) => [0.74, col, [0.42, 0.42 * (n - 1)], -0.42 * (i + 1)])];
+/**
+ * Loses Schalende entlang einer Punktkette malen, vom Hals zum Fransenende. Das gerade gemalte Bild
+ * wird in schmale Scheiben geteilt, die der Kurve folgen; am Hals ist es gerafft.
+ */
+export function tail(c, id, pts, width = 9.4) {
+  const s = cut(`${id}-tail`), n = (pts.length - 1) * 4, w = s.w / n, last = pts.length - 1;
+  const at = t => { // glatte Kurve durch die Punkte (Catmull-Rom)
+    const i = Math.min(last - 1, Math.floor(t)), f = t - i, p = k => pts[Math.max(0, Math.min(last, k))], [a, b, d, e] = [p(i - 1), p(i), p(i + 1), p(i + 2)];
+    const mix = k => 0.5 * (2 * b[k] + (d[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * d[k] - e[k]) * f * f + (3 * b[k] - a[k] - 3 * d[k] + e[k]) * f * f * f);
+    return { x: mix('x'), y: mix('y') };
+  };
+  const line = Array.from({ length: n + 1 }, (_, i) => at(i / 4)), dir = i => Math.atan2(line[i].y - line[i + 1].y, line[i].x - line[i + 1].x);
+  for (let i = n - 1; i >= 0; i--) { // hinten anfangen: Am Hals liegt der Stoff obenauf
+    const a = line[i], b = line[i + 1], turn = dir(i), len = Math.hypot(b.x - a.x, b.y - a.y) || 0.01, h = width * Math.min(1, 0.62 + i * 0.065);
+    // So weit unter die nächste Scheibe schieben, dass die Biegung außen nicht aufklafft
+    const bend = i ? Math.abs(Math.sin(dir(i - 1) - turn)) * h / 2 + 0.3 : 0, more = Math.min(bend * w / len, i * w);
+    c.save(); c.translate(a.x, a.y); c.rotate(turn);
+    c.drawImage(images.wear, s.x + s.w - (i + 1) * w, s.y, w + more, s.h, -len, -h / 2, len + more * len / w, h); c.restore();
+  }
 }
+/** Ruhig hängendes Ende für die Bilder im Shop. */
+const REST = [[0, 0], [-5, 2.5], [-10, 6.5], [-14, 11.5], [-19, 15], [-24.5, 16.5], [-30, 15.5]];
+export const restTail = id => (c, n) => tail(c, id, REST.map(([x, y]) => ({ x: n.x + x, y: n.y + y })));
 
 /** Kopf mit Mütze und Brille. Ohne beides der gewohnte; sonst einer, dem fehlt, was ersetzt wird. */
 export function head(c, look, { hat, goggles } = {}) {
@@ -117,9 +134,9 @@ export function head(c, look, { hat, goggles } = {}) {
  * look und scarf kommen aus HEROES; rocket: Zeit für die flackernde Flamme oder null;
  * launcher: Rückstoß des Rocket Launchers von 0 bis 1 oder null, back: er zielt nach hinten.
  * stunt: laufender Trick { id, phase von 0 bis 1 }.
- * Gibt den Hals zurück, dort beginnt der Schal.
+ * scarf: Kennung des Schals; tail(c, hals): malt das lose Ende, es liegt hinter der Figur.
  */
-export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false, stunt = null } = {}) {
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false, stunt = null, tail: loose = null } = {}) {
   const p1 = stunt ? stunt.phase : 0, spin = stunt && ['dreher', 'schiene'].includes(stunt.id) ? Math.cos(p1 * TAU) : 1, turn = Math.sign(spin || 1) * Math.max(0.42, Math.abs(spin));
   c.save(); c.scale(turn, 1);
   if (board) {
@@ -136,24 +153,19 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
     const f = 0.9 + Math.sin(rocket * 61) * 0.14, [nx, ny] = ATLAS.rocket.nozzle;
     c.save(); c.translate(nx, ny - 2); c.scale(f * 1.25, f * 1.7); sprite(c, `flame${Math.floor(rocket * 22) & 1}`); c.restore(); sprite(c, 'rocket'); c.restore();
   }
+  const [nx, ny] = on(T.neck), nape = { x: nx - 5, y: ny + 1 };
+  if (scarf) loose?.(c, nape);
   arm(c, ...on(T.front), p.fu, p.fl, '2', coat);
   limb(c, hx + 3.6, hy - 1, p.fx, p.fy + deck, p.fa, -1, '2', 1, look);
   limb(c, hx - 3.6, hy - 1, p.rx, p.ry + deck, p.ra, bend, '', back, look);
   part(c, coat + 'torso', hx, hy, p.torso);
-  const [nx, ny] = on(T.neck);
-  c.save(); c.translate(nx, ny); c.rotate(p.torso + p.head * 0.5);
-  for (const [w, col, dash, off] of stripes(scarf)) { // Schalwickel
-    c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 6.4)); c.lineDashOffset = off * 6.4; c.strokeStyle = col; c.lineWidth = w * 7.6;
-    c.beginPath(); c.moveTo(-6.6, -0.5); c.quadraticCurveTo(0, 5, 7.4, 0.5); c.stroke();
-  }
-  c.setLineDash([]); c.restore();
+  if (scarf) { c.save(); c.translate(nx, ny); c.rotate(p.torso + p.head * 0.5); sprite(c, `${scarf}-wrap`); c.restore(); }
   c.save(); c.translate(nx + 0.4, ny + 0.4); c.rotate(p.torso * 0.35 + p.head); head(c, look, outfit); c.restore();
   if (launcher != null) { // auf der Schulter, die hintere Hand hält ihn
     c.save(); c.translate(...on([T.rear[0] + 5 - launcher * 5, T.rear[1] + 3.5])); c.rotate(p.torso * 0.4 - 0.06 - launcher * 0.12); sprite(c, 'launcher', rear ? -0.84 : 0.84, 0.84); c.restore();
   }
   arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', coat);
   c.restore();
-  return { x: (nx - 6.5) * turn, y: ny + 0.5 };
 }
 
 /** phase zählt Schritte; null heißt stehen und winken. */

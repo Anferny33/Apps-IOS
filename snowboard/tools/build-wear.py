@@ -1,6 +1,6 @@
 """Baut assets/wear.webp und js/wear-atlas.js: Kleidung und Köpfe ohne Mütze oder Brille.
 
-python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, hats, hats2, hats3, gogs, gogs2, jack, jack2 als .png
+python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, hats, hats2, hats3, schal1, schal2, gogs, gogs2, jack, jack2 als .png
 Köpfe: gleiches Raster wie die Vorlage (3 x 2 Zellen), Nullpunkt ist der Hals wie bei den Köpfen in build-art.py.
 Mützen: Nullpunkt ist die Mitte des vorderen Rands, `-back` liegt hinter dem Kopf. Brillen: Nullpunkt zwischen den Augen.
 Wie sie auf jedem Kopf sitzen, steht in FIT in js/wear.js.
@@ -96,6 +96,18 @@ for J, i, name in [(j, i, n) for j, names in ((load('jack'), [r[0] for r in ROWS
     for k in ('', '2'):
         add(name + '-upper' + k, J, upper, unit, at(upper, 91, 298), dark=bool(k), end=at(upper, 91, 75))
         add(name + '-fore' + k, F, fore, unit, (cx, cy), dark=bool(k), end=at(fore, 101, 63))
+
+# ---- Schals: links der Wickel, rechts das lose Ende mit Fransen; je Bogen sieben Zeilen ----
+WRAP, LONG = 33, 34.5  # Bildpunkte je Einheit
+for sheet, names in (('schal1', 'kind eis yeti oma astro spreng minze'), ('schal2', 'hummel lila bogen zucker bonbon feuer ozean')):
+    a = load(sheet)
+    for i, n in enumerate(names.split()):
+        y = 340 + i * 447.5
+        def part(x0, x1):
+            ys, xs = np.nonzero(a[round(y - 215):round(y + 215), x0:x1, 3] > 60); return x0 + xs.min(), round(y - 215) + ys.min(), x0 + xs.max(), round(y - 215) + ys.max()
+        w = part(800, 1700); add(f'scarf-{n}-wrap', a, w, WRAP, ((w[0] + w[2]) / 2, w[3] - 7.6 * WRAP))
+        t = part(2040, 4200); end = 4120 if n == 'bogen' else 3500  # beim Regenbogen alle Farben
+        add(f'scarf-{n}-tail', a, (t[0], t[1], end, t[3]), LONG, (end, y))
 
 # ---- Zusammenlegen ----
 W, x, y, row, atlas = 1400, 2, 2, 0, {}

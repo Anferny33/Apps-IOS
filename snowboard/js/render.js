@@ -483,8 +483,8 @@ export class Renderer {
     else if (r.state === 'grind') { const b = Math.sin(t * 8); add.torso = b * 0.09; add.ru = b * 0.35; add.fu = b * 0.35; add.hx = b * 1.2; }
     else { add.hy = this.squash * 8 + fast * 2.6 + wave * 0.5; add.torso = fast * 0.16 + this.squash * 0.2 + wave * 0.02; add.ru = wave * 0.1 + fast * 0.25 + this.squash * 0.5; add.rl = wave * 0.16; add.fu = wave * 0.08 - this.squash * 0.5; add.fl = -wave * 0.12; add.head = -fast * 0.08; }
     if (mode === 'menu') { add.hy = wave * 0.7 - 1; }
-    let m, neck, last;
-    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, launcher = game.active?.kind === 'werfer' && !crash ? this.recoil : null, figure = opts => art.rider((last = opts, c), pose, { look, scarf, outfit, rocket, launcher, back: this.aimBack, stunt, ...opts });
+    const world = c.getTransform();
+    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, launcher = game.active?.kind === 'werfer' && !crash ? this.recoil : null, figure = opts => art.rider(c, pose, { tail: (_, neck) => this.drawScarf(world, neck, r, dt, scarf), look, scarf, outfit, rocket, launcher, back: this.aimBack, stunt, ...opts });
     this.recoil = Math.max(0, this.recoil - dt * 5);
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet
@@ -498,21 +498,19 @@ export class Renderer {
     c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);
     if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Yeti davor
       const phase = air ? 0.05 : this.run * 0.8, bob = Math.abs(Math.sin(phase * TAU)) * 5;
-      c.save(); c.translate(-29, -67 - bob); c.rotate(0.1); c.scale(0.86, 0.86); neck = figure({ seated: true }); m = c.getTransform(); c.restore();
+      c.save(); c.translate(-29, -67 - bob); c.rotate(0.1); c.scale(0.86, 0.86); figure({ seated: true }); c.restore();
       art.yeti(c, phase);
     } else if (r.mount === 'snowmobile') {
       const { seat } = art.snowmobile(c, this.t);
-      c.translate(seat[0], seat[1]); neck = figure({ seated: true }); m = c.getTransform();
+      c.translate(seat[0], seat[1]); figure({ seated: true });
     } else if (r.mount === 'duck') {
-      const back = art.duck(c, this.t * 5); c.translate(-5, back); neck = figure({}); m = c.getTransform();
+      const back = art.duck(c, this.t * 5); c.translate(-5, back); figure({});
     } else if (fly) { // an der Stange unter dem Glider; gegen Ende stottert der Antrieb
       const low = r.fly < 1.6 && Math.sin(t * 26) > 0.2;
       c.save(); c.translate(2, -58); art.glider(c, t * (game.holding ? 2.6 : 1.3), low ? 0.25 : game.holding ? 1.2 : 0.75); c.restore();
-      neck = figure({ board }); m = c.getTransform();
-    } else { neck = figure({ board }); m = c.getTransform(); }
+      figure({ board });
+    } else { figure({ board }); }
     c.restore(); c.globalAlpha = 1;
-    this.drawScarf(m, neck, r, dt, scarf);
-    if (launcher != null && this.aimBack && r.mount !== 'yeti') { c.save(); c.setTransform(m); figure(last); c.restore(); } // sonst verdeckt der Schal den Werfer
   }
 
   /** Raketen, Treffer und der Glider, der nach dem Absprung allein weiterfliegt. */
@@ -554,22 +552,17 @@ export class Renderer {
   }
 
   /** Schal als kleine Punktkette, die dem Hals in Weltkoordinaten folgt. */
-  drawScarf(m, neck, r, dt, colors) {
-    const c = this.c, k = c.getTransform(), p = k.inverse().multiply(m).transformPoint(new DOMPoint(neck.x, neck.y));
-    if (!this.scarf || Math.hypot(this.scarf[0].x - p.x, this.scarf[0].y - p.y) > 200) this.scarf = Array.from({ length: 7 }, (_, i) => ({ x: p.x - i * 6, y: p.y }));
+  drawScarf(world, neck, r, dt, id) {
+    const c = this.c, p = world.inverse().multiply(c.getTransform()).transformPoint(new DOMPoint(neck.x, neck.y));
+    if (!this.scarf || Math.hypot(this.scarf[0].x - p.x, this.scarf[0].y - p.y) > 200) this.scarf = Array.from({ length: 8 }, (_, i) => ({ x: p.x - i * 6, y: p.y }));
     const s = this.scarf; s[0] = { x: p.x, y: p.y };
     for (let i = 1; i < s.length; i++) {
       const a = s[i - 1], b = s[i];
       b.y += 70 * dt + Math.sin(this.t * 17 - i * 1.1) * (r.speed / 520) * dt * 60;
       b.x -= 60 * dt;
-      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = a.x + (b.x - a.x) / d * 6.2; b.y = a.y + (b.y - a.y) / d * 6.2;
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = a.x + (b.x - a.x) / d * 5.8; b.y = a.y + (b.y - a.y) / d * 5.8;
     }
-    c.lineJoin = 'round';
-    for (const [w, col, dash, off] of art.stripes(colors)) {
-      c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11.5)); c.lineDashOffset = off * 11.5; c.strokeStyle = col; c.lineWidth = w * 8.4;
-      c.beginPath(); s.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
-    }
-    c.setLineDash([]);
+    c.save(); c.setTransform(world); art.tail(c, id, s); c.restore();
   }
 
   particles(pal, dt) {

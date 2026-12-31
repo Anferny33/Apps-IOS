@@ -1,4 +1,4 @@
-// Kleidung: nur Aussehen, keine Vorteile. Die Bilder stehen in `assets/wear.webp`, der Schal wird aus seinen Farben gezeichnet.
+// Kleidung: nur Aussehen, keine Vorteile. Die Bilder stehen in `assets/wear.webp`; ein Schal besteht aus Wickel (`-wrap`) und losem Ende (`-tail`).
 export const SLOTS = [
   { id: 'hat', name: 'Mütze' }, { id: 'goggles', name: 'Brille' }, { id: 'jacket', name: 'Jacke' }, { id: 'scarf', name: 'Schal' },
 ];
@@ -27,14 +27,14 @@ export const WEAR = [
   { id: 'jacket-skelett', slot: 'jacket', name: 'Skelett-Pulli', price: 140 },
   { id: 'jacket-held', slot: 'jacket', name: 'Superheld', price: 200 },
   { id: 'jacket-ritter', slot: 'jacket', name: 'Ritterrüstung', price: 230 },
-  { id: 'scarf-minze', slot: 'scarf', name: 'Minze', price: 40, colors: ['#2fae93', '#e6fff4'] },
-  { id: 'scarf-hummel', slot: 'scarf', name: 'Hummel', price: 60, colors: ['#2b2430', '#ffcf33'] },
-  { id: 'scarf-lila', slot: 'scarf', name: 'Zauberer', price: 90, colors: ['#5a2fa0', '#ffd45e'] },
-  { id: 'scarf-bogen', slot: 'scarf', name: 'Regenbogen', price: 150, colors: ['#e8432e', '#ffb52e', '#3fbf62', '#2f86e0', '#8d49c9'] },
-  { id: 'scarf-zucker', slot: 'scarf', name: 'Zuckerstange', price: 50, colors: ['#e02b3c', '#ffffff'] },
-  { id: 'scarf-bonbon', slot: 'scarf', name: 'Bonbon', price: 80, colors: ['#ff8fc7', '#8fe3ff'] },
-  { id: 'scarf-feuer', slot: 'scarf', name: 'Flammen', price: 120, colors: ['#c81e1e', '#ff7a1c', '#ffd23f'] },
-  { id: 'scarf-ozean', slot: 'scarf', name: 'Ozean', price: 120, colors: ['#123a7a', '#2a8fd6', '#7fe0e6', '#f2fbff'] },
+  { id: 'scarf-minze', slot: 'scarf', name: 'Minze', price: 40 },
+  { id: 'scarf-hummel', slot: 'scarf', name: 'Hummel', price: 60 },
+  { id: 'scarf-lila', slot: 'scarf', name: 'Zauberer', price: 90 },
+  { id: 'scarf-bogen', slot: 'scarf', name: 'Regenbogen', price: 150 },
+  { id: 'scarf-zucker', slot: 'scarf', name: 'Zuckerstange', price: 50 },
+  { id: 'scarf-bonbon', slot: 'scarf', name: 'Bonbon', price: 80 },
+  { id: 'scarf-feuer', slot: 'scarf', name: 'Flammen', price: 120 },
+  { id: 'scarf-ozean', slot: 'scarf', name: 'Ozean', price: 120 },
   // Fundstücke aus den geheimen Orten (secrets.js), nicht zu kaufen
   { id: 'hat-kristall', slot: 'hat', name: 'Kristallkrone', price: Infinity, found: 'berg' },
   { id: 'hat-drache', slot: 'hat', name: 'Drachenmütze', price: Infinity, found: 'vulkan' },

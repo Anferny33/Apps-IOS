@@ -1,6 +1,6 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
 import { Game, POWERS, powerAt } from './game.js';
-import { loadArt, sprite, cut, rider, head, stripes } from './art.js';
+import { loadArt, sprite, cut, rider, head, tail, restTail } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
 import { SECRETS } from './secrets.js';
 import { TRICKS, trickOf, swipe } from './tricks.js';
@@ -41,7 +41,7 @@ const board = () => BOARDS.find(b => b.id === save.board), hero = () => dressed(
 /** Figur mit ihrer Kleidung; `extra` probiert etwas an, ohne es anzulegen. */
 function dressed(h, extra) {
   const outfit = { ...outfitOf(save, h.id), ...extra };
-  return { ...h, outfit, scarf: wearOf(outfit.scarf)?.colors ?? h.scarf };
+  return { ...h, outfit, scarf: outfit.scarf ?? h.scarf, tail: restTail(outfit.scarf ?? h.scarf) };
 }
 // Während eines Laufs wird er so gespeichert, als wäre er jetzt zu Ende. Beendet iOS die
 // pausierte App, bleibt alles erhalten; fährt man weiter, überschreibt der Endstand das.
@@ -198,7 +198,7 @@ function openDress(id) { Object.assign(dress, { hero: id, slot: 'hat', trial: nu
 
 /** Bild auf der Kachel: das Teil allein, bei „Original“ das, was die Figur von Haus aus trägt. */
 function wearPicture(h, slot, w) {
-  if (slot === 'scarf') return picture(56, 40, 26, 20, 11, c => { for (const [lw, col, dash, off] of stripes(w?.colors ?? h.scarf)) { c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11)); c.lineDashOffset = off * 11; c.strokeStyle = col; c.lineWidth = lw * 11; c.beginPath(); c.moveTo(-13, -3); c.quadraticCurveTo(0, 12, 13, -3); c.stroke(); } });
+  if (slot === 'scarf') return picture(66, 38, 32, 19, 9, c => { const id = w?.id ?? h.scarf; tail(c, id, [[-5, 6], [-6, 10], [-7, 14], [-7, 18], [-6, 22]].map(([x, y]) => ({ x, y }))); sprite(c, `${id}-wrap`, 1.3); });
   if (slot === 'jacket') return picture(48, 22, 22, 11, 20.5, c => sprite(c, w ? `${w.id}-torso` : `${h.look}torso`));
   if (!w) return picture(52, 34, 32, 15, 28, c => head(c, h.look));
   const s = cut(w.id), uw = s.w / s.u, uh = s.h / s.u; // das ganze Teil, höchstens 64 x 56 Punkte groß

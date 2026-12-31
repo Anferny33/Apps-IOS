@@ -25,7 +25,7 @@ test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
   const { c, used } = recorder();
   for (let i = 0; i < 40; i++) { art.pine(c, 1, i * 37.5); art.rock(c, 1, i * 37.5); art.coin(c, i * 0.17); art.yeti(c, i * 0.09 - 1); }
   for (const [i, name] of Object.keys(POSES).entries()) {
-    const neck = art.rider(c, POSES[name], { board: BOARDS[i % BOARDS.length].id, seated: name === 'sit' });
+    let neck; art.rider(c, POSES[name], { board: BOARDS[i % BOARDS.length].id, seated: name === 'sit', scarf: HEROES[0].scarf, tail: (_, n) => { neck = n; } });
     assert.ok(Number.isFinite(neck.x) && Number.isFinite(neck.y), name);
     for (const h of HEROES) art.rider(c, POSES[name], { ...h, rocket: i * 0.05 });
   }
@@ -39,7 +39,8 @@ test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
   art.yeti(c, null, 1); art.snowmobile(c, 1);
   for (const f of ['cabin', 'snowman', 'fence', 'warning']) art[f](c);
   for (let i = 0; i < 4; i++) { art.sprite(c, `puff${i}`); art.sprite(c, `cloud${i}`); }
-  assert.deepEqual(new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`)), cuts);
+  const scarf = new Set(HEROES.map(h => WEAR_ATLAS[`${h.scarf}-wrap`]).map(s => `${s.x},${s.y},${s.w},${s.h}`));
+  assert.deepEqual(new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`).filter(k => !scarf.has(k))), cuts);
   assert.ok(used.every(u => u.to.every(Number.isFinite)));
 });
 
@@ -65,17 +66,21 @@ test('Kleidung passt auf jede Figur, und jedes Bild daraus wird gebraucht', () =
   for (const h of HEROES) {
     assert.ok(FIT[h.look], h.name);
     for (const hat of ids('hat')) for (const goggles of ids('goggles')) art.rider(c, POSES.ride, { look: h.look, outfit: { hat, goggles } });
-    for (const jacket of ids('jacket')) art.rider(c, POSES.ride, { look: h.look, outfit: { jacket }, scarf: ['#111111', '#222222', '#333333'] });
+    for (const jacket of ids('jacket')) art.rider(c, POSES.ride, { look: h.look, outfit: { jacket } });
   }
+  for (const id of [...HEROES.map(h => h.scarf), ...ids('scarf').slice(1)]) art.rider(c, POSES.ride, { scarf: id, tail: art.restTail(id) });
   const hit = new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`));
-  for (const [n, s] of Object.entries(WEAR_ATLAS)) assert.ok(hit.has(`${s.x},${s.y},${s.w},${s.h}`), `${n} wird nie gezeichnet`);
-  for (const w of WEAR) if (w.slot !== 'scarf') assert.ok(WEAR_ATLAS[w.id] || WEAR_ATLAS[`${w.id}-torso`], w.id);
+  for (const [n, s] of Object.entries(WEAR_ATLAS)) if (n.endsWith('-tail')) { // in Scheiben gemalt: zusammen das ganze Bild, nie darüber hinaus
+    const parts = used.filter(u => u.y === s.y && u.h === s.h && u.x >= s.x - 0.01 && u.x < s.x + s.w);
+    assert.ok(parts.length && Math.abs(Math.min(...parts.map(u => u.x)) - s.x) < 0.01 && Math.abs(Math.max(...parts.map(u => u.x + u.w)) - s.x - s.w) < 0.01, n);
+  } else assert.ok(hit.has(`${s.x},${s.y},${s.w},${s.h}`), `${n} wird nie gezeichnet`);
+  for (const w of WEAR) assert.ok(WEAR_ATLAS[w.id] || WEAR_ATLAS[`${w.id}-torso`] || (WEAR_ATLAS[`${w.id}-wrap`] && WEAR_ATLAS[`${w.id}-tail`]), w.id);
   assert.ok(used.every(u => u.to.every(Number.isFinite)));
 });
 
 test('Jeder Trick hat eine Haltung und lässt sich in jeder Phase zeichnen', () => {
   const { c, used } = recorder();
-  for (const { id } of TRICKS) { assert.ok(POSES[STUNT_POSE[id]], id); for (let p = 0; p <= 1; p += 0.05) { const n = art.rider(c, POSES[STUNT_POSE[id]], { board: 'klassik', stunt: { id, phase: p } }); assert.ok(Number.isFinite(n.x + n.y)); } }
+  for (const { id } of TRICKS) { assert.ok(POSES[STUNT_POSE[id]], id); for (let p = 0; p <= 1; p += 0.05) { art.rider(c, POSES[STUNT_POSE[id]], { board: 'klassik', stunt: { id, phase: p } }); } }
   assert.ok(used.every(u => u.to.every(Number.isFinite)));
 });
 
