@@ -67,10 +67,11 @@ const ROAR = 950;         // Abstand, auf den der Brüller die Lawine mindestens
 const CRACK = 0.13;       // so lange hält eine brüchige Stelle noch
 const LIFT = 1240;        // Schwung des Geysirs, der aus dem Lavatunnel führt
 const HEAD = 58;          // Platz für den Kopf unter der Höhlendecke
-const CAVE_LEAD = 450;    // näher kommt die Lawine oben nicht, solange man unten ist
+const CAVE_LEAD = 700;    // näher kommt die Lawine oben nicht, solange man unten ist
 const TOWER = { coins: 15, points: 200, boost: 1.2 }; // Lohn für den Hochweg bis zum Ende
 const RACE = { time: 5, speed: 1050 }; // Raketenschlitten: Sekunden und Tempo
 const FREE = { jump: 1.12, push: 70, air: 0.5, tap: 1.12, leap: 0.72 }; // Freeride: mehr Grundtempo, halbe Schwerkraft in der Luft; tap: so viel länger fliegt, wer auf der Schanze tippt
+const SOAR = 0.6;         // Anteil der Schwerkraft, solange man über einen Steilhang segelt
 const REPEAT = [1.25, 0.7, 0.45, 0.3]; // Freeride: Wert eines Tricks, je nachdem, wie oft er unter den letzten fünf war
 const OVERTIME = 4;       // so lange darf der letzte Sprung noch zu Ende gehen
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -341,7 +342,7 @@ export class Game {
     }
   }
 
-  get gravity() { return this.active?.kind === 'mond' ? G * MOON : G * this.feel.air; }
+  get gravity() { return this.active?.kind === 'mond' ? G * MOON : G * (this.rider.soar ? Math.min(SOAR, this.feel.air) : this.feel.air); }
 
   /** Lohnt sich die Superkraft gerade? Dafür zeigt der Knopf „Jetzt!“. */
   get goodMoment() {
@@ -560,6 +561,13 @@ export class Game {
     }
   }
 
+  /** Steilhang: Wer über die Kuppe fliegt, segelt bis zur Landung. */
+  stepSoar() {
+    const r = this.rider;
+    if (r.state !== 'air' || r.mount === 'glider' || r.plunge) r.soar = false;
+    else if (!r.soar) r.soar = !!this.world.hangs?.some(h => r.x > h.x0 && r.x < h.x1 - 500);
+  }
+
   /** Freeride: die Schanze, auf der man gerade fährt. */
   onKicker() { const x = this.rider.x; return this.free ? this.world.kickers?.find(k => x > k.x0 - 130 && x <= k.x1 && !k.done) : null; }
 
@@ -618,7 +626,7 @@ export class Game {
     else if (r.state === 'grind') this.stepGrind(dt);
     else if (r.state === 'crash') this.stepCrash(dt);
 
-    this.touchVents(from); this.touchLeaps(); if (this.free) this.touchKickers(); this.stepRace(dt); this.stepPlunge();
+    this.touchVents(from); this.touchLeaps(); this.stepSoar(); if (this.free) this.touchKickers(); this.stepRace(dt); this.stepPlunge();
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
@@ -824,6 +832,7 @@ export class Game {
     const mix = (flips > 0 ? 1 : 0) + r.done.length; // verschiedene Kunststücke in einem Sprung
     if (flips > 0) this.scoreFlips(flips, clean);
     else if (r.airTime > 1.6) this.trick('Big Air', 100, clean);
+    if (r.soar && r.airTime > 2.8) this.trick('Langflug', 200, clean);
     this.settle();
     if (this.free && mix > 1) { this.stats.combos++; this.trick(`${mix}er-Kombi`, 150 * (mix - 1) + (clean ? 50 : 0), clean); }
     this.emit('land', { impact, clean, flips, onRail });
@@ -1007,6 +1016,7 @@ export class Game {
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
     a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
+    if (this.world.hangs?.some(h => r.x > h.x0 && r.x < h.x1)) a.speed = Math.min(a.speed, r.vx); // am Steilhang geht es eher hinab als voran: dort holt sie nicht auf
     a.x += a.speed * dt;
     if (r.plunge) a.x = Math.min(a.x, r.x - 700);
     if (this.above) a.x = Math.min(a.x, r.x - CAVE_LEAD);

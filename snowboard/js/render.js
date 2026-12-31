@@ -153,7 +153,7 @@ export class Renderer {
     this.decks(w, pal, cx, viewW, cy, viewH);
     this.updateTrails(game, dt, board.colors);
     this.roar(r, dt);
-    if (r.plunge) this.clouds(r, false);
+    if (r.plunge) this.clouds(r, false); this.hangClouds(w, cx, viewW);
     this.player(game, dt, board.id, mode, hero);
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
     this.particles(pal, dt);
@@ -208,7 +208,7 @@ export class Renderer {
     const gap = w.gapAt(r.x); let ground = w.groundAt(r.x) ?? (gap ? lerp(gap.y0, gap.y1, (r.x - gap.x0) / (gap.x1 - gap.x0)) : r.y);
     if (r.plunge) ground = Math.min(ground, r.y + 260); // beim tiefen Fall nicht bis zum Boden herauszoomen
     const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
-    let wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
+    let wantH = mode === 'menu' ? 370 : 440 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
     if (r.mount === 'glider') wantH = Math.max(wantH, 560);
     if (r.plunge) wantH = 660; else if (r.mount === 'racer') wantH = Math.max(wantH, 590);
     if (gap?.big) wantH = Math.max(wantH, alt * 1.3 + 260); // Schlucht und Landung sollen zu sehen sein
@@ -222,15 +222,17 @@ export class Renderer {
     // Vor dem Hochweg den Blick nach oben öffnen
     const tower = !deck && !game.hidden && mode !== 'menu' && r.mount !== 'glider' && !r.floor && game.world.towers.find(t => r.x > t.x0 - 480 && r.x < t.x1 - 300);
     if (tower) wantH = Math.max(wantH, 600);
-    if (game.free) wantH = Math.min(wantH, r.plunge ? 660 : 940); // sonst wird der Fahrer auf den Riesenschanzen zum Punkt
+    // Langer Flug: langsam und stetig aufziehen, bis der Fahrer etwa halb so groß ist; mehr nicht, dann darf die Piste kurz aus dem Bild
+    if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
+    if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge ? 660 : 900);
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y, dip: 0 };
     const ease = s => 1 - Math.exp(-dt * s);
-    cam.viewH = lerp(cam.viewH, wantH, ease(high ? 5 : 2.6));
-    cam.anchor = lerp(cam.anchor, mode === 'menu' ? 0.3 : lead < 420 ? 0.4 : 0.27, ease(1.4));
+    cam.viewH = lerp(cam.viewH, wantH, ease(r.soar ? 2 : high ? 4 : 1.7));
+    cam.anchor = lerp(cam.anchor, mode === 'menu' ? 0.3 : lead < 420 ? 0.34 : 0.2, ease(1.4));
     if (game.over && game.overReason === 'gap') return;
     const focus = Math.min(ground, Math.max(r.y + 90, ground - cam.viewH * 0.42)); // so tief, dass die Piste unten im Bild liegt
     cam.focus += (focus - cam.focus) * ease(11);
-    cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.3);
+    cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.24);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
     cam.dip = lerp(cam.dip, r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : 0, ease(3));
     cam.y = cam.focus - cam.viewH * ((mode === 'menu' ? 0.62 : 0.5) - cam.dip);
@@ -452,6 +454,16 @@ export class Renderer {
       const y = p.y + 420 + i * 170, t = 0.6 + i * 0.13, x = p.x + 520 * t + (hash(i + 5) - 0.42) * 900, s = 0.32 + hash(i) * 0.3;
       if (Math.abs(y - r.y) > 700 || y > p.foot - 250) continue;
       c.globalAlpha = (front ? 0.5 : 0.85) * (this.look.clouds ?? 1); this.at(x, y, () => art.sprite(c, `cloud${i % 4}`, s));
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Wolken über einem Steilhang, zwischen denen man hindurchsegelt. */
+  hangClouds(w, cx, vw) {
+    const c = this.c;
+    for (const h of w.hangs) for (let i = 0; i < 7; i++) {
+      const x = h.x0 + 260 + i * 330, s = 0.3 + hash(h.x0 + i) * 0.28; if (x > h.x1 || x < cx - 260 || x > cx + vw + 260) continue;
+      c.globalAlpha = 0.85 * (this.look.clouds ?? 1); this.at(x, (w.groundAt(x) ?? h.y) - 330 - hash(h.x0 + i * 3) * 420, () => art.sprite(c, `cloud${i % 4}`, s));
     }
     c.globalAlpha = 1;
   }

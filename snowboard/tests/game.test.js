@@ -909,7 +909,7 @@ test('Freeride: jede Schanze wirft gleich weit, egal wann man tippt; reichlich L
     }
     return { mid: times.sort((a, b) => a - b)[times.length >> 1], jumps: jumps / 5, share: Math.min(...share) };
   };
-  for (const lead of [0, 15, 90, 180]) { const o = ride(lead), at = `${lead}: ${JSON.stringify(o)}`; assert.ok(o.mid > 2.2, at); assert.ok(o.jumps >= 24, at); assert.ok(o.share > 0.5, at); }
+  for (const lead of [0, 15, 90, 180]) { const o = ride(lead), at = `${lead}: ${JSON.stringify(o)}`; assert.ok(o.mid > 2.2, at); assert.ok(o.jumps >= 20, at); assert.ok(o.share > 0.5, at); }
 });
 
 test('Ein zu früher zweiter Wisch wird vorgemerkt, ein langer Wisch zählt nur einmal', () => {
@@ -918,4 +918,14 @@ test('Ein zu früher zweiter Wisch wird vorgemerkt, ein langer Wisch zählt nur 
   g.release(); g.press(); assert.ok(g.stunt('right')); run(g, 0.5); assert.equal(g.rider.stunt?.id, 'dreher');
   g = f(); g.press(); g.stunt('down'); g.release(); run(g, 0.1); g.press(); g.stunt('right'); g.rider.vy = 900; g.rider.y = g.world.groundAt(g.rider.x) - 60 - 900 * 0.31; g.rider.vx = 0;
   run(g, 0.31); assert.equal(g.rider.stunt, null); // zu nah am Boden: lieber gar nicht
+});
+
+test('Steilhang: ein Sprung an der Kuppe trägt rund drei Sekunden, danach gilt wieder normale Schwerkraft', () => {
+  for (const map of ['berg', 'vulkan', 'wueste', 'stadt']) {
+    const g = new Game({ seed: 3, map }); while (!g.world.hangs.length) g.world.ensure(g.world.endX + 500);
+    const h = g.world.hangs[0], r = g.rider, normal = g.gravity; Object.assign(r, { x: h.x0 + 70, state: 'ground', speed: 600, vx: 600, vy: 0 }); r.y = g.world.groundAt(r.x); g.avalanche.x = r.x - 900;
+    g.press(); g.release(); g.step(DT); assert.ok(r.soar && g.gravity < normal, map);
+    let t = 0; while (r.state === 'air' && t < 9) { g.step(DT); t += DT; }
+    assert.ok(t > 2.4 && t < 4.6, `${map}: ${t}`); g.step(DT); assert.ok(!r.soar && g.gravity === normal);
+  }
 });

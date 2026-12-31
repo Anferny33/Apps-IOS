@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { World } from '../js/world.js';
 import { MAPS } from '../js/maps.js';
 
-const FAR = 60000;
+const FAR = 80000;
 const seeds = [1, 2, 3, 4, 5];
 const built = (seed, x = FAR) => { const w = new World(seed); w.ensure(x); return w; };
 
@@ -20,7 +20,7 @@ test('es geht im Mittel bergab', () => {
     const w = built(s);
     let end = FAR; while (w.groundAt(end) === null) end -= 10;
     const mean = (w.groundAt(end) - w.groundAt(0)) / end;
-    assert.ok(mean > 0.2 && mean < 0.5, `Seed ${s}: ${mean}`);
+    assert.ok(mean > 0.2 && mean < 0.65, `Seed ${s}: ${mean}`);
   }
 });
 
@@ -89,7 +89,7 @@ test('trim gibt Speicher frei, ohne die Strecke vor uns zu ändern', () => {
   assert.equal(w.groundAt(50005), y);
   assert.equal(w.slopeAt(50005), slope);
   for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) for (const o of w[k]) assert.ok((o.x1 ?? o.x) >= 50000);
-  assert.ok(w.heights.length < 3000);
+  assert.ok(w.heights.length < (FAR - 50000) / 10 + 2000);
 });
 
 test('Hinter jeder Schanze bleibt genug Auslauf vor dem nächsten Abgrund', () => {
@@ -141,7 +141,7 @@ test('Jede Map ist fahrbar: bergab, sortiert, freier Start, sichere Felsen und S
     const w = new World(s, course); w.ensure(FAR); const at = `${id} ${s}`;
     let end = FAR; while (w.groundAt(end) === null) end -= 10;
     const mean = (w.groundAt(end) - w.groundAt(0)) / end;
-    assert.ok(mean > 0.2 && mean < 0.5, `${at}: ${mean}`);
+    assert.ok(mean > 0.2 && mean < 0.65, `${at}: ${mean}`);
     for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) assert.ok(w[k].length > (['rails', 'rocks'].includes(k) ? 0 : 1), `${at}: ${k}`);
     for (const k of ['rocks', 'coins', 'mounts', 'decor', 'vents']) for (let i = 1; i < w[k].length; i++) assert.ok(w[k][i].x >= w[k][i - 1].x, `${at}: ${k}`);
     for (const k of ['rocks', 'gaps', 'rails', 'vents']) for (const o of w[k]) assert.ok((o.x ?? o.x0) > 700, `${at}: ${k} am Start`);
@@ -232,7 +232,7 @@ const least = (course, kind) => (course.often?.[kind] ?? 1) > 1.1 ? 1 : 2;
 
 test('Zweite Ebene: in jeder Map regelmäßig, mit Platz für den Kopf und erreichbaren Münzen', () => {
   for (const { id, course } of MAPS) for (let s = 1; s <= 6; s++) {
-    const w = new World(s, course); w.ensure(90000); const at = `${id} ${s}`;
+    const w = new World(s, course); w.ensure(110000); const at = `${id} ${s}`;
     assert.ok(w.decks.length >= least(course, 'deck') && w.decks[0].x0 > 9000, `${at}: ${w.decks.length}`); assert.ok(w.leaps.length >= least(course, 'canyon'), `${at}: ${w.leaps.length} Schluchten`);
     for (const d of w.decks) {
       const b = d.below, near = (o, from, to) => (o.x1 ?? o.x) > from && (o.x0 ?? o.x) < to;
@@ -271,5 +271,13 @@ test('Raketenhütte und tiefer Fall: kommen vor, mit freier Bahn dahinter', () =
       }
     }
     assert.ok(falls >= 6 && falls <= 14, `${id}: ${falls} Fälle auf 24 km`);
+  }
+});
+
+test('Steilhang: früh und regelmäßig in jeder Map, ohne Fels, Abgrund und Schiene', () => {
+  for (const { id, course } of MAPS) for (let s = 1; s <= 6; s++) {
+    const w = new World(s, course); w.ensure(60000); const at = `${id} ${s}`;
+    assert.ok(w.hangs.length >= 3 && w.hangs[0].x0 < 7000, `${at}: ${w.hangs.length}`);
+    for (const h of w.hangs) assert.ok(![...w.rocks, ...w.gaps, ...w.rails, ...w.mounts].some(o => (o.x1 ?? o.x) > h.x0 && (o.x0 ?? o.x) < h.x1 + 300), at);
   }
 });
