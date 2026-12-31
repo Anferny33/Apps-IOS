@@ -3,7 +3,7 @@ import { Game, POWERS } from './game.js';
 import { loadArt, sprite, rider } from './art.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero } from './progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY } from './progress.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 120;
@@ -13,7 +13,12 @@ const num = n => Math.floor(n).toLocaleString('de-DE');
 
 CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, w, h) { this.rect(x, y, w, h); };
 
-let save = loadSave(storage);
+// Testmodus: alles freigeschaltet, mit eigenem Spielstand. Der echte bleibt unberührt.
+const TEST_ON = 'pulverjagd.testmodus';
+let test = false;
+try { test = storage.getItem(TEST_ON) === '1'; } catch { /* Speicher gesperrt */ }
+const profile = on => on ? unlockAll(loadSave(storage, TEST_KEY)) : loadSave(storage);
+let save = profile(test), other = null; // other: der gerade nicht benutzte Spielstand
 let game, screen = 'menu', acc = 0, last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
 // Ohne die Bilder gibt es nichts zu sehen: erst laden, dann das Startbild zeigen.
@@ -28,7 +33,7 @@ const board = () => BOARDS.find(b => b.id === save.board), hero = () => HEROES.f
 // Während eines Laufs wird er so gespeichert, als wäre er jetzt zu Ende. Beendet iOS die
 // pausierte App, bleibt alles erhalten; fährt man weiter, überschreibt der Endstand das.
 let settled = true;
-const store = () => writeSave(storage, settled ? save : finishRun(save, game.stats, game.score).save);
+const store = () => writeSave(storage, settled ? save : finishRun(save, game.stats, game.score).save, test ? TEST_KEY : undefined);
 const persist = s => { save = s; store(); };
 
 function newGame() {
@@ -65,6 +70,7 @@ const facePicture = h => picture(30, 30, 30, 14, 27, c => sprite(c, `${h.look}he
 function heroPicture(h) { const cv = picture(150, 72, 72, 38, 70, c => rider(c, undefined, h)); cv.style.width = 'auto'; cv.style.height = ''; return cv; }
 
 function refresh() {
+  $('test').setAttribute('aria-pressed', test); $('test').textContent = test ? 'Testmodus: alles frei' : 'Testmodus: aus';
   const b = board();
   $('best').textContent = save.best ? `Rekord ${num(save.best)}` : 'Fahr der Lawine davon.';
   $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero()));
@@ -156,6 +162,13 @@ $('start').onclick = start; $('again').onclick = start;
 $('resume').onclick = () => { sound.unlock(); last = 0; show('run'); };
 $('pause').onclick = pause;
 $('quit').onclick = showResult; $('home').onclick = toMenu;
+$('test').onclick = () => {
+  store();
+  const next = other ?? profile(!test), muted = save.muted;
+  other = save; test = !test; save = { ...next, muted }; store();
+  try { storage.setItem(TEST_ON, test ? '1' : '0'); } catch { /* gilt dann nur bis zum Schließen */ }
+  sound.unlock(); sound.play({ type: test ? 'win' : 'ui' }); newGame(); refresh();
+};
 $('toShop').onclick = $('tabBoards').onclick = () => openShop('boards');
 $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('back').onclick = toMenu;

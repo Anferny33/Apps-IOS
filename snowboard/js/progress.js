@@ -1,5 +1,6 @@
 // Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards, Figuren.
 const KEY = 'pulverjagd.v1';
+export const TEST_KEY = 'pulverjagd.test'; // eigener Spielstand für den Testmodus
 
 export const BOARDS = [
   { id: 'klassik', name: 'Klassik', price: 0, perk: 'Ausgewogen, ideal für den Anfang', colors: ['#e8452c', '#ffd23f'], mods: {} },
@@ -56,10 +57,10 @@ const defaults = () => ({
 
 const count = v => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
 
-export function loadSave(storage) {
+export function loadSave(storage, key = KEY) {
   const s = defaults();
   let raw;
-  try { raw = JSON.parse(storage.getItem(KEY)); } catch { return s; }
+  try { raw = JSON.parse(storage.getItem(key)); } catch { return s; }
   if (!raw || typeof raw !== 'object') return s;
   s.coins = count(raw.coins); s.best = count(raw.best); s.level = count(raw.level);
   s.muted = raw.muted === true;
@@ -76,8 +77,8 @@ export function loadSave(storage) {
 }
 
 /** false, wenn der Browser das Speichern verweigert (z. B. voller Speicher). */
-export function writeSave(storage, save) {
-  try { storage.setItem(KEY, JSON.stringify(save)); return true; } catch { return false; }
+export function writeSave(storage, save, key = KEY) {
+  try { storage.setItem(key, JSON.stringify(save)); return true; } catch { return false; }
 }
 
 export function finishRun(save, stats, score) {
@@ -114,4 +115,9 @@ export function buyHero(save, id) {
 
 export function selectHero(save, id) {
   return save.heroes.includes(id) ? { ...save, hero: id } : save;
+}
+
+/** Testmodus: alles, was man freischalten kann. Neue Inhalte aus den Listen sind automatisch dabei. */
+export function unlockAll(save) {
+  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id) };
 }

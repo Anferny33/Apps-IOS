@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero } from '../js/progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY } from '../js/progress.js';
 
 const mem = (init = {}) => ({ d: { ...init }, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); } });
 const stats = (o = {}) => ({ distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, ...o });
@@ -112,4 +112,14 @@ test('Jede Figur hat eine Superkraft, die das Spiel kennt', () => {
   assert.equal(new Set(HEROES.map(h => h.power)).size, 3);
   for (const h of HEROES) assert.ok(POWERS[h.power] && h.name && h.perk && h.scarf.length === 2);
   assert.match(missionText({ type: 'powers', goal: 2 }), /Superkraft/);
+});
+
+test('Testmodus: alles frei, der echte Spielstand bleibt unberührt', () => {
+  const m = mem(), real = { ...loadSave(m), coins: 77 }; writeSave(m, real);
+  const t = unlockAll(loadSave(m, TEST_KEY));
+  assert.deepEqual(t.heroes, HEROES.map(h => h.id)); assert.deepEqual(t.owned, BOARDS.map(b => b.id));
+  for (const h of HEROES) assert.equal(selectHero(t, h.id).hero, h.id);
+  writeSave(m, { ...selectHero(t, HEROES[2].id), coins: 5000, best: 99999 }, TEST_KEY);
+  assert.deepEqual(loadSave(m), real);
+  assert.equal(loadSave(m, TEST_KEY).hero, HEROES[2].id, 'Auswahl im Testmodus bleibt gemerkt');
 });
