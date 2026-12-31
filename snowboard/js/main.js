@@ -8,6 +8,7 @@ import { POSES, STUNT_POSE } from './pose.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
 import { MAPS, PARK, mapOf } from './maps.js';
+import { Pace } from './pace.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
 import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyItem, useItem, redeem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
@@ -15,7 +16,7 @@ import { ITEMS, ITEM_MAX, draw } from './items.js';
 import { PETS } from './pets.js';
 
 const $ = id => document.getElementById(id);
-const DT = 1 / 120;
+const pace = new Pace();
 const query = new URLSearchParams(location.search);
 const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 const num = n => Math.floor(n).toLocaleString('de-DE');
@@ -25,7 +26,7 @@ CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, w, h) { this.re
 // Testmodus, nur über die Adresse mit `?test`: alles freigeschaltet, mit eigenem Spielstand. Der echte bleibt unberührt.
 const test = query.has('test');
 let save = test ? unlockAll(loadSave(storage, TEST_KEY)) : loadSave(storage);
-let game, screen = 'menu', acc = 0, last = 0, overTime = 0, toastTime = 0, updated = false;
+let game, screen = 'menu', last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
 // Kommen die Bilder der gewählten Map nicht, fährt man auf einer anderen; die Wahl in `save.map` bleibt gespeichert.
 let missing = false;
@@ -60,7 +61,7 @@ function newGame() {
   document.body.classList.toggle('free', !!ride);
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
   if (game.rescue) fetchItem('rettung'); if (game.helmet) fetchItem('helm'); renderKit();
-  view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
+  view.reset(); overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
 }
 
@@ -413,13 +414,13 @@ addEventListener('orientationchange', () => setTimeout(resize, 250));
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+  const { dt, n, h } = pace.next(last ? now - last : 0);
   last = now;
   if (upright.matches || ((screen === 'shop' || screen === 'hero') && !stale)) return;
   stale = false;
   if (screen === 'run') {
-    acc += dt;
-    while (acc >= DT) { acc -= DT; game.step(DT); }
+    for (let i = 0; i < n; i++) game.step(h);
+    if (pace.struggles()) view.lighten();
     for (const e of game.drainEvents()) { if (e.type === 'rescue') persist(useItem(save, 'rettung')); if (e.type === 'helmet') persist(useItem(save, 'helm')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { toast(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } }
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
@@ -432,15 +433,29 @@ newGame(); refresh(); show('menu'); requestAnimationFrame(frame);
 if (missing) sorry();
 
 if (query.has('debug')) window.pulverjagd = { get game() { return game; }, get screen() { return screen; }, get save() { return save; }, view };
-// Neue Version: beim Zurückkehren suchen, aber nie einen Lauf dafür unterbrechen.
+// Neue Version: beim Zurückkehren oder auf Knopfdruck suchen, aber nie einen Lauf dafür unterbrechen.
 if ('serviceWorker' in navigator && !query.has('debug')) {
-  const sw = navigator.serviceWorker, installed = !!sw.controller;
+  const sw = navigator.serviceWorker, installed = !!sw.controller, say = text => { toast(text); clearTimeout(say.timer); say.timer = setTimeout(() => { if (screen === 'menu') $('toast').classList.remove('on'); }, 3500); };
   sw.addEventListener('controllerchange', () => {
     if (!installed) return;
     updated = true;
     if (screen === 'menu') location.reload();
   });
   sw.register('sw.js').then(reg => {
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    const loading = () => installed && !!(reg.installing || reg.waiting), tell = () => { $('update').classList.toggle('busy', loading()); if (loading() && screen === 'menu') say('Neue Version wird geladen …'); };
+    reg.addEventListener('updatefound', () => {
+      const next = reg.installing; tell();
+      next.addEventListener('statechange', () => { if (next.state === 'redundant' && !updated) { $('update').classList.remove('busy'); if (screen === 'menu') say('Laden hat nicht geklappt. Bitte noch einmal tippen.'); } });
+    });
+    const look = () => reg.update();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) look().catch(() => {}); });
+    $('update').hidden = false;
+    $('update').onclick = async () => {
+      sound.play({ type: 'ui' }); if (updated) return location.reload();
+      $('update').classList.add('busy'); say('Suche nach einer neuen Version …');
+      try { if (!(await fetch(`sw.js?${Date.now()}`, { cache: 'no-store' })).ok) throw 0; await look(); if (updated) return; if (!loading()) say('Du hast schon die neueste Version.'); }
+      catch { say('Keine Verbindung. Versuch es später noch einmal.'); }
+      tell();
+    };
   }).catch(() => {});
 }

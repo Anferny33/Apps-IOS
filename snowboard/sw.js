@@ -1,9 +1,9 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '81e71196b705';
+const VERSION = '00710d9ef0f9';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/items.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/rummel-atlas.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
+  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/items.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/rummel-atlas.js', 'js/pace.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
   'assets/far.webp', 'assets/far-dusk.webp', 'assets/far-night.webp',
   'assets/forest.webp', 'assets/forest-dusk.webp', 'assets/forest-night.webp',
   'assets/snow.webp', 'assets/snowcap.webp', 'assets/sprites.webp', 'assets/wear.webp',

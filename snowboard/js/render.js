@@ -61,10 +61,13 @@ export class Renderer {
   }
 
   resize() {
-    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), dpr = Math.min(2, devicePixelRatio || 1);
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), dpr = Math.min(2, devicePixelRatio || 1) * (this.fine ?? 1);
     this.w = w; this.h = h; this.dpr = dpr;
     this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
   }
+
+  /** Kommt das Gerät nicht mit, etwas gröber zeichnen (höchstens zweimal). */
+  lighten() { if ((this.fine ?? 1) > 0.6) { this.fine = (this.fine ?? 1) * 0.8; this.resize(); } }
 
   // ---- Ereignisse ----
 
