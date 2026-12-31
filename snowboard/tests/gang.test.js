@@ -14,7 +14,7 @@ function ride({ seed = 1, map = 'berg', dodge = true, aim = true, time = 72, pow
     if (r.state === 'ground' && (ball || w.gaps.some(o => near(o, 70)) || w.rocks.some(o => !o.hit && near(o, 110)))) { g.press(); g.release(); }
     if (r.state === 'crash') { g.press(); g.release(); }
     if (power && !g.active && g.gang.here && g.gang.here.lead < 700) { g.charge = 1; g.usePower(); }
-    if (aim) g.gang.throw();
+    if (aim && (aim === 'blind' || g.gang.here?.aim > 0)) g.gang.throw(); // klug: erst, wenn sie ausholt
     g.step(DT);
     for (const e of g.drainEvents()) if (e.type.startsWith('gang')) { log.push({ ...e, time: g.time, speed: r.speed }); seen[e.type] = (seen[e.type] ?? 0) + 1; }
     const a = g.avalanche; a.x = Math.min(a.x, r.x - 500); // hier geht es um die Gang, nicht um die Lawine
@@ -54,6 +54,17 @@ test('Die drei kugeln erst und sitzen dann vor dem Fahrer im Schnee', () => {
 test('Der Rocket Launcher schießt die Gang mit einer Rakete weg', () => {
   const { g, seen } = ride({ seed: 3, dodge: false, aim: false, power: 'werfer', time: 45 });
   assert.equal(seen.gangBust, 1, JSON.stringify(seen)); assert.equal(seen.gangHit, undefined); assert.equal(g.stats.gangs, 1);
+});
+
+test('Die Gang weicht blinden Würfen aus, beim Ausholen nie', () => {
+  const sum = (aim, type) => [1, 2, 3, 4, 5, 6, 7, 8].reduce((n, seed) => n + (ride({ seed, aim }).seen[type] ?? 0), 0);
+  assert.equal(sum(true, 'gangMiss'), 0); assert.ok(sum('blind', 'gangMiss') >= 3); assert.ok(sum('blind', 'gangBust') >= 3, 'blind werfen darf trotzdem klappen');
+});
+
+test('Mit jedem Treffer werden die Bälle schneller', () => {
+  const { g } = ride({ seed: 1, time: 5 }), G = g.gang; G.met = 1;
+  const v = [0, 1, 2].map(hits => { G.here = { hits, lead: 480, x: 0, y: 0, more: null }; G.balls = []; G.pitch(G.here, true); return G.balls[0].v; });
+  assert.ok(v[0] < v[1] && v[1] < v[2] && v[2] < v[0] * 1.4, v.join());
 });
 
 test('Item Rocket Launcher: nur wenn die Gang da ist, ein Schuss genügt', () => {

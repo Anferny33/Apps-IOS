@@ -7,6 +7,9 @@ export const GANG = {
   aim: 0.6, pause: [0.6, 0.6],       // Ausholen, Pause zwischen zwei Würfen
   hits: 3, ammo: 3, throws: 10,
   slow: 0.6, spare: 420,             // Tempo nach einem Treffer; näher darf die Lawine nicht sein, sonst wird nicht geworfen
+  // Wut: steigt mit jedem Treffer und ab der zweiten Begegnung. Schnellere Bälle, kürzeres Ausholen, Doppelwürfe
+  anger: 3, faster: 0.15, hasty: 0.07, double: [0, 0.45, 0.8, 1], apart: [0.3, 1.25],
+  wary: [0, 0.4, 0.55, 0.6],         // so oft hüpft sie über einen Ball; wer wirft, während sie ausholt (Ausrufezeichen), trifft immer
   radius: 21, fly: 0.42,
 };
 export const GANG_NAMES = { berg: 'Pinguin-Gang', vulkan: 'Kobold-Gang', wueste: 'Erdmännchen-Gang', stadt: 'Waschbären-Gang', rummel: 'Affen-Gang' };
@@ -21,6 +24,7 @@ export class Gang {
     this.here = null; this.ammo = 0; this.balls = []; this.back = []; this.dolls = []; this.met = 0;
   }
 
+  get anger() { return Math.min(GANG.anger, (this.here?.hits ?? 0) + (this.met > 1 ? 1 : 0)); }
   get name() { return GANG_NAMES[this.game.map] ?? GANG_NAMES.berg; }
   /** Kann man gerade werfen? */
   get ready() { return this.ammo > 0 && !!this.here && !this.here.fled && this.here.lead < 800 && this.back.length < this.ammo + 1; }
@@ -60,18 +64,28 @@ export class Gang {
     const g = this.game, r = g.rider, open = this.open;
     h.threw = Math.max(0, h.threw - dt); h.hurt = Math.max(0, h.hurt - dt);
     h.want = h.fled || !open ? GANG.away : GANG.lead;
+    if (h.jump && (h.jump += dt) > 0.62) h.jump = 0;
     const d = h.want - h.lead; h.lead += clamp(d * 2.2, -620, 760) * dt;
     this.place();
     if (h.fled) { if (h.lead > GANG.away - 250) this.leave(); return; }
     if (!open) { h.aim = 0; h.cool = Math.max(h.cool, 0.8); return; } // wartet weiter vorn, bis die Strecke wieder frei ist
     const left = h.zone ? h.zone.x1 - r.x : Infinity;
     if (!this.back.length && !this.balls.length && (left < 1300 || h.thrown >= GANG.throws) && (!this.ammo || left < 200)) { h.fled = true; h.threw = 2; g.emit('gangFlee', { name: this.name }); return; }
-    if (Math.abs(d) > 90 || h.hurt > 0) return;
+    if (h.more > 0 && (h.more -= dt) <= 0) this.pitch(h, true); // der zweite Ball eines Doppelwurfs
+    if (Math.abs(d) > 90 || h.hurt > 0 || h.more > 0 || h.jump) return;
     if (h.aim > 0) {
       if ((h.aim -= dt) > 0) return;
       h.aim = 0; h.thrown++; h.threw = 0.7; h.cool = GANG.pause[0] + this.roll() * GANG.pause[1];
-      this.balls.push({ from: h.lead - 40, lead: h.lead - 40, a: 0, x: h.x, y: h.y - 70 }); g.emit('gangThrow', { x: h.x, y: h.y - 70 });
-    } else if (h.thrown < GANG.throws && left > 1300 && (h.cool -= dt) <= 0 && this.fair) h.aim = GANG.aim;
+      const twice = this.roll() < GANG.double[this.anger]; this.pitch(h, !twice);
+      if (twice) h.more = GANG.apart[this.roll() < 0.5 ? 0 : 1]; // knapp: ein Sprung über beide; weit: zweimal springen
+    } else if (h.thrown < GANG.throws && left > 1300 && (h.cool -= dt) <= 0 && this.fair) h.aim = GANG.aim - GANG.hasty * this.anger;
+  }
+
+  /** Ein Ball fliegt los. last: der letzte dieses Wurfs; nur für ihn gibt es einen Ball zum Zurückwerfen. */
+  pitch(h, last) {
+    const from = h.lead - 40; if (last && h.more != null) h.threw = 0.7; h.more = null;
+    this.balls.push({ from, lead: from, a: 0, x: h.x, y: h.y - 70, v: GANG.speed * (1 + GANG.faster * this.anger), last });
+    this.game.emit('gangThrow', { x: h.x, y: h.y - 70 });
   }
 
   /** Setzt das Fahrzeug auf die Piste; über Lücken und Felsen hüpft es. */
@@ -80,13 +94,14 @@ export class Gang {
     let up = 0;
     for (const o of w.gaps) if (x > o.x0 - 90 && x < o.x1 + 90) up = Math.max(up, Math.sin((x - o.x0 + 90) / (o.x1 - o.x0 + 180) * Math.PI) * 95);
     for (const o of w.rocks) if (!o.hit && Math.abs(x - o.x) < 90) up = Math.max(up, Math.cos((x - o.x) / 90 * Math.PI / 2) * 52);
+    if (h.jump) up = Math.max(up, Math.sin(Math.min(1, h.jump / 0.62) * Math.PI) * 105);
     const l = g.line(x); h.hop = up; h.y = l.y - up; h.k = l.k;
   }
 
   stepBalls(dt) {
     const g = this.game, r = g.rider;
     this.balls = this.balls.filter(b => {
-      b.lead -= GANG.speed * dt; b.a -= 9 * dt;
+      b.lead -= (b.v ?? GANG.speed) * dt; b.a -= 9 * dt;
       const p = clamp(1 - b.lead / b.from, 0, 1), was = b.passed;
       b.x = r.x + b.lead; b.y = g.line(b.x).y - (70 + (GANG.radius - 70) * p + Math.sin(p * Math.PI) * 60);
       if (!was && Math.abs(b.lead) < 30 && r.state !== 'loop') {
@@ -99,7 +114,7 @@ export class Gang {
   }
 
   dodge(b) {
-    const g = this.game; if (!this.here || this.here.fled) return;
+    const g = this.game; if (!this.here || this.here.fled || !b.last) return;
     const more = this.ammo < GANG.ammo; if (more) this.ammo++;
     g.trickPoints += 30 * g.mult; g.emit('gangDodge', { x: b.x, y: b.y, ammo: this.ammo, first: !this.told }); this.told = true;
   }
@@ -108,15 +123,17 @@ export class Gang {
   splat(b) {
     const g = this.game, r = g.rider, keep = r.mount ? 0.78 : GANG.slow;
     r.speed = Math.max(200, r.speed * keep); r.vx *= r.state === 'air' ? 0.8 : keep; g.boost = 0; r.invuln = Math.max(r.invuln, 0.5);
+    this.ammo = Math.max(0, this.ammo - 1); // der gesammelte Ball ist auch weg
     if (this.here) this.here.threw = 1.2;
     g.emit('gangSplat', { x: b.x, y: b.y });
   }
 
-  /** Ball zurückwerfen; er trifft immer. true, wenn geworfen wurde. */
+  /** Ball zurückwerfen. Beim Ausholen kann die Gang nicht ausweichen, sonst wird sie mit jedem Treffer wachsamer. true, wenn geworfen wurde. */
   throw() {
     const g = this.game, r = g.rider;
     if (!this.ready || g.over || r.state === 'crash' || r.state === 'loop') return false;
-    this.ammo--; this.back.push({ t: 0, a: 0, x: r.x, y: r.y - 50, h0: g.line(r.x).y - r.y + 50 });
+    const h = this.here, miss = h.aim <= 0 && !(h.hurt > 0) && this.roll() < GANG.wary[this.anger];
+    this.ammo--; this.back.push({ miss, t: 0, a: 0, x: r.x, y: r.y - 50, h0: g.line(r.x).y - r.y + 50 });
     g.emit('gangReturn'); return true;
   }
 
@@ -124,8 +141,13 @@ export class Gang {
     const g = this.game, r = g.rider;
     this.back = this.back.filter(b => {
       const h = this.here; if (!h) return false;
-      b.t += dt / GANG.fly; b.a += 12 * dt; const p = Math.min(1, b.t);
-      b.x = r.x + h.lead * p; b.y = g.line(b.x).y - (b.h0 * (1 - p) + (45 + h.hop) * p + Math.sin(p * Math.PI) * 70);
+      if (b.miss && b.t > 0.35 && !h.jump && !b.seen) { h.jump = 0.001; b.seen = true; }
+      b.t += dt / GANG.fly; b.a += 12 * dt; const p = b.miss ? b.t : Math.min(1, b.t);
+      if (p >= 1 && b.miss) { // darunter hindurch und davon
+        if (!b.told) { b.told = true; g.emit('gangMiss', { x: h.x, y: h.y }); }
+        b.x = r.x + h.lead * p; b.y = g.line(b.x).y - 24; return p < 2.4;
+      }
+      b.x = r.x + h.lead * p; b.y = g.line(b.x).y - (b.h0 * (1 - p) + (b.miss ? 24 : 45 + h.hop) * p + Math.sin(p * Math.PI) * 70);
       if (p < 1) return true;
       this.hit(h); return false;
     });
@@ -133,7 +155,7 @@ export class Gang {
 
   hit(h) {
     const g = this.game;
-    h.hits++; h.hurt = 0.95; h.aim = 0; h.threw = 0; h.cool = Math.max(h.cool, 0.6);
+    h.hits++; h.hurt = 0.7; h.aim = 0; h.more = null; h.threw = 0; h.cool = Math.max(h.cool, 0.6);
     g.emit('gangHit', { x: h.x, y: h.y - 45, hits: h.hits, of: GANG.hits });
     if (h.hits >= GANG.hits) this.bust(h); else g.trick('Volltreffer', 80);
   }

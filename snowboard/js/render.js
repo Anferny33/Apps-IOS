@@ -137,6 +137,7 @@ export class Renderer {
     if (e.type === 'gangSplat') { say('Volltreffer!', 'Das bremst dich aus', '#ffd9d9'); this.shake = 0.6; this.splash(e.x, e.y, 34, 420, game.rider.vx * 0.7); this.smear = Array.from({ length: 6 }, (_, i) => ({ x: 0.12 + Math.random() * 0.76, y: 0.08 + Math.random() * 0.6, s: 0.07 + Math.random() * 0.1, a: Math.random() * TAU, age: -i * 0.02 })); }
     if (e.type === 'gangThrow') this.splash(e.x - 50, e.y - 30, 7, 160, game.rider.vx * 0.7);
     if (e.type === 'gangHit') { this.shake = Math.max(this.shake, 0.25); this.splash(e.x, e.y, 26, 380, game.rider.vx * 0.9); }
+    if (e.type === 'gangMiss') say('Daneben!', 'Wirf, wenn sie ausholen', '#ffd9d9');
     if (e.type === 'gangFlee') say('Sie hauen ab!', 'Beim nächsten Mal erwischst du sie', '#fff');
     if (e.type === 'gangBust') { this.shake = 0.8; this.turbo = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 30, 50, 560, game.rider.vx * 0.9); this.shards(e.x, e.y - 30, 12, 420); this.lost = { kind: 'gang', x: e.x + 20, y: e.y - 20, vx: game.rider.vx + 260, vy: game.rider.vy - 620, a: 0, age: 0 }; }
     if (e.type === 'over') { this.shake = e.reason === 'avalanche' ? 0.9 : 0.4; }
