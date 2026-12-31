@@ -1,5 +1,6 @@
 // Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards, Figuren, Maps.
 import { MAPS } from './maps.js';
+import { WEAR, SLOTS, wearOf } from './wear.js';
 
 const KEY = 'pulverjagd.v1';
 export const TEST_KEY = 'pulverjagd.test'; // eigener Spielstand für den Testmodus
@@ -21,6 +22,9 @@ export const HEROES = [
   { id: 'astro', name: 'Astronaut', price: 1700, power: 'mond', look: 'astro-', perk: 'Mondsprung: riesige Sprünge, Landung sprengt Felsen', scarf: ['#f2762e', '#ffffff'] },
   { id: 'spreng', name: 'Sprengmeister', price: 1500, power: 'werfer', look: 'spreng-', perk: 'Rocket Launcher: sprengt Felsen und die Lawine', scarf: ['#2f6fb8', '#ffe9a8'] },
 ];
+
+/** Kosten der Stufen 2 bis 5 einer Figur. */
+export const LEVELS = [100, 200, 350, 500];
 
 // Jede Aufgabe gilt für einen einzelnen Lauf. goals wächst mit der Anzahl erledigter Aufgaben.
 const n = (v, one, many) => (v === 1 ? one : `${v} ${many}`);
@@ -58,6 +62,7 @@ function newMission(level, taken) {
 
 const defaults = () => ({
   coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
+  levels: {}, wear: [], outfits: {}, // Stufe je Figur, gekaufte Kleidung, angelegte Kleidung je Figur
   missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
 });
 
@@ -78,6 +83,13 @@ export function loadSave(storage, key = KEY) {
   if (Array.isArray(raw.maps)) s.maps = MAPS.filter((m, i) => i === 0 || raw.maps.includes(m.id)).map(m => m.id);
   if (s.maps.includes(raw.map)) s.map = raw.map;
   s.powerSeen = raw.powerSeen === true;
+  if (Array.isArray(raw.wear)) s.wear = WEAR.filter(w => raw.wear.includes(w.id)).map(w => w.id);
+  for (const h of HEROES) {
+    const level = Math.min(count(raw.levels?.[h.id]), LEVELS.length + 1);
+    if (level > 1) s.levels[h.id] = level;
+    const on = SLOTS.map(({ id }) => [id, raw.outfits?.[h.id]?.[id]]).filter(([slot, w]) => s.wear.includes(w) && wearOf(w).slot === slot);
+    if (on.length) s.outfits[h.id] = Object.fromEntries(on);
+  }
   if (Array.isArray(raw.missions)) raw.missions = raw.missions.map(m => m?.type === 'marmots' ? { ...m, type: 'ducks' } : m); // alte Spielstände
   const ok = Array.isArray(raw.missions) && raw.missions.length === 3
     && raw.missions.every(m => m && Object.hasOwn(MISSIONS, m.type) && count(m.goal) > 0)
@@ -137,7 +149,33 @@ export function selectMap(save, id) {
   return save.maps.includes(id) ? { ...save, map: id } : save;
 }
 
+export const levelOf = (save, hero) => save.levels[hero] ?? 1;
+/** Preis der nächsten Stufe, null bei der höchsten. */
+export const levelPrice = (save, hero) => LEVELS[levelOf(save, hero) - 1] ?? null;
+
+export function levelUp(save, hero) {
+  const price = levelPrice(save, hero);
+  if (price === null || !save.heroes.includes(hero) || save.coins < price) return save;
+  return { ...save, coins: save.coins - price, levels: { ...save.levels, [hero]: levelOf(save, hero) + 1 } };
+}
+
+export const outfitOf = (save, hero) => save.outfits[hero] ?? {};
+
+/** Gekauftes Kleidungsstück anlegen; id null legt den Bereich wieder ab. */
+export function putOn(save, hero, slot, id) {
+  if (!save.heroes.includes(hero) || (id !== null && (!save.wear.includes(id) || wearOf(id)?.slot !== slot))) return save;
+  const { [slot]: _, ...rest } = outfitOf(save, hero);
+  return { ...save, outfits: { ...save.outfits, [hero]: id === null ? rest : { ...rest, [slot]: id } } };
+}
+
+/** Kaufen und gleich anziehen. Danach passt es allen Figuren. */
+export function buyWear(save, hero, id) {
+  const w = wearOf(id);
+  if (!w || save.wear.includes(id) || !save.heroes.includes(hero) || save.coins < w.price) return save;
+  return putOn({ ...save, coins: save.coins - w.price, wear: [...save.wear, id] }, hero, w.slot, id);
+}
+
 /** Testmodus: alles, was man freischalten kann. Neue Inhalte aus den Listen sind automatisch dabei. */
 export function unlockAll(save) {
-  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id) };
+  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id), wear: WEAR.map(w => w.id) };
 }

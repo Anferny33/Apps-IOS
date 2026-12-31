@@ -6,6 +6,8 @@ import { POSES } from '../js/pose.js';
 import { BOARDS, HEROES } from '../js/progress.js';
 import { MAPS } from '../js/maps.js';
 import { existsSync } from 'node:fs';
+import { WEAR, FIT } from '../js/wear.js';
+import { WEAR_ATLAS } from '../js/wear-atlas.js';
 
 /** Zeichenfläche, die nur mitschreibt, welche Ausschnitte benutzt werden. */
 function recorder() {
@@ -57,8 +59,21 @@ test('Jede weitere Map tauscht genau ihre eigenen Gegenstände aus', () => {
   art.useTheme('berg', MAPS[0].look);
 });
 
+test('Kleidung passt auf jede Figur, und jedes Bild daraus wird gebraucht', () => {
+  const { c, used } = recorder(), ids = slot => [undefined, ...WEAR.filter(w => w.slot === slot).map(w => w.id)];
+  for (const h of HEROES) {
+    assert.ok(FIT[h.look], h.name);
+    for (const hat of ids('hat')) for (const goggles of ids('goggles')) art.rider(c, POSES.ride, { look: h.look, outfit: { hat, goggles } });
+    for (const jacket of ids('jacket')) art.rider(c, POSES.ride, { look: h.look, outfit: { jacket }, scarf: ['#111111', '#222222', '#333333'] });
+  }
+  const hit = new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`));
+  for (const [n, s] of Object.entries(WEAR_ATLAS)) assert.ok(hit.has(`${s.x},${s.y},${s.w},${s.h}`), `${n} wird nie gezeichnet`);
+  for (const w of WEAR) if (w.slot !== 'scarf') assert.ok(WEAR_ATLAS[w.id] || WEAR_ATLAS[`${w.id}-torso`], w.id);
+  assert.ok(used.every(u => u.to.every(Number.isFinite)));
+});
+
 test('Die Ausschnitte überlappen sich nicht', () => {
-  for (const all of [ATLAS, ...Object.values(MAP_ATLAS)].map(Object.entries)) for (const [a, p] of all) for (const [b, q] of all) {
+  for (const all of [ATLAS, WEAR_ATLAS, ...Object.values(MAP_ATLAS)].map(Object.entries)) for (const [a, p] of all) for (const [b, q] of all) {
     if (a < b) assert.ok(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, `${a} und ${b}`);
   }
 });

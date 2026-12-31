@@ -647,3 +647,9 @@ test('Bots fahren auf jeder Map weit, mit jeder Superkraft und ohne hängen zu b
     assert.equal(geysers > 5, id === 'vulkan', `${id}: ${geysers}`);
   }
 });
+
+test('Höhere Stufe: Superkraft wirkt länger und lädt schneller', () => {
+  const run = level => { const g = new Game({ seed: 1, power: 'rakete', level }); g.charge = 0; g.gain(100); const c = g.charge; g.charge = 1; g.usePower(); return [c, g.active.left]; };
+  const [c1, t1] = run(1), [c5, t5] = run(5);
+  assert.ok(Math.abs(t1 - 3.5) < 1e-9 && t5 > t1 * 1.4 && c5 > c1 * 1.3, `${[c1, t1, c5, t5]}`);
+});

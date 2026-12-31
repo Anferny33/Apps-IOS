@@ -1,5 +1,7 @@
 // Gemalte Figuren und Gegenstände aus dem Bildbogen. Ursprung ist jeweils der Bodenkontakt, y nach oben ist negativ.
 import { ATLAS, MAP_ATLAS } from './atlas.js';
+import { WEAR_ATLAS } from './wear-atlas.js';
+import { FIT, TRIM } from './wear.js';
 import { POSES, leg } from './pose.js';
 
 const TAU = Math.PI * 2;
@@ -20,10 +22,10 @@ async function fetchImage(n) {
 /** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
 export async function loadArt({ id, look }) {
   const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])];
-  const [sprites, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), ...names.map(n => fetchImage(pre + n))]);
+  const [sprites, wear, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), ...names.map(n => fetchImage(pre + n))]);
   return () => {
     for (const n of Object.keys(images)) delete images[n];
-    images.sprites = sprites; names.forEach((n, i) => { images[n] = loaded[i]; });
+    images.sprites = sprites; images.wear = wear; names.forEach((n, i) => { images[n] = loaded[i]; });
     useTheme(id, look);
     // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
     if (!pre) for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
@@ -32,13 +34,13 @@ export async function loadArt({ id, look }) {
 export function useTheme(id, look) { theme.id = id; theme.cuts = MAP_ATLAS[id] ?? null; theme.shadow = look.shadow; }
 
 /** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
-export const cut = name => theme.cuts?.[name] ?? ATLAS[name];
+export const cut = name => theme.cuts?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
 export function sprite(c, name, sx = 1, sy = sx) {
   if (sx < 0) { c.save(); c.scale(-1, 1); sprite(c, name, -sx, sy); c.restore(); return; } // drawImage spiegelt nicht von selbst
   const s = cut(name), kx = sx / s.u, ky = sy / s.u;
-  c.drawImage(s === ATLAS[name] ? images.sprites : images.props, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
+  c.drawImage(s === ATLAS[name] ? images.sprites : s === WEAR_ATLAS[name] ? images.wear : images.props, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
 }
 
 /** Weicher Schatten auf dem Schnee. */
@@ -81,7 +83,7 @@ export function coin(c, t) {
 function part(c, name, x, y, a, mirror = 1) { c.save(); c.translate(x, y); c.rotate(a); c.scale(mirror, 1); sprite(c, name); c.restore(); }
 
 function arm(c, x, y, up, low, k, look) {
-  const L = ATLAS[look + 'upper'].end[1], ex = x - Math.sin(up) * L, ey = y + Math.cos(up) * L;
+  const L = cut(look + 'upper').end[1], ex = x - Math.sin(up) * L, ey = y + Math.cos(up) * L;
   part(c, look + 'fore' + k, ex, ey, low, k ? -1 : 1); part(c, look + 'upper' + k, x, y, up);
 }
 
@@ -91,7 +93,23 @@ function limb(c, hx, hy, fx, fy, turn, bend, k, mirror, look) {
   part(c, look + 'shin' + k, l.kx, l.ky, l.shin); part(c, look + 'boot' + k, fx, fy, turn, mirror); part(c, look + 'thigh' + k, hx, hy, l.thigh);
 }
 
-export const stripes = ([a, b] = ['#d23c50', '#fff1e2']) => [[1, '#3a2130', []], [0.74, a, []], [0.74, b, [0.4, 0.62]]];
+/** Schal aus Umriss und Farben: [Breite, Farbe, Strichmuster, Versatz]. Ab drei Farben gleich breite Streifen. */
+export function stripes(colors = ['#d23c50', '#fff1e2']) {
+  const [a, b] = colors, n = colors.length;
+  if (n < 3) return [[1, '#3a2130', [], 0], [0.74, a, [], 0], [0.74, b, [0.4, 0.62], 0]];
+  return [[1, '#3a2130', [], 0], [0.74, a, [], 0], ...colors.slice(1).map((col, i) => [0.74, col, [0.42, 0.42 * (n - 1)], -0.42 * (i + 1)])];
+}
+
+/** Kopf mit Mütze und Brille. Ohne beides der gewohnte; sonst einer, dem fehlt, was ersetzt wird. */
+export function head(c, look, { hat, goggles } = {}) {
+  if (!hat && !goggles) return sprite(c, `${look}head`);
+  const fit = FIT[look], base = [hat ? goggles ? 'bare' : 'eyes' : 'plain', hat ? 'bare' : 'head'].map(k => look + k).find(n => cut(n));
+  const put = (name, [x, y, s, a], [dx, dy, ds, da] = [0, 0, 1, 0]) => { if (!cut(name)) return; c.save(); c.translate(x + dx, y + dy); c.rotate(a + da); sprite(c, name, s * ds); c.restore(); };
+  if (hat) put(`${hat}-back`, fit.rim, TRIM[hat]);
+  sprite(c, base);
+  if (goggles) put(goggles, !hat && fit.inside || fit.eyes);
+  if (hat) put(hat, fit.rim, TRIM[hat]);
+}
 
 /**
  * p: Gelenkwerte aus pose.js; board: Kennung des Boards oder null; seated: beide Schuhe zeigen nach vorn.
@@ -99,32 +117,32 @@ export const stripes = ([a, b] = ['#d23c50', '#fff1e2']) => [[1, '#3a2130', []],
  * launcher: Rückstoß des Rocket Launchers von 0 bis 1 oder null, back: er zielt nach hinten.
  * Gibt den Hals zurück, dort beginnt der Schal.
  */
-export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, rocket = null, launcher = null, back: rear = false } = {}) {
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false } = {}) {
   if (board) sprite(c, `board-${board}`);
   const deck = board ? -3.4 : 0, hx = p.hx, hy = p.hy + deck, back = seated ? 1 : -1, bend = seated ? -1 : 1;
-  const T = ATLAS[look + 'torso'], cs = Math.cos(p.torso), sn = Math.sin(p.torso);
+  const coat = outfit.jacket ? `${outfit.jacket}-` : look, T = cut(coat + 'torso'), cs = Math.cos(p.torso), sn = Math.sin(p.torso);
   const on = ([x, y]) => [hx + x * cs - y * sn, hy + x * sn + y * cs];
   if (rocket != null) { // Raketenrucksack, schräg nach hinten unten gerichtet
     c.save(); c.translate(...on([-19, -11])); c.rotate(p.torso + 0.85); c.scale(1.35, 1.35);
     const f = 0.9 + Math.sin(rocket * 61) * 0.14, [nx, ny] = ATLAS.rocket.nozzle;
     c.save(); c.translate(nx, ny - 2); c.scale(f * 1.25, f * 1.7); sprite(c, `flame${Math.floor(rocket * 22) & 1}`); c.restore(); sprite(c, 'rocket'); c.restore();
   }
-  arm(c, ...on(T.front), p.fu, p.fl, '2', look);
+  arm(c, ...on(T.front), p.fu, p.fl, '2', coat);
   limb(c, hx + 3.6, hy - 1, p.fx, p.fy + deck, p.fa, -1, '2', 1, look);
   limb(c, hx - 3.6, hy - 1, p.rx, p.ry + deck, p.ra, bend, '', back, look);
-  part(c, look + 'torso', hx, hy, p.torso);
+  part(c, coat + 'torso', hx, hy, p.torso);
   const [nx, ny] = on(T.neck);
   c.save(); c.translate(nx, ny); c.rotate(p.torso + p.head * 0.5);
-  for (const [w, col, dash] of stripes(scarf)) { // Schalwickel
-    c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 6.4)); c.strokeStyle = col; c.lineWidth = w * 7.6;
+  for (const [w, col, dash, off] of stripes(scarf)) { // Schalwickel
+    c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 6.4)); c.lineDashOffset = off * 6.4; c.strokeStyle = col; c.lineWidth = w * 7.6;
     c.beginPath(); c.moveTo(-6.6, -0.5); c.quadraticCurveTo(0, 5, 7.4, 0.5); c.stroke();
   }
   c.setLineDash([]); c.restore();
-  part(c, look + 'head', nx + 0.4, ny + 0.4, p.torso * 0.35 + p.head);
+  c.save(); c.translate(nx + 0.4, ny + 0.4); c.rotate(p.torso * 0.35 + p.head); head(c, look, outfit); c.restore();
   if (launcher != null) { // auf der Schulter, die hintere Hand hält ihn
     c.save(); c.translate(...on([T.rear[0] + 5 - launcher * 5, T.rear[1] + 3.5])); c.rotate(p.torso * 0.4 - 0.06 - launcher * 0.12); sprite(c, 'launcher', rear ? -0.84 : 0.84, 0.84); c.restore();
   }
-  arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', look);
+  arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', coat);
   return { x: nx - 6.5, y: ny + 0.5 };
 }
 

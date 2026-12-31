@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap } from '../js/progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear } from '../js/progress.js';
 import { MAPS } from '../js/maps.js';
+import { WEAR, SLOTS } from '../js/wear.js';
 
 const mem = (init = {}) => ({ d: { ...init }, getItem(k) { return this.d[k] ?? null; }, setItem(k, v) { this.d[k] = String(v); } });
 const stats = (o = {}) => ({ distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, ...o });
@@ -146,4 +147,34 @@ test('Maps lassen sich kaufen, wählen und bleiben gespeichert; alte Spielständ
   assert.equal(selectMap(s, v.id), s); assert.equal(selectMap(b, 'berg').map, 'berg');
   writeSave(m, { ...b, map: 'gibtsnicht', maps: ['gibtsnicht'] }); assert.equal(loadSave(m).map, 'berg');
   assert.deepEqual(unlockAll(s).maps, MAPS.map(x => x.id));
+});
+
+test('Figuren aufleveln: kostet Münzen, gilt je Figur und endet bei Stufe 5', () => {
+  let s = { ...loadSave(mem()), coins: 2000 }; const id = HEROES[0].id;
+  assert.equal(levelOf(s, id), 1);
+  for (const price of LEVELS) { const next = levelUp(s, id); assert.equal(s.coins - next.coins, price); s = next; }
+  assert.equal(levelOf(s, id), 5); assert.equal(levelPrice(s, id), null); assert.equal(levelUp(s, id), s);
+  assert.equal(levelUp(s, HEROES[1].id), s, 'nur eigene Figuren');
+  const poor = { ...loadSave(mem()), coins: 99 }; assert.equal(levelUp(poor, id), poor);
+  const m = mem(); writeSave(m, s); assert.equal(levelOf(loadSave(m), id), 5);
+  writeSave(m, { ...s, levels: { [id]: 99, fremd: 3 } }); assert.deepEqual(loadSave(m).levels, { [id]: 5 });
+});
+
+test('Kleidung: kaufen, anlegen, ablegen; jede Figur merkt sich ihr Outfit', () => {
+  const [a, b] = HEROES.map(h => h.id), hat = WEAR.find(w => w.slot === 'hat'), hat2 = WEAR.filter(w => w.slot === 'hat')[1], scarf = WEAR.find(w => w.slot === 'scarf');
+  let s = { ...loadSave(mem()), coins: 1000, heroes: [a, b] };
+  s = buyWear(s, a, hat.id); assert.equal(s.coins, 1000 - hat.price); assert.deepEqual(outfitOf(s, a), { hat: hat.id }); assert.deepEqual(outfitOf(s, b), {});
+  assert.equal(buyWear(s, a, hat.id), s, 'nicht doppelt kaufen');
+  s = putOn(s, b, 'hat', hat.id); s = buyWear(s, b, scarf.id); assert.deepEqual(outfitOf(s, b), { hat: hat.id, scarf: scarf.id });
+  assert.equal(putOn(s, a, 'hat', hat2.id), s, 'nur Gekauftes'); assert.equal(putOn(s, a, 'scarf', hat.id), s, 'nur im passenden Bereich');
+  const m = mem(); writeSave(m, s); assert.deepEqual(loadSave(m).outfits, s.outfits);
+  s = putOn(s, a, 'hat', null); assert.deepEqual(outfitOf(s, a), {}); assert.deepEqual(s.wear.length, 2);
+  writeSave(m, { ...s, wear: ['quatsch'], outfits: { [a]: { hat: hat.id } } }); assert.deepEqual([loadSave(m).wear, loadSave(m).outfits], [[], {}]);
+  const poor = { ...loadSave(mem()), coins: 1 }; assert.equal(buyWear(poor, a, hat.id), poor);
+});
+
+test('Vier Bereiche mit je vier Teilen, bezahlbar und eindeutig', () => {
+  for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id).length, 4);
+  assert.equal(new Set(WEAR.map(w => w.id)).size, WEAR.length);
+  for (const w of WEAR) assert.ok(w.price >= 40 && w.price <= 250 && (w.slot !== 'scarf' || w.colors.length > 1), w.id);
 });

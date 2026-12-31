@@ -1,10 +1,11 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
-import { Game, POWERS } from './game.js';
-import { loadArt, sprite, rider } from './art.js';
+import { Game, POWERS, powerAt } from './game.js';
+import { loadArt, sprite, rider, head, stripes } from './art.js';
+import { SLOTS, WEAR, wearOf } from './wear.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
 import { MAPS, mapOf } from './maps.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap } from './progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear } from './progress.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 120;
@@ -31,7 +32,12 @@ try {
 const view = new Renderer($('view'), missing ? MAPS[0] : mapOf(save.map)), sound = new Sound();
 sound.setMuted(save.muted); sound.setMusic(save.music);
 
-const board = () => BOARDS.find(b => b.id === save.board), hero = () => HEROES.find(h => h.id === save.hero);
+const board = () => BOARDS.find(b => b.id === save.board), hero = () => dressed(HEROES.find(h => h.id === save.hero));
+/** Figur mit ihrer Kleidung; `extra` probiert etwas an, ohne es anzulegen. */
+function dressed(h, extra) {
+  const outfit = { ...outfitOf(save, h.id), ...extra };
+  return { ...h, outfit, scarf: wearOf(outfit.scarf)?.colors ?? h.scarf };
+}
 // Während eines Laufs wird er so gespeichert, als wäre er jetzt zu Ende. Beendet iOS die
 // pausierte App, bleibt alles erhalten; fährt man weiter, überschreibt der Endstand das.
 let settled = true;
@@ -40,7 +46,7 @@ const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods, power: hero().power, map: view.map.id });
+  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), map: view.map.id });
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
   view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
@@ -84,7 +90,7 @@ async function retry() {
 addEventListener('online', retry);
 
 function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } tune(); }
-const tune = () => sound.setTune(screen === 'menu' || screen === 'shop' ? 'menu' : view.map.id, screen === 'pause');
+const tune = () => sound.setTune(['menu', 'shop', 'hero'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
 
 // ---- Oberfläche ----
 
@@ -107,8 +113,8 @@ function picture(width, uw, uh, ox, oy, paint) {
 }
 const boardPicture = (id, width) => picture(width, 82, 10, 41, 9, c => sprite(c, `board-${id}`));
 const emblem = (power, width) => picture(width, 66, 66, 33, 33, c => sprite(c, `power-${power}`));
-const facePicture = h => picture(30, 30, 30, 14, 27, c => sprite(c, `${h.look}head`));
-function heroPicture(h) { const cv = picture(150, 72, 72, 38, 70, c => rider(c, undefined, h)); cv.style.width = 'auto'; cv.style.height = ''; return cv; }
+const facePicture = h => picture(30, 30, 30, 14, 27, c => { if (h.outfit?.hat) c.scale(0.82, 0.82); head(c, h.look, h.outfit); });
+function heroPicture(h) { const cv = picture(150, 72, 80, 38, 78, c => rider(c, undefined, h)); cv.style.width = 'auto'; cv.style.height = ''; return cv; }
 
 function refresh() {
   const b = board();
@@ -127,7 +133,7 @@ function refresh() {
   });
 }
 
-const face = b => { const body = heroPicture(b); body.className = 'body'; return [body, emblem(b.power, 58)]; };
+const face = b => { const body = heroPicture(dressed(b)); body.className = 'body'; return [body, emblem(b.power, 58)]; };
 const photo = b => { const im = new Image(); im.src = `assets/map-${b.id}.webp`; im.alt = ''; return [im]; };
 const SHELVES = {
   heroes: { tab: 'tabHeroes', items: HEROES, own: 'heroes', on: 'hero', buy: buyHero, select: selectHero, look: 'hero', show: face },
@@ -154,10 +160,72 @@ function renderShop() {
       persist((own ? shelf.select : shelf.buy)(save, b.id));
       sound.play({ type: own ? 'ui' : 'win' }); refresh(); renderShop(); if (tab === 'maps') travel();
     };
-    el.append(deck, h, p, btn); return el;
+    el.append(deck, h, p);
+    if (tab === 'heroes' && own) { // eigene Figuren lassen sich aufleveln und einkleiden
+      const row = document.createElement('div'), more = document.createElement('button');
+      row.className = 'pair'; more.textContent = 'Ausrüsten'; more.setAttribute('aria-label', `${b.name} ausrüsten`);
+      btn.textContent = on ? 'Aktiv' : 'Wählen'; more.onclick = () => openDress(b.id); row.append(btn, more); el.append(row);
+    } else el.append(btn);
+    return el;
   }));
 }
 function openShop(which) { tab = which; sound.play({ type: 'ui' }); renderShop(); $('boards').scrollLeft = 0; show('shop'); }
+
+// ---- Seite einer Figur: Stufe und Kleidung ----
+
+const dress = { hero: HEROES[0].id, slot: 'hat', trial: null }; // trial: anprobiert, aber nicht gekauft
+const priced = (btn, text, price) => { const c = document.createElement('span'); c.className = 'coin'; btn.replaceChildren(text, c, num(price)); btn.disabled = save.coins < price; };
+function openDress(id) { Object.assign(dress, { hero: id, slot: 'hat', trial: null }); sound.play({ type: 'ui' }); renderDress(); show('hero'); }
+
+/** Bild auf der Kachel: das Teil allein, bei „Original“ das, was die Figur von Haus aus trägt. */
+function wearPicture(h, slot, w) {
+  if (slot === 'scarf') return picture(56, 40, 26, 20, 11, c => { for (const [lw, col, dash, off] of stripes(w?.colors ?? h.scarf)) { c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11)); c.lineDashOffset = off * 11; c.strokeStyle = col; c.lineWidth = lw * 11; c.beginPath(); c.moveTo(-13, -3); c.quadraticCurveTo(0, 12, 13, -3); c.stroke(); } });
+  if (slot === 'jacket') return picture(48, 22, 22, 11, 20.5, c => sprite(c, w ? `${w.id}-torso` : `${h.look}torso`));
+  if (!w) return picture(52, 34, 32, 15, 28, c => head(c, h.look));
+  return slot === 'hat' ? picture(64, 44, 34, 21, 25, c => sprite(c, w.id)) : picture(64, 28, 16, 14, 8, c => sprite(c, w.id));
+}
+
+function renderDress() {
+  const h = HEROES.find(x => x.id === dress.hero), level = levelOf(save, h.id), price = levelPrice(save, h.id), power = POWERS[h.power], sec = l => powerAt(h.power, l).time.toLocaleString('de-DE', { maximumFractionDigits: 1 });
+  const worn = outfitOf(save, h.id)[dress.slot] ?? null, trial = dress.trial && wearOf(dress.trial);
+  $('dressName').textContent = h.name;
+  document.querySelectorAll('[data-purse]').forEach(e => { e.textContent = num(save.coins); });
+  const model = picture(180, 76, 84, 40, 81, c => rider(c, undefined, { ...dressed(h, trial && { [trial.slot]: trial.id }), board: save.board }));
+  model.style.width = model.style.height = ''; $('model').replaceChildren(model);
+
+  $('levelTitle').textContent = `Stufe ${level} von ${LEVELS.length + 1}`;
+  $('levelDots').replaceChildren(...Array.from({ length: LEVELS.length + 1 }, (_, i) => { const d = document.createElement('i'); d.classList.toggle('on', i < level); return d; }));
+  $('levelText').textContent = price === null ? `${power.name} wirkt ${sec(level)} s, mehr geht nicht.` : `${power.name}: ${sec(level)} s → ${sec(level + 1)} s, lädt schneller`;
+  const up = $('levelUp'); up.hidden = price === null;
+  if (price !== null) { priced(up, 'Aufleveln', price); up.setAttribute('aria-label', `Auf Stufe ${level + 1} für ${price} Münzen`); }
+
+  $('slots').replaceChildren(...SLOTS.map(s => { const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('aria-pressed', s.id === dress.slot); b.onclick = () => { dress.slot = s.id; dress.trial = null; sound.play({ type: 'ui' }); renderDress(); }; return b; }));
+  $('tiles').replaceChildren(...[null, ...WEAR.filter(w => w.slot === dress.slot)].map(w => {
+    const own = !w || save.wear.includes(w.id), on = trial ? trial === w : worn === (w?.id ?? null), b = document.createElement('button'), tag = document.createElement('span'), name = document.createElement('b');
+    name.textContent = w ? w.name : 'Original'; b.className = `tile${on ? ' on' : ''}`; b.setAttribute('aria-pressed', on);
+    if (own) tag.textContent = worn === (w?.id ?? null) ? 'angezogen' : 'gehört dir'; else { const c = document.createElement('span'); c.className = 'coin'; tag.append(c, num(w.price)); }
+    b.append(wearPicture(h, dress.slot, w), name, tag);
+    b.onclick = () => {
+      dress.trial = own ? null : w.id;
+      if (own) persist(putOn(save, h.id, dress.slot, w?.id ?? null));
+      sound.play({ type: 'ui' }); refresh(); renderDress();
+    };
+    return b;
+  }));
+
+  const deal = $('deal'), active = save.hero === h.id;
+  deal.className = trial ? '' : 'own';
+  if (trial) {
+    priced(deal, 'Kaufen', trial.price); deal.setAttribute('aria-label', `${trial.name} für ${trial.price} Münzen kaufen`);
+    if (deal.disabled) deal.textContent = `Es fehlen ${num(trial.price - save.coins)} Münzen`;
+  } else { deal.textContent = active ? 'Aktive Figur' : 'Figur wählen'; deal.disabled = active; deal.removeAttribute('aria-label'); }
+}
+$('deal').onclick = () => {
+  if (dress.trial) { persist(buyWear(save, dress.hero, dress.trial)); dress.trial = null; sound.play({ type: 'win' }); } else { persist(selectHero(save, dress.hero)); sound.play({ type: 'ui' }); }
+  refresh(); renderDress();
+};
+$('levelUp').onclick = () => { persist(levelUp(save, dress.hero)); sound.play({ type: 'win' }); refresh(); renderDress(); };
+$('dressBack').onclick = () => openShop('heroes');
 
 function toast(text) { $('toast').textContent = text; $('toast').classList.add('on'); toastTime = 2.2; }
 
@@ -173,7 +241,7 @@ function updateHud(dt) {
   $('chase').parentElement.classList.toggle('near', lead < 350);
   // Superkraft: Ring füllt sich, während sie wirkt läuft er wieder ab
   const btn = $('power'), live = game.active, ready = game.charge === 1 && !live;
-  const ring = `${Math.round((live ? Math.max(0.06, live.left / POWERS[live.kind].time) : game.charge) * 100)}%`;
+  const ring = `${Math.round((live ? Math.max(0.06, live.left / live.time) : game.charge) * 100)}%`;
   if (shown.ring !== ring) btn.style.setProperty('--p', shown.ring = ring);
   if (shown.ready !== ready) { shown.ready = ready; btn.disabled = !ready; btn.classList.toggle('ready', ready); }
   btn.classList.toggle('live', !!live); btn.classList.toggle('now', ready && game.goodMoment);
@@ -242,7 +310,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'ArrowUp') game.release(); });
 // iOS: kein Zoomen, Scrollen oder Kontextmenü während des Spiels
-document.addEventListener('touchmove', e => { if (!e.target.closest?.('.boards, .card')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest?.('.boards, .card, .tiles')) e.preventDefault(); }, { passive: false });
 for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 
 // ---- Anhalten, wenn die App nicht zu sehen ist oder das iPhone hochkant liegt ----
@@ -264,7 +332,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
   last = now;
-  if (upright.matches || (screen === 'shop' && !stale)) return;
+  if (upright.matches || ((screen === 'shop' || screen === 'hero') && !stale)) return;
   stale = false;
   if (screen === 'run') {
     acc += dt;

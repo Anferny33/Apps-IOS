@@ -397,7 +397,7 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
-  player(game, dt, board, mode, { look = '', scarf } = {}) {
+  player(game, dt, board, mode, { look = '', scarf, outfit } = {}) {
     const c = this.c, r = game.rider;
     if (this.lost) {
       const l = this.lost; l.age += dt; l.vy += 900 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 4 * dt;
@@ -419,7 +419,7 @@ export class Renderer {
     else { add.hy = this.squash * 8 + fast * 2.6 + wave * 0.5; add.torso = fast * 0.16 + this.squash * 0.2 + wave * 0.02; add.ru = wave * 0.1 + fast * 0.25 + this.squash * 0.5; add.rl = wave * 0.16; add.fu = wave * 0.08 - this.squash * 0.5; add.fl = -wave * 0.12; add.head = -fast * 0.08; }
     if (mode === 'menu') { add.hy = wave * 0.7 - 1; }
     let m, neck, last;
-    const pose = this.puppet.update(name, dt, add), rocket = game.active?.kind === 'rakete' ? t : null, launcher = game.active?.kind === 'werfer' && !crash ? this.recoil : null, figure = opts => art.rider((last = opts, c), pose, { look, scarf, rocket, launcher, back: this.aimBack, ...opts });
+    const pose = this.puppet.update(name, dt, add), rocket = game.active?.kind === 'rakete' ? t : null, launcher = game.active?.kind === 'werfer' && !crash ? this.recoil : null, figure = opts => art.rider((last = opts, c), pose, { look, scarf, outfit, rocket, launcher, back: this.aimBack, ...opts });
     this.recoil = Math.max(0, this.recoil - dt * 5);
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet
@@ -500,8 +500,8 @@ export class Renderer {
       const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = a.x + (b.x - a.x) / d * 6.2; b.y = a.y + (b.y - a.y) / d * 6.2;
     }
     c.lineJoin = 'round';
-    for (const [w, col, dash] of art.stripes(colors)) {
-      c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11.5)); c.strokeStyle = col; c.lineWidth = w * 8.4;
+    for (const [w, col, dash, off] of art.stripes(colors)) {
+      c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11.5)); c.lineDashOffset = off * 11.5; c.strokeStyle = col; c.lineWidth = w * 8.4;
       c.beginPath(); s.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
     }
     c.setLineDash([]);

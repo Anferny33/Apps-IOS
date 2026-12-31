@@ -1,0 +1,38 @@
+// Kleidung: nur Aussehen, keine Vorteile. Die Bilder stehen in `assets/wear.webp`, der Schal wird aus seinen Farben gezeichnet.
+export const SLOTS = [
+  { id: 'hat', name: 'Mütze' }, { id: 'goggles', name: 'Brille' }, { id: 'jacket', name: 'Jacke' }, { id: 'scarf', name: 'Schal' },
+];
+export const WEAR = [
+  { id: 'hat-flocke', slot: 'hat', name: 'Flockenmütze', price: 40 },
+  { id: 'hat-fuchs', slot: 'hat', name: 'Fuchsmütze', price: 90 },
+  { id: 'hat-cowboy', slot: 'hat', name: 'Cowboyhut', price: 150 },
+  { id: 'hat-krone', slot: 'hat', name: 'Krone', price: 250 },
+  { id: 'goggles-neon', slot: 'goggles', name: 'Neonbrille', price: 40 },
+  { id: 'goggles-herz', slot: 'goggles', name: 'Herzbrille', price: 80 },
+  { id: 'goggles-cool', slot: 'goggles', name: 'Sonnenbrille', price: 120 },
+  { id: 'goggles-stern', slot: 'goggles', name: 'Sternbrille', price: 200 },
+  { id: 'jacket-strick', slot: 'jacket', name: 'Norwegerpulli', price: 60 },
+  { id: 'jacket-leder', slot: 'jacket', name: 'Lederjacke', price: 120 },
+  { id: 'jacket-dino', slot: 'jacket', name: 'Dino-Kostüm', price: 180 },
+  { id: 'jacket-gold', slot: 'jacket', name: 'Goldjacke', price: 250 },
+  { id: 'scarf-minze', slot: 'scarf', name: 'Minze', price: 40, colors: ['#2fae93', '#e6fff4'] },
+  { id: 'scarf-hummel', slot: 'scarf', name: 'Hummel', price: 60, colors: ['#2b2430', '#ffcf33'] },
+  { id: 'scarf-lila', slot: 'scarf', name: 'Zauberer', price: 90, colors: ['#5a2fa0', '#ffd45e'] },
+  { id: 'scarf-bogen', slot: 'scarf', name: 'Regenbogen', price: 150, colors: ['#e8432e', '#ffb52e', '#3fbf62', '#2f86e0', '#8d49c9'] },
+];
+export const wearOf = id => WEAR.find(w => w.id === id);
+
+/**
+ * Sitz auf jedem Kopf, in Spieleinheiten ab dem Hals: [x, y, Größe, Drehung].
+ * rim: Mitte des Mützenrands auf der Stirn; eyes: Mitte zwischen den Augen.
+ */
+export const FIT = {
+  '': { rim: [0.2, -11.6, 0.82, 0.1], eyes: [4.3, -7.4, 0.89, 0.06] },
+  'ice-': { rim: [1.2, -12.4, 0.86, 0.1], eyes: [4.1, -7.8, 0.87, 0.06] },
+  'kid-': { rim: [0.8, -15.2, 0.8, 0.14], eyes: [3.3, -12, 0.78, 0.08] },
+  'oma-': { rim: [0, -11.8, 0.84, 0.1], eyes: [2.9, -6.6, 0.84, 0.06] },
+  'astro-': { rim: [0, -12, 0.82, 0.1], eyes: [3.3, -8.6, 0.87, 0.06], inside: [2.2, -8, 0.76, 0.06] },
+  'spreng-': { rim: [-0.6, -13.4, 0.8, 0.1], eyes: [1.7, -9.8, 0.82, 0.06] },
+};
+/** Feinabstimmung einzelner Mützen: Verschiebung, Größe, Drehung. */
+export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0] };

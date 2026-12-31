@@ -36,6 +36,8 @@ export const POWERS = {
   mond: { name: 'Mondsprung', time: 6, cost: 900 },
   werfer: { name: 'Rocket Launcher', time: 6, cost: 900 },
 };
+/** Mit jeder Stufe der Figur wirkt die Superkraft länger und braucht weniger Punkte. */
+export const powerAt = (kind, level = 1) => ({ time: POWERS[kind].time * (1 + 0.12 * (level - 1)), cost: POWERS[kind].cost * (1 - 0.07 * (level - 1)) });
 const COIN_CHARGE = 14;   // auch Münzen und Fahrzeit laden auf, gerechnet in Trickpunkten
 const TIME_CHARGE = 14;   // je Sekunde
 const CLOSE = 600;        // ab hier sitzt die Lawine spürbar im Nacken
@@ -55,7 +57,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null, map = 'berg' } = {}) {
+  constructor({ seed = 1, board = {}, world, power = null, level = 1, map = 'berg' } = {}) {
     this.world = world ?? new World(seed, mapOf(map).course);
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
@@ -65,6 +67,7 @@ export class Game {
     this.comboTime = 0;
     this.boost = 0;
     this.ability = power;
+    this.strength = power && powerAt(power, level);
     this.charge = power ? 0.5 : 0; // die erste Kraft kommt früh im Lauf
     this.active = null; // { kind, left }
     this.spent = false;
@@ -136,7 +139,7 @@ export class Game {
 
   gain(points) {
     if (!this.ability || this.active || this.spent || this.charge >= 1) return;
-    this.charge = Math.min(1, this.charge + points / POWERS[this.ability].cost);
+    this.charge = Math.min(1, this.charge + points / this.strength.cost);
     if (this.charge === 1) this.emit('charged');
   }
 
@@ -171,7 +174,7 @@ export class Game {
     this.charge = 0;
     this.slack = 1900; // der Vorsprung aus einer Superkraft schmilzt nur langsam
     this.spent = true; // geladen wird erst wieder, wenn der Fahrer danach auf dem Boden steht
-    this.active = { kind, left: POWERS[kind].time, next: 0.15 };
+    this.active = { kind, left: this.strength.time, time: this.strength.time, next: 0.15 };
     this.stats.powers++;
     r.invuln = Math.max(r.invuln, 0.8);
     if (r.state === 'crash') r.crashTime = 0; // hilft sofort wieder auf
