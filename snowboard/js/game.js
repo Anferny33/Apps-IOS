@@ -25,8 +25,8 @@ const FLIP_NAMES = ['', 'Backflip', 'Doppel-Backflip', 'Dreifach-Backflip', 'Wah
 const FLIP_POINTS = [0, 200, 500, 900, 1500];
 const MOUNTS = {
   duck: { speed: 1.09, jump: 1.05, flip: 1.12 },
-  yeti: { speed: 1.14, jump: 1.12, flip: 1 },
-  belly: { speed: 1.22, jump: 0.85, flip: 1 }, // der Läufer rutscht auf dem Bauch
+  yeti: { speed: 1.14, jump: 1.12, flip: 0.55 }, // schwerer Brocken: dreht träge
+  belly: { speed: 1.22, jump: 0.85, flip: 0.55 }, // der Läufer rutscht auf dem Bauch
   snowmobile: { speed: 1.32, jump: 0.98, flip: 0.85 },
   glider: { speed: 1, jump: 1, flip: 1 },
   racer: { speed: 1, jump: 1, flip: 1 },
@@ -914,7 +914,7 @@ export class Game {
   rotate(dt) {
     const r = this.rider;
     if (this.holding && this.armed && !r.stunt && this.holdTime >= HOLD_DELAY) {
-      r.spin = toward(r.spin, -FLIP_RATE * this.mod('flip'), 55 * dt);
+      r.spin = toward(r.spin, -FLIP_RATE * this.mod('flip'), (r.mount === 'yeti' ? 14 : 55) * dt); // der Läufer kommt nur langsam in Schwung
     } else {
       // Loslassen: der Fahrer richtet sich gemächlich zur Piste aus.
       const diff = wrap(r.angle - Math.atan(this.world.slopeAt(r.x + r.vx * 0.2)));

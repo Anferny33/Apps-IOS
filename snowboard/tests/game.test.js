@@ -1038,3 +1038,9 @@ test('Gleitschirm: der nächste Sprung geht etwa doppelt so weit, danach ist er 
   const fly = wing => { const g = make(); run(g, 2); if (wing) assert.ok(g.startItem('gleiter')); g.press(); g.release(); const x = g.rider.x; const ev = run(g, 9, y => y.rider.state === 'ground'); g.step(DT); assert.equal(g.rider.wing, 0); assert.equal(has(ev, 'wing'), wing); return g.rider.x - x; };
   const plain = fly(false), wide = fly(true); assert.ok(wide > plain * 1.7 && wide < plain * 2.8, `${wide / plain}`);
 });
+
+test('Der Läufer dreht viel träger als das Board, schafft den Salto im weiten Sprung aber noch', () => {
+  const spin = (mount, vy) => { const g = new Game({ seed: 1 }), r = g.rider; for (let i = 0; i < 60; i++) g.step(1 / 120); Object.assign(r, { mount, state: 'air', y: r.y - 60, vy, jumped: true, airTime: 0 }); g.armed = true; g.holding = true; g.holdTime = 1; let t = 0; while (r.rot < Math.PI * 2 - 1.3 && r.state === 'air' && t < 4) { g.step(1 / 120); t += 1 / 120; } return { t, ok: r.rot >= Math.PI * 2 - 1.3 }; };
+  const board = spin(null, -1400), yeti = spin('yeti', -1400);
+  assert.ok(board.ok && yeti.ok); assert.ok(yeti.t > board.t * 1.7, `${yeti.t} gegen ${board.t}`); assert.ok(yeti.t < 1.8);
+});
