@@ -655,10 +655,11 @@ export class Renderer {
       c.lineCap = 'round';
       for (const from of [0.15, Math.PI + 0.15]) for (let i = 0; i < 9; i++) { c.strokeStyle = `rgba(255,255,255,${0.55 * (1 - i / 9)})`; c.lineWidth = 4 * (1 - i / 10); c.beginPath(); c.arc(0, -28, 47, from + i * 0.13, from + i * 0.13 + 0.15); c.stroke(); }
     }
-    if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Yeti davor
-      const phase = air ? 0.05 : this.run * 0.8, bob = Math.abs(Math.sin(phase * TAU)) * 5;
+    if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Läufer davor; auf dem Kamel sitzt man im Sattel
+      const phase = air ? 0.05 : this.run * 0.8, bob = Math.abs(Math.sin(phase * TAU)) * 5, saddle = art.cut('yeti0').seat;
+      if (saddle) { art.yeti(c, phase); c.translate(saddle[0], saddle[1] - bob); figure({ seated: true }); } else {
       c.save(); c.translate(-29, -67 - bob); c.rotate(0.1); c.scale(0.86, 0.86); figure({ seated: true }); c.restore();
-      art.yeti(c, phase);
+      art.yeti(c, phase); }
     } else if (r.mount === 'racer') {
       const [sx, sy] = art.RACER.seat; c.save(); c.translate(sx, sy); figure({ seated: true }); c.restore(); art.racer(c, this.t);
     } else if (r.mount === 'snowmobile') {

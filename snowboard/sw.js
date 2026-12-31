@@ -1,14 +1,15 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '990de5f9d6af';
+const VERSION = '3bb07e659ee0';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/park-atlas.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
+  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
   'assets/far.webp', 'assets/far-dusk.webp', 'assets/far-night.webp',
   'assets/forest.webp', 'assets/forest-dusk.webp', 'assets/forest-night.webp',
   'assets/snow.webp', 'assets/snowcap.webp', 'assets/sprites.webp', 'assets/wear.webp',
   'assets/deck-berg.webp', 'assets/ebene-berg.webp', 'assets/deck-vulkan.webp', 'assets/ebene-vulkan.webp', 'assets/deck-wueste.webp', 'assets/ebene-wueste.webp', 'assets/deck-stadt.webp', 'assets/ebene-stadt.webp',
   'assets/huette-berg.webp', 'assets/huette-vulkan.webp', 'assets/huette-wueste.webp', 'assets/huette-stadt.webp',
+  'assets/mounts-vulkan.webp', 'assets/mounts-wueste.webp', 'assets/mounts-stadt.webp',
   'assets/pets.webp', 'assets/park-far.webp', 'assets/park-forest.webp', 'assets/park-props.webp',
   'assets/hoch-berg.webp', 'assets/hoch-vulkan.webp', 'assets/hoch-wueste.webp', 'assets/hoch-stadt.webp',
   'assets/secret-berg.webp', 'assets/secret-vulkan.webp', 'assets/secret-wueste.webp', 'assets/secret-stadt.webp',
@@ -16,6 +17,7 @@ const FILES = [
   'assets/vulkan-far.webp', 'assets/vulkan-forest.webp', 'assets/vulkan-props.webp', 'assets/vulkan-snow.webp',
   'assets/wueste-far.webp', 'assets/wueste-forest.webp', 'assets/wueste-props.webp', 'assets/wueste-snow.webp',
   'assets/stadt-far.webp', 'assets/stadt-forest.webp', 'assets/stadt-props.webp', 'assets/stadt-snow.webp', 'assets/stadt-wall.webp',
+  'sounds/buggy.mp3', 'sounds/drohne.mp3', 'sounds/falke.mp3', 'sounds/fuchs.mp3', 'sounds/golem.mp3', 'sounds/kamel.mp3', 'sounds/phoenix.mp3', 'sounds/quietsch.mp3', 'sounds/roboter.mp3', 'sounds/salamander.mp3', 'sounds/schwebe.mp3', 'sounds/teppich.mp3',
   'sounds/absprung.mp3', 'sounds/absturz.mp3', 'sounds/abwurf.mp3', 'sounds/brueller.mp3', 'sounds/eis.mp3',
   'sounds/einbruch.mp3', 'sounds/ente.mp3', 'sounds/explosion.mp3', 'sounds/fallen.mp3', 'sounds/fels.mp3', 'sounds/gefroren.mp3', 'sounds/geysir.mp3',
   'sounds/gleiten.mp3', 'sounds/glider.mp3', 'sounds/knacken.mp3', 'sounds/landung.mp3', 'sounds/lava.mp3', 'sounds/lawine.mp3',

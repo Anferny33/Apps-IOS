@@ -88,7 +88,7 @@ test('Keine Aufgabe verlangt mehr als einen doppelten Backflip, auch nicht aus a
 
 test('Es gibt eine Aufgabe für Enten, und sie zählt nur Enten', () => {
   const m = { type: 'ducks', goal: 2 };
-  assert.match(missionText(m), /Ente/);
+  assert.match(missionText(m), /kleinen Tier/);
   assert.equal(missionProgress(m, { mounts: 5, ducks: 1 }).done, false);
   assert.equal(missionProgress(m, { mounts: 0, ducks: 2 }).done, true);
 });
@@ -136,7 +136,7 @@ test('Eine alte Murmeltier-Aufgabe wird zur Enten-Aufgabe', () => {
 
 test('Es gibt eine Aufgabe für den Glider', () => {
   const m = { type: 'flights', goal: 1 };
-  assert.match(missionText(m), /Glider/);
+  assert.match(missionText(m), /Flieger/);
   assert.equal(missionProgress(m, { mounts: 3, flights: 0 }).done, false);
   assert.equal(missionProgress(m, { flights: 1 }).done, true);
 });

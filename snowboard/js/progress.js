@@ -37,9 +37,9 @@ const MISSIONS = {
   flips: { goals: [1, 3, 5, 8, 12, 18], stat: 'flips', text: g => `Lande ${n(g, 'einen Backflip', 'Backflips')}` },
   bestFlip: { goals: [2], stat: 'bestFlip', text: () => 'Lande einen doppelten Backflip' }, // drei schafft kein Sprung
   grind: { goals: [20, 40, 70, 110, 160, 220], stat: 'grind', text: g => `Grinde insgesamt ${g} m` },
-  mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Reite ${g === 1 ? 'einen' : g} Yeti${g === 1 ? '' : 's'} oder Schneemobil${g === 1 ? '' : 'e'}` },
-  ducks: { goals: [1, 2, 2, 3, 4, 5], stat: 'ducks', text: g => `Rutsche auf ${n(g, 'einer Ente', 'Enten')}` },
-  flights: { goals: [1, 1, 1, 2, 2, 3], stat: 'flights', text: g => `Fliege ${g === 1 ? 'einmal' : `${g}-mal`} mit dem Glider` },
+  mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Reite auf ${n(g, 'einem großen Reittier', 'großen Reittieren')}` },
+  ducks: { goals: [1, 2, 2, 3, 4, 5], stat: 'ducks', text: g => `Rutsche auf ${n(g, 'einem kleinen Tier', 'kleinen Tieren')}` },
+  flights: { goals: [1, 1, 1, 2, 2, 3], stat: 'flights', text: g => `Fliege ${g === 1 ? 'einmal' : `${g}-mal`} an einem Flieger` },
   smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'ein Hindernis', 'Hindernisse')} im Ritt oder mit Superkraft` },
   gaps: { goals: [1, 2, 3, 5, 7, 10], stat: 'gaps', text: g => `Überquere ${n(g, 'einen Abgrund', 'Abgründe')}` },
   powers: { goals: [1, 1, 2, 3, 4, 5], stat: 'powers', text: g => `Setze deine Superkraft ${g === 1 ? 'einmal' : `${g}-mal`} ein` },

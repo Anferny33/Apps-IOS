@@ -308,7 +308,7 @@ export class World {
     show.x1 = this.endX;
     this.shows.push(show);
     this.emit(420, 0.33);
-    this.nextShowX = this.endX + this.range(21000, 27000);
+    this.nextShowX = this.endX + (this.range(21000, 27000)) * this.gap('show');
     this.rest();
   }
 
@@ -339,9 +339,12 @@ export class World {
       this.lastLip = deck.x1 + 600;
     }
     this.decks.push(deck);
-    this.nextDeckX = this.endX + 21000 + this.deckLuck() * 6000;
+    this.nextDeckX = this.endX + (21000 + this.deckLuck() * 6000) * this.gap('deck');
     this.rest();
   }
+
+  /** Eigenheit der Map: Faktor auf den Abstand bis zum nächsten Abschnitt dieser Art. */
+  gap(kind) { return this.course.often?.[kind] ?? 1; }
 
   /** Nach einem besonderen Abschnitt: Platz zum Durchatmen, dann gewöhnliche Piste mit Reittieren und Hindernissen. */
   rest(free = 900) {
@@ -362,7 +365,7 @@ export class World {
       this.emit(this.range(360, 440), this.range(0.2, 0.28));
     }
     this.emit(1500, 0.34);
-    this.nextHutX = this.endX + 28000 + this.deckLuck() * 12000; this.rest();
+    this.nextHutX = this.endX + (28000 + this.deckLuck() * 12000) * this.gap('hut'); this.rest();
   }
 
   /** Tiefer Fall: Die Piste endet an einer riesigen Klippe; unten geht es einfach weiter. */
@@ -378,7 +381,7 @@ export class World {
     }
     this.coins.sort((a, b) => a.x - b.x);
     this.lastLip = x + 3400;
-    this.nextPlungeX = this.endX + 42000 + this.deckLuck() * 22000; this.rest();
+    this.nextPlungeX = this.endX + (42000 + this.deckLuck() * 22000) * this.gap('plunge'); this.rest();
   }
 
   /**
@@ -407,7 +410,7 @@ export class World {
     this.coinArc(p.x1, p.y1, k, 10, 540, 1.25);
     this.addRock(floors[2].x0 + 330);
     floors.sort((a, c) => a.x0 - c.x0); this.floors.push(...floors); this.towers.push(tower);
-    this.nextTowerX = this.endX + 26000 + this.deckLuck() * 9000;
+    this.nextTowerX = this.endX + (26000 + this.deckLuck() * 9000) * this.gap('tower');
     this.rest();
   }
 
@@ -425,7 +428,7 @@ export class World {
       const t = 0.2 + (i + (13 - n) / 2) * 0.1; this.addCoin(x + LEAP.vx * t, y - high - LEAP.vy * t + 650 * t * t);
     }
     this.emit(520, 0.44); this.emit(1100, 0.34);
-    this.nextCanyonX = this.endX + 17000 + this.deckLuck() * 8000;
+    this.nextCanyonX = this.endX + (17000 + this.deckLuck() * 8000) * this.gap('canyon');
     this.rest();
   }
 

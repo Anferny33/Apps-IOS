@@ -227,10 +227,13 @@ test('Geheime Eingänge: in jeder Map höchstens einer, nicht zu früh und nicht
   }
 });
 
+/** Was auf einer Map absichtlich selten ist, muss nur einmal vorkommen. */
+const least = (course, kind) => (course.often?.[kind] ?? 1) > 1.1 ? 1 : 2;
+
 test('Zweite Ebene: in jeder Map regelmäßig, mit Platz für den Kopf und erreichbaren Münzen', () => {
   for (const { id, course } of MAPS) for (let s = 1; s <= 6; s++) {
     const w = new World(s, course); w.ensure(90000); const at = `${id} ${s}`;
-    assert.ok(w.decks.length >= 2 && w.decks[0].x0 > 9000, `${at}: ${w.decks.length}`); assert.ok(w.leaps.length >= 2, `${at}: ${w.leaps.length} Schluchten`);
+    assert.ok(w.decks.length >= least(course, 'deck') && w.decks[0].x0 > 9000, `${at}: ${w.decks.length}`); assert.ok(w.leaps.length >= least(course, 'canyon'), `${at}: ${w.leaps.length} Schluchten`);
     for (const d of w.decks) {
       const b = d.below, near = (o, from, to) => (o.x1 ?? o.x) > from && (o.x0 ?? o.x) < to;
       for (let x = d.x0; x < d.x1; x += 20) assert.ok(b.groundAt(x) - b.roofAt(x) > 200, `${at}: zu niedrig bei ${x - d.x0}`);
@@ -245,7 +248,7 @@ test('Zweite Ebene: in jeder Map regelmäßig, mit Platz für den Kopf und errei
 test('Hochweg: hoch genug über der Piste, Lücken springbar, kein Fels unter einer Lücke', () => {
   for (const { id, course } of MAPS) for (let s = 1; s <= 6; s++) {
     const w = new World(s, course); w.ensure(90000); const at = `${id} ${s}`;
-    assert.ok(w.towers.length >= 2 && w.towers[0].x0 > 7000, `${at}: ${w.towers.length}`);
+    assert.ok(w.towers.length >= least(course, 'tower') && w.towers[0].x0 > 7000, `${at}: ${w.towers.length}`);
     for (const t of w.towers) {
       const main = w.floors.filter(f => f.tower === t && !f.top); assert.equal(main.length, 4, at);
       for (const f of main) for (let x = f.x0; x < f.x1; x += 20) assert.ok(w.groundAt(x) - (f.y0 + (f.y1 - f.y0) * (x - f.x0) / (f.x1 - f.x0)) > 150, `${at}: zu niedrig`);

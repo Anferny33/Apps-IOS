@@ -112,7 +112,7 @@ export class Sound {
 
   /** Dauergeräusche an Tempo, Zustand und Lawine anpassen. */
   update(game, map) {
-    if (!this.ctx) return;
+    this.map = map; if (!this.ctx) return;
     const r = game.rider, now = this.ctx.currentTime, v = Math.min(1, r.speed / 900), lead = r.x - game.avalanche.x;
     const set = (l, val) => l.g.gain.setTargetAtTime(val, now, 0.07);
     // Aufnahme, wenn sie da ist, sonst der künstliche Ton
@@ -149,7 +149,7 @@ export class Sound {
 
   play(e) {
     if (!this.ctx || this.muted) return;
-    const name = sampleFor(e);
+    const name = sampleFor(e, this.map);
     if (name && this.sample(name, e.type === 'land' ? 0.35 + Math.min(0.65, e.impact / 700) : 1)) return;
     const scale = [0, 2, 4, 7, 9, 12, 14, 16], note = i => 660 * 2 ** (scale[Math.min(i, 7)] / 12);
     switch (e.type) {

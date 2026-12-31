@@ -1,5 +1,6 @@
 // Gemalte Figuren und Gegenstände aus dem Bildbogen. Ursprung ist jeweils der Bodenkontakt, y nach oben ist negativ.
 import { ATLAS, MAP_ATLAS } from './atlas.js';
+import { MOUNT_ATLAS } from './mounts-atlas.js';
 import { PARK_ATLAS } from './park-atlas.js';
 import { WEAR_ATLAS } from './wear-atlas.js';
 import { FIT, TRIM } from './wear.js';
@@ -22,20 +23,20 @@ async function fetchImage(n) {
 
 /** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
 export async function loadArt({ id, look }) {
-  const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])];
-  const [sprites, wear, pets, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), images.pets ?? fetchImage('pets'), ...names.map(n => fetchImage(n === 'snow' && look.base === 'berg' ? n : pre + n))]);
+  const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])], ride = MOUNT_ATLAS[id] ? [`mounts-${id}`] : [];
+  const [sprites, wear, pets, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), images.pets ?? fetchImage('pets'), ...names.map(n => fetchImage(n === 'snow' && look.base === 'berg' ? n : pre + n)), ...ride.map(fetchImage)]);
   const like = look.base ?? id; // Bilder für Höhle, Hochweg und Hütte kann eine Map von einer anderen übernehmen
   return () => {
     for (const n of Object.keys(images)) delete images[n];
     for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     fetchImage(`secret-${like}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
-    images.sprites = sprites; images.wear = wear; images.pets = pets; names.forEach((n, i) => { images[n] = loaded[i]; });
+    images.sprites = sprites; images.wear = wear; images.pets = pets; names.forEach((n, i) => { images[n] = loaded[i]; }); if (ride.length) images.mounts = loaded.at(-1);
     useTheme(id, look);
     // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
     if (!pre) for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
   };
 }
-export function useTheme(id, look) { theme.id = id; theme.cuts = (id === 'park' ? PARK_ATLAS : MAP_ATLAS[id]) ?? null; theme.shadow = look.shadow; }
+export function useTheme(id, look) { theme.id = id; theme.cuts = id === 'park' ? PARK_ATLAS : MAP_ATLAS[id] ? { ...MAP_ATLAS[id], ...MOUNT_ATLAS[id] } : null; theme.shadow = look.shadow; }
 
 /** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
 export const cut = name => theme.cuts?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
@@ -44,7 +45,7 @@ export const cut = name => theme.cuts?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name]
 export function sprite(c, name, sx = 1, sy = sx) {
   if (sx < 0) { c.save(); c.scale(-1, 1); sprite(c, name, -sx, sy); c.restore(); return; } // drawImage spiegelt nicht von selbst
   const s = cut(name), kx = sx / s.u, ky = sy / s.u;
-  c.drawImage(s === ATLAS[name] ? images.sprites : s === WEAR_ATLAS[name] ? images.wear : images.props, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
+  c.drawImage(s.img ? images[s.img] : s === ATLAS[name] ? images.sprites : s === WEAR_ATLAS[name] ? images.wear : images.props, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
 }
 
 /** Teile der zweiten Ebene (tools/build-decks.py): Ausschnitt im Bild und Größe in Spieleinheiten. */
@@ -241,22 +242,22 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
 /** phase zählt Schritte; null heißt stehen und winken. */
 export function yeti(c, phase, t = 0) {
   if (phase == null) { const b = Math.sin(t * 5) * 0.012; shadow(c, 0, 0, 34); sprite(c, 'yetiWave', 1 - b, 1 + b); return 0; }
-  const f = ((Math.floor(phase * 6) % 6) + 6) % 6, bob = Math.abs(Math.sin(phase * TAU)) * 5;
-  c.save(); c.translate(0, -bob); sprite(c, `yeti${f}`); c.restore();
+  const { frames = 6, waddle = 0 } = cut('yeti0'), f = ((Math.floor(phase * frames) % frames) + frames) % frames, bob = Math.abs(Math.sin(phase * TAU)) * 5;
+  c.save(); c.translate(0, -bob); c.rotate(Math.sin(phase * TAU) * waddle); sprite(c, `yeti${f}`); c.restore();
   return bob;
 }
 
 export function snowmobile(c, t, driving = true) {
-  const b = driving ? Math.sin(t * 38) * 0.5 : 0;
-  c.save(); c.translate(0, b); sprite(c, 'sled'); c.restore();
-  return ATLAS.sled;
+  const s = cut('sled'), b = s.hover ? Math.sin(t * 4.5) * 3 : driving ? Math.sin(t * 38) * 0.5 : 0; // Teppich und Schwebe-Motorrad wiegen sich in der Luft
+  c.save(); c.translate(0, b); if (s.hover) c.rotate(Math.sin(t * 3.1) * 0.03); sprite(c, 'sled'); c.restore();
+  return { seat: [s.seat[0], s.seat[1] + (s.hover ? b : 0)] };
 }
 
 /** Auf dem Bauch rutschend; phase wechselt die Miene, bob ist das Hoppeln. */
 export function duck(c, phase) {
   const f = [0, 1, 2, 1][((Math.floor(phase) % 4) + 4) % 4];
   sprite(c, `duck${f}`, 1, 1 + Math.sin(phase * TAU) * 0.03);
-  return ATLAS[`duck${f}`].back[1];
+  return cut(`duck${f}`).back[1];
 }
 
 /** Wartende Gruppe am Hang. */
@@ -288,8 +289,8 @@ export function canopy(c, open) {
 
 /** Fluggerät; der Nullpunkt liegt an der Haltestange. beat schlägt mit den Flügeln, null heißt: es schwebt und wartet. */
 export function glider(c, beat, flame = 0) {
-  const s = `glider${[0, 1, 0, 2][((Math.floor(beat * 4) % 4) + 4) % 4]}`, [jx, jy] = ATLAS[s].jet;
-  if (flame > 0) { c.save(); c.translate(jx, jy); c.rotate(Math.PI / 2); c.scale(0.9, flame * 1.5); sprite(c, `flame${Math.floor(beat * 13) & 1}`); c.restore(); }
+  const s = `glider${[0, 1, 0, 2][((Math.floor(beat * 4) % 4) + 4) % 4]}`, jet = cut(s).jet, [jx, jy] = jet ?? [0, 0];
+  if (flame > 0 && jet) { c.save(); c.translate(jx, jy); c.rotate(Math.PI / 2); c.scale(0.9, flame * 1.5); sprite(c, `flame${Math.floor(beat * 13) & 1}`); c.restore(); }
   sprite(c, s);
 }
 

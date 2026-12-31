@@ -4,6 +4,7 @@ export const SFX = {
   sprung: 0.5, landung: 0.6, sturz: 0.8, fels: 0.8, schiene: 0.5, schub: 0.5, yeti: 0.8, schneemobil: 0.7, ente: 0.6, glider: 0.6,
   absprung: 0.6, abwurf: 0.7, verschuettet: 0.9, absturz: 0.8, rakete: 0.8, eis: 0.7, brueller: 0.9, schirm: 0.7, mond: 0.7, werfer: 0.6,
   schuss: 0.6, explosion: 0.8, geysir: 0.8, stampfer: 0.8, gefroren: 0.6, knacken: 0.8, einbruch: 0.9, fallen: 0.8,
+  kamel: 0.8, teppich: 0.7, fuchs: 0.7, falke: 0.7, golem: 0.9, buggy: 0.7, salamander: 0.7, phoenix: 0.7, roboter: 0.6, schwebe: 0.7, quietsch: 0.6, drohne: 0.6,
 };
 /** Dauergeräusche; die Lautstärke folgt dem Spiel. Jede Datei ist LOOP.pad + LOOP.len + LOOP.pad Sekunden lang und wiederholt den mittleren Teil nahtlos. */
 export const LOOPS = ['wind', 'schnee', 'gleiten', 'lawine', 'lava', 'sandsturm'];
@@ -22,5 +23,10 @@ const BY_KIND = {
   power: { rakete: 'rakete', eis: 'eis', bruell: 'brueller', schirm: 'schirm', mond: 'mond', werfer: 'werfer' },
   over: { avalanche: 'verschuettet', gap: 'absturz' },
 };
+const BY_MAP = {
+  vulkan: { duck: 'salamander', yeti: 'golem', snowmobile: 'buggy', glider: 'phoenix' },
+  wueste: { duck: 'fuchs', yeti: 'kamel', snowmobile: 'teppich', glider: 'falke' },
+  stadt: { duck: 'quietsch', yeti: 'roboter', snowmobile: 'schwebe', glider: 'drohne' },
+};
 /** Name des Geräuschs zu einem Spielereignis, sonst null. */
-export const sampleFor = e => BY_KIND[e.type]?.[e.kind ?? e.reason] ?? BY_EVENT[e.type] ?? null;
+export const sampleFor = (e, map) => (e.type === 'mount' ? BY_MAP[map]?.[e.kind] : e.type === 'herd' ? BY_MAP[map]?.duck : null) ?? BY_KIND[e.type]?.[e.kind ?? e.reason] ?? BY_EVENT[e.type] ?? null;
