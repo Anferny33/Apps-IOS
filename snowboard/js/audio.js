@@ -179,6 +179,8 @@ export class Sound {
         else { this.tone('sawtooth', 210, 85, 1, 0.34); this.tone('square', 150, 62, 0.95, 0.16, 0.04); this.burst('lowpass', 700, 1.1, 0.7); }
         break;
       case 'rescue': this.burst('lowpass', 500, 0.5, 1); this.sweep(200, 3200, 1.1, 0.9); [0, 1, 2, 3].forEach(i => this.tone('triangle', 180 * (1 + i * 0.5), 520 * (1 + i * 0.4), 0.18, 0.2, i * 0.07)); break;
+      case 'wing': if (!this.sample('schirm', 0.8)) this.sweep(300, 1500, 1, 0.4); break;
+      case 'loopStar': [0, 4, 7, 12].forEach((n, i) => { const f = 880 * 2 ** (n / 12); this.tone('triangle', f, f, 0.18, 0.18, i * 0.05); }); break;
       case 'belly': this.burst('lowpass', 420, 0.4, 1); this.tone('sawtooth', 260, 120, 0.35, 0.16); this.sweep(900, 300, 0.7, 0.4); break;
       case 'helmet': this.burst('bandpass', 1500, 0.2, 0.9); this.tone('triangle', 900, 420, 0.25, 0.22); this.tone('sine', 1350, 1300, 0.4, 0.1, 0.03); break;
       case 'item': if (e.id === 'pfeife') { [0, 0.16].forEach(d => this.tone('sine', 2100, 2600, 0.13, 0.22, d)); this.tone('sine', 2300, 1700, 0.3, 0.2, 0.32); break; } this.sweep(260, 2600, 1, 0.7); [0, 7, 12].forEach((n, i) => { const f = 660 * 2 ** (n / 12); this.tone('triangle', f, f, 0.16, 0.16, i * 0.07); }); break;

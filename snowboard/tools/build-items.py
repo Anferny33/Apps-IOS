@@ -1,6 +1,6 @@
 """Schneidet die Item-Symbole und die Bauchrutscher aus ihren Bögen (Higgsfield, nicht im Repo).
 
-python3 tools/build-items.py <Ordner>   erwartet items, items2, items3 (je drei nebeneinander) und bauch (2 x 2) als .png
+python3 tools/build-items.py <Ordner>   erwartet items, items2, items3 (je drei nebeneinander) und items4 (eins) und bauch (2 x 2) als .png
 """
 import sys
 from pathlib import Path
@@ -24,6 +24,7 @@ def thirds(im):
 for sheet, names in (('items', ('rettung', 'startrakete', 'magnet')), ('items2', ('helm', 'pfeife', 'doppel')), ('items3', ('kanone', 'ladung', 'glueck'))):
     for n, c in zip(names, thirds(Image.open(SRC / f'{sheet}.png').convert('RGBA'))):
         c = tight(c); c.thumbnail((260, 260), Image.LANCZOS); c.save(OUT / f'item-{n}.webp', quality=88, method=6)
+c = tight(Image.open(SRC / 'items4.png').convert('RGBA')); c.thumbnail((260, 260), Image.LANCZOS); c.save(OUT / 'item-gleiter.webp', quality=88, method=6)
 im = Image.open(SRC / 'bauch.png').convert('RGBA'); w, h = im.width // 2, im.height // 2
 for i, n in enumerate(('berg', 'vulkan', 'wueste', 'stadt')):
     c = tight(im.crop((i % 2 * w, i // 2 * h, i % 2 * w + w, i // 2 * h + h))); c.thumbnail((480, 480), Image.LANCZOS); c.save(OUT / f'bauch-{n}.webp', quality=88, method=6); print(n, c.size)

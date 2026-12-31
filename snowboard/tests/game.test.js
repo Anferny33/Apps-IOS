@@ -922,7 +922,7 @@ test('Ein zu früher zweiter Wisch wird vorgemerkt, ein langer Wisch zählt nur 
 });
 
 test('Steilhang: ein Sprung an der Kuppe trägt rund drei Sekunden, danach gilt wieder normale Schwerkraft', () => {
-  for (const map of ['berg', 'vulkan', 'wueste', 'stadt']) {
+  for (const map of ['berg', 'vulkan', 'wueste', 'stadt', 'rummel']) {
     const g = new Game({ seed: 3, map }); while (!g.world.hangs.length) g.world.ensure(g.world.endX + 500);
     const h = g.world.hangs[0], r = g.rider, normal = g.gravity; Object.assign(r, { x: h.x0 + 70, state: 'ground', speed: 600, vx: 600, vy: 0 }); r.y = g.world.groundAt(r.x); g.avalanche.x = r.x - 900;
     g.press(); g.release(); g.step(DT); assert.ok(r.soar && g.gravity < normal, map);
@@ -967,10 +967,10 @@ test('Landung nach einem weiten Flug zertrümmert Felsen, nach einem kurzen Hüp
 });
 
 test('Rettungssprung: einmal je Lauf rettet er vor der Lawine, danach ist Schluss', () => {
-  for (const map of ['berg', 'vulkan', 'wueste', 'stadt']) for (let seed = 1; seed <= 4; seed++) {
+  for (const map of ['berg', 'vulkan', 'wueste', 'stadt', 'rummel']) for (let seed = 1; seed <= 4; seed++) {
     const g = new Game({ seed, map, rescue: true }); run(g, 2); g.rider.state = 'crash'; g.rider.crashTime = 1; g.avalanche.x = g.rider.x - 20; const x = g.rider.x;
     const ev = run(g, 5); assert.ok(has(ev, 'rescue') && !g.over, `${map} ${seed}: ${g.overReason}`); assert.ok(g.rider.x - x > 2200 && g.rider.x - g.avalanche.x > 900, `${g.rider.x - x} ${g.rider.x - g.avalanche.x}`);
-    g.avalanche.x = g.rider.x - 10; run(g, 0.2); assert.equal(g.overReason, 'avalanche');
+    run(g, 4, y => !y.rider.loop); g.avalanche.x = g.rider.x - 10; run(g, 0.2); assert.equal(g.overReason, 'avalanche');
   }
   const none = new Game({ seed: 1 }); run(none, 2); none.avalanche.x = none.rider.x - 20; run(none, 0.2); assert.ok(none.over);
   assert.equal(new Game({ seed: 1, rescue: true, free: { time: 120 } }).rescue, false);
@@ -983,7 +983,7 @@ test('Start-Items: Rakete schiebt an, Magnet zieht Münzen, jedes nur einmal', (
 });
 
 test('Wolken-Surfen: die Rampe trägt jeden auf die erste Wolke, wer springt, kommt bis zur letzten', () => {
-  for (const map of ['berg', 'vulkan', 'wueste', 'stadt', 'park']) for (const speed of [350, 700, 1000]) {
+  for (const map of ['berg', 'vulkan', 'wueste', 'stadt', 'rummel', 'park']) for (const speed of [350, 700, 1000]) {
     const g = new Game({ seed: 3, map, free: map === 'park' ? { time: 999 } : null }), w = g.world, r = g.rider; while (!w.banks.length) w.ensure(w.endX + 500);
     const b = w.banks[0]; Object.assign(r, { x: b.x0 - 300, state: 'ground', speed, vx: speed, vy: 0 }); r.y = w.groundAt(r.x); const seen = new Set(); let done = false;
     for (let i = 0; i < 14 * 120 && !g.over && r.x < b.x1 + 900; i++) {
@@ -1017,4 +1017,24 @@ test('Bauchrutscher: der Läufer fällt erst um und rutscht weiter, dann steht e
   let g = ride(); g.bail(); const x = g.rider.x; let ev = run(g, 7, y => !(y.rider.belly > 0)); assert.ok(has(ev, 'bellyUp')); assert.equal(g.rider.mount, 'yeti'); assert.ok(g.rider.x - x > 1500 && g.stats.crashes === 0);
   g = ride(); g.bail(); g.rider.invuln = 0; g.bail(); assert.equal(g.rider.mount, null); run(g, 1); assert.equal(g.rider.belly, 0);
   g = ride(); const at = g.rider.x + 200; g.world.rocks = [{ x: at, y: at * 0.32, size: 1, hit: false }]; ev = run(g, 2); assert.ok(has(ev, 'smash') && has(ev, 'belly') && g.rider.mount === 'yeti'); // Fels zertrümmert, Yeti gestolpert
+});
+
+test('Looping: jeder kommt hindurch, egal wie schnell und worauf, die Lawine wartet; Tippen beim Stern bringt mehr', () => {
+  const ride = (speed, mount, tap) => {
+    const g = new Game({ seed: 2, map: 'rummel' }), w = g.world, r = g.rider; while (!w.loops.length) w.ensure(w.endX + 500);
+    const l = w.loops[0]; Object.assign(r, { x: l.x - 120, state: 'ground', speed, vx: speed, vy: 0, mount }); r.y = w.groundAt(r.x); g.avalanche.x = r.x - 350; let top = 0, t = 0; const ev = [];
+    for (let i = 0; i < 6 * 120 && !l.out; i++) {
+      const was = r.loop; if (tap && was && Math.abs(r.turn - Math.PI) < 0.1) { g.press(); g.release(); }
+      g.step(DT); ev.push(...g.drainEvents()); if (r.loop) { t += DT; top = Math.max(top, l.y - r.y); } if (was && !r.loop) l.out = true;
+    }
+    assert.ok(l.out && !g.over && r.state === 'ground' && r.mount === mount, `${speed} ${mount}`); assert.ok(top > l.r * 1.9 && t > 0.8 && t < 3, `${top} ${t}`); assert.ok(Math.abs(r.y - w.groundAt(r.x)) < 2);
+    assert.ok(has(ev, 'coin') && g.stats.loops === 1); return { g, ev };
+  };
+  for (const speed of [150, 600, 1050]) for (const mount of [null, 'yeti', 'duck', 'snowmobile']) ride(speed, mount);
+  const plain = ride(700, null, false), star = ride(700, null, true); assert.ok(has(star.ev, 'loopStar') && star.g.trickPoints > plain.g.trickPoints + 100);
+});
+
+test('Gleitschirm: der nächste Sprung geht etwa doppelt so weit, danach ist er verbraucht', () => {
+  const fly = wing => { const g = make(); run(g, 2); if (wing) assert.ok(g.startItem('gleiter')); g.press(); g.release(); const x = g.rider.x; const ev = run(g, 9, y => y.rider.state === 'ground'); g.step(DT); assert.equal(g.rider.wing, 0); assert.equal(has(ev, 'wing'), wing); return g.rider.x - x; };
+  const plain = fly(false), wide = fly(true); assert.ok(wide > plain * 1.7 && wide < plain * 2.8, `${wide / plain}`);
 });

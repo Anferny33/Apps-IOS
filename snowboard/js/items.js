@@ -9,6 +9,7 @@ export const ITEMS = [
   { id: 'doppel', name: 'Münz-Verdoppler', price: 50, perk: 'Am Start antippen: Alle Münzen in diesem Lauf zählen doppelt.' },
   { id: 'kanone', name: 'Schneekanone', price: 30, any: true, perk: 'Jederzeit antippen: Ein Schuss nach hinten wirft die Lawine weit zurück.' },
   { id: 'ladung', name: 'Volle Ladung', price: 20, any: true, perk: 'Jederzeit antippen: Deine Superkraft ist sofort bereit.' },
+  { id: 'gleiter', name: 'Gleitschirm', price: 25, any: true, perk: 'Jederzeit antippen: Dein nächster Sprung segelt doppelt so weit.' },
   { id: 'glueck', name: 'Glücksticket', price: 30, auto: true, perk: 'Am Ende des Laufs wartet eine Überraschung: Münzen oder ein Item.' },
 ];
 

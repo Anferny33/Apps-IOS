@@ -8,12 +8,14 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks'];
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
 export const plunged = t => { const t1 = PLUNGE.vmax / PLUNGE.g; return t < t1 ? PLUNGE.g * t * t / 2 : PLUNGE.vmax * (t - t1 / 2); };
 /** Absprungrampe vor einer großen Schlucht: Mindesttempo und Schwung nach oben. */
+/** Looping: mögliche Radien und wie weit man dabei nach vorn kommt. */
+export const LOOP = { r: [150, 175, 205], shift: 170 };
 export const LEAP = { vx: 660, vy: 960 };
 /** Zweite Ebene: Tiefe der Höhle unter der Piste, Dicke ihrer Decke. */
 export const DEPTH = 340, ROOF = 66;
@@ -51,6 +53,7 @@ export class World {
     this.nextHutX = course.huts ? 12000 + this.deckLuck() * 6000 : Infinity;
     this.nextPlungeX = course.plunge ? 28000 + this.deckLuck() * 16000 : Infinity;
     this.nextCloudX = course.hang || course.free ? 14000 + this.deckLuck() * 7000 : Infinity;
+    this.nextLoopX = course.loops ? 9000 : Infinity;
     this.nextTowerX = course.tower ? 7500 + this.deckLuck() * 2500 : Infinity;
     this.nextCanyonX = course.canyon ? 14000 + this.deckLuck() * 5000 : Infinity;
     this.nextDeckX = course.deck ? 10000 + this.deckLuck() * 3000 : Infinity;
@@ -164,6 +167,7 @@ export class World {
       const due = [['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1]).sort((a, b) => a[1] - b[1])[0];
       if (due) return `${due[0]}Segment`;
     }
+    if (x > this.nextLoopX && x - this.lastFlight > 3000) return 'loopSegment';
     if (x > this.nextHangX && x - this.lastFlight > 6500) return 'hangSegment';
     if (x > this.nextMountX) return 'mountSegment';
     if (x > this.nextGliderX) return 'gliderSegment';
@@ -390,6 +394,20 @@ export class World {
     this.coins.sort((a, b) => a.x - b.x);
     this.lastLip = x + 3400;
     this.nextPlungeX = this.endX + (42000 + this.deckLuck() * 22000) * this.gap('plunge'); this.rest();
+  }
+
+  /** Loopings: Abfahrt mit Schwungpfeilen, dann ein bis drei Loopings hintereinander, am Ende eine kleine Schanze. */
+  loopSegment(hard) {
+    this.emit(Math.max(260, 1500 - (this.endX - this.lastLip)), 0.4); this.emit(340, 0.62); this.emit(240, 0.16); this.emit(120, 0.16);
+    const n = this.loops.length ? 1 + Math.floor(this.rng() * (1.6 + 1.2 * hard)) : 1;
+    for (let i = 0; i < n; i++) {
+      const r = LOOP.r[Math.min(2, Math.floor(this.rng() * 3))], coins = [];
+      for (let a = 0.7; a < 5.7; a += 0.36) if (Math.abs(a - Math.PI) > 0.3) coins.push({ a, taken: false });
+      this.loops.push({ x: this.endX, y: this.h, r, k: this.s, first: !i, coins, done: false, star: false });
+      this.emit(LOOP.shift + 260, this.s);
+    }
+    this.emit(200, 0.5); this.emit(190, -0.3); this.emit(40, this.s); this.coinArc(this.endX, this.h, this.s, 7, 380); this.lastLip = this.endX; this.s = 0.7; this.emit(420, 0.34);
+    this.nextLoopX = this.endX + this.range(4500, 7500);
   }
 
   /** Wolken-Surfen: Die Rampe wirft jeden hinauf, dann geht es über weiche Wolken mit kurzen Sprüngen dazwischen. Darunter bleibt die Piste frei. */

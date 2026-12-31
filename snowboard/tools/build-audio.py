@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 
 SR, PAD = 44100, 0.25
-LOOPS = ['wind', 'schnee', 'gleiten', 'lawine', 'lava', 'sandsturm']
+LOOPS = ['wind', 'schnee', 'gleiten', 'lawine', 'lava', 'sandsturm', 'popcorn']
 OUT = Path(__file__).resolve().parent.parent / 'sounds'
 
 def read(path, cut=0):

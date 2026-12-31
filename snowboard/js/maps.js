@@ -87,6 +87,29 @@ export const MAPS = [
       flakes: { color: '#ffffff', fall: 1, size: 1.7, alpha: 0.85 },
     },
   },
+  {
+    id: 'rummel', name: 'Freizeitpark', price: 125, perk: 'Loopings, Achterbahn, Riesen-Teddy und eine Lawine aus Popcorn',
+    caught: 'Das Popcorn war schneller.', fell: 'Ab ins Bällebad.', gap: 'Riesenlücke!',
+    course: { secret: 'rummel', loops: true, often: { tower: 0.6, deck: 1.1, canyon: 1.4, plunge: 1.1, hut: 0.8 }, feel: { rail: 1.4 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['kicker', 'loop', 'hang', 'duck', 'rocks', 'rail', 'loop', 'glider'], weights: { rollSegment: 0.6, kickerSegment: 1.2, rocksSegment: 0.7, railSegment: 1.3, gapSegment: 0.8 }, gapFrom: 6000, spacing: 1.7,
+      decor: [['pine', 0.52], ['balloons', 0.18], ['cabin', 0.1], ['snowman', 0.08], ['fence', 0.12]] },
+    look: {
+      tower: 'Achterbahn',
+      deck: { warn: 'Morscher Bretterboden!', enter: 'Geisterbahn!', floor: ['#e9b45c', '#8a3f4a', '#2a1a3a'] },
+      times: [
+        { top: '#3fb0ee', low: '#ffe9f4', sun: '#fffbe0', tint: '#ffffff', night: 0 },
+        { top: '#9a78d0', low: '#ffc49a', sun: '#fff0b8', tint: '#ffe2d4', night: 0.2 },
+        { top: '#1c1658', low: '#8a5fc4', sun: '#fff2ff', tint: '#b4a6ee', night: 1 },
+        { top: '#6fb4ec', low: '#ffd6e6', sun: '#ffeed0', tint: '#fff0f2', night: 0.08 },
+      ],
+      mist: [255, 220, 236], shadow: '150,70,120',
+      dot: ['255,250,220', '255,232,160', '244,206,110'], mass: '#e9bf5c', spray: ['snow'], rubble: '#e0709a',
+      shade: '214,120,170', edge: ['rgba(214,110,165,.18)', '#ffffff'], track: 'rgba(222,130,178,.55)',
+      cliff: ['190,80,140', '230,130,180', '246,176,208'], abyss: ['90,30,96', '46,14,60'],
+      loop: ['#a3245c', '#ff5fa2', '#ffd6e8', '#ffe066'], loopPost: '#ffc531',
+      rail: { post: ['#7a2f5a', '#ffd3e6', 7], beam: [['#4a1f4e', 11, 4], ['#35c4d6', 8.4, 4], ['#1a8fa6', 2.6, 6.6], ['#dffbff', 2, 1.8]] },
+      flakes: { color: '#ffd9ec', fall: 0.7, size: 2, alpha: 0.9 },
+    },
+  },
 ];
 
 /** Eigene Strecke für Freeride, nicht im Shop. base: nicht vorhandene Bilder kommen vom Schneeberg. */

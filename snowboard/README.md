@@ -29,5 +29,6 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 - Fliegen: sanfter Fall `falling`/`FALL`, Luftkissen mit den Enten `cushion`/`PUFF`, hoher Flug nach dem Glider `skyPath`/`SKY` (alles `js/game.js`).
 - Verbrauchs-Items: Liste `js/items.js`, Kauf und Vorrat `buyItem`/`useItem` (`js/progress.js`), Wirkung `startItem` und `leapFree` (`js/game.js`), Knöpfe am Start `renderKit` (`js/main.js`).
 - Wolken-Surfen: `cloudSegment` (`js/world.js`), `surf` (`js/game.js`), `bank` (`js/render.js`). Siegerlächeln: Ereignis `cool`, `grin` (`js/art.js`).
+- Freizeitpark (Map `rummel`): Bilder `tools/build-rummel.py`, Loopings `loopSegment` (`js/world.js`), `touchRings`/`stepLoop` (`js/game.js`) und `rings` (`js/render.js`).
 - Geheime Orte (Spoiler): Namen und Fundstücke in `js/secrets.js`, Eingänge in `secretSegment`, die Strecke darin in `Cave` (`js/world.js`), Wechsel in `enterSecret` und `leaveSecret` (`js/game.js`), Hintergründe `assets/secret-<id>.webp`. Entwurf: `docs/geheimnisse.md`.
 - Maps: Schneeberg, Vulkan, Wüste, Neonstadt. Eigenheiten der Strecke (`course`) und Aussehen (`look`) stehen in `js/maps.js`. Eine neue Map braucht dort einen Eintrag, ihre Bögen in `tools/build-art.py` (`PROPS`, `TOPS`, `PUFFS`; die Gegenstände heißen wie am Schneeberg) und ihre Bilder in der Liste in `sw.js`. Geladen werden nur die Bilder der gewählten Map.

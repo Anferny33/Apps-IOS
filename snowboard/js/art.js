@@ -1,6 +1,7 @@
 // Gemalte Figuren und Gegenstände aus dem Bildbogen. Ursprung ist jeweils der Bodenkontakt, y nach oben ist negativ.
 import { ATLAS, MAP_ATLAS } from './atlas.js';
 import { MOUNT_ATLAS } from './mounts-atlas.js';
+import { RUMMEL_ATLAS } from './rummel-atlas.js';
 import { PARK_ATLAS } from './park-atlas.js';
 import { WEAR_ATLAS } from './wear-atlas.js';
 import { FIT, TRIM } from './wear.js';
@@ -39,7 +40,7 @@ export async function loadArt({ id, look }) {
     if (!pre) for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
   };
 }
-export function useTheme(id, look) { theme.id = id; theme.cuts = id === 'park' ? PARK_ATLAS : MAP_ATLAS[id] ? { ...MAP_ATLAS[id], ...MOUNT_ATLAS[id] } : null; theme.shadow = look.shadow; }
+export function useTheme(id, look) { theme.id = id; theme.cuts = id === 'park' ? PARK_ATLAS : id === 'rummel' ? { ...RUMMEL_ATLAS, ...MOUNT_ATLAS[id] } : MAP_ATLAS[id] ? { ...MAP_ATLAS[id], ...MOUNT_ATLAS[id] } : null; theme.shadow = look.shadow; }
 
 /** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
 export const cut = name => theme.cuts?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
@@ -112,6 +113,7 @@ export function geyser(c, t, blue = false) {
 export function fence(c) { sprite(c, 'fence'); }
 // Snowpark
 export function pylon(c) { shadow(c, -4, 2, 34); sprite(c, 'pylon'); }
+export function balloons(c) { shadow(c, 0, 1, 12); sprite(c, 'balloons'); }
 export function flags(c) { sprite(c, 'flags'); }
 export function cannon(c) { shadow(c, -3, 1, 22); sprite(c, 'cannon'); }
 export function flood(c) { shadow(c, -4, 2, 22); sprite(c, 'flood'); }
@@ -290,7 +292,7 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
 }
 
 /** Bauchrutscher: Breite in Spieleinheiten, Nullpunkt als Anteil der Breite, Sitz. */
-const BELLY_FIT = { berg: { wide: 156, at: 0.45, seat: [-16, -38] }, vulkan: { wide: 156, at: 0.45, seat: [-12, -39] }, wueste: { wide: 158, at: 0.45, seat: [2, -47] }, stadt: { wide: 156, at: 0.45, seat: [-12, -37] } };
+const BELLY_FIT = { berg: { wide: 156, at: 0.45, seat: [-16, -38] }, vulkan: { wide: 156, at: 0.45, seat: [-12, -39] }, wueste: { wide: 158, at: 0.45, seat: [2, -47] }, stadt: { wide: 156, at: 0.45, seat: [-12, -37] }, rummel: { wide: 156, at: 0.45, seat: [-18, -41] } };
 
 /** Der Läufer auf dem Bauch; gibt zurück, wo man auf ihm sitzt, oder null, solange das Bild fehlt. */
 export function belly(c, t, id) {

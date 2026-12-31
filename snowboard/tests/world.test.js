@@ -285,3 +285,11 @@ test('Steilhang: früh und regelmäßig in jeder Map, ohne Fels, Abgrund und Sch
 test('Felsen liegen immer sichtbar auf der Piste', () => {
   for (const { id, course } of MAPS) for (let s = 1; s <= 8; s++) { const w = new World(s, course); w.ensure(120000); for (const k of w.rocks) assert.ok(Math.abs(w.groundAt(k.x) - k.y) < 6, `${id} ${s}: Fels bei ${k.x} schwebt`); }
 });
+
+test('Loopings: nur im Freizeitpark, regelmäßig, auf ebenem Boden und ohne Hindernisse', () => {
+  for (const { id, course } of MAPS) for (let s = 1; s <= 6; s++) {
+    const w = new World(s, course); w.ensure(80000); if (id !== 'rummel') { assert.equal(w.loops.length, 0); continue; }
+    assert.ok(w.loops.length >= 6 && w.loops[0].x < 5000, `${s}: ${w.loops.length}`);
+    for (const l of w.loops) { assert.ok(Math.abs(w.slopeAt(l.x) - l.k) < 0.02 && Math.abs(w.slopeAt(l.x + 170) - l.k) < 0.02, `${s}`); assert.ok(![...w.rocks, ...w.gaps, ...w.mounts, ...w.rails, ...w.decks].some(o => (o.x1 ?? o.x) > l.x - 500 && (o.x0 ?? o.x) < l.x + 500), `${s}: etwas im Weg`); }
+  }
+});

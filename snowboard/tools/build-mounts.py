@@ -1,6 +1,6 @@
 """Baut die Reittiere der weiteren Maps: assets/mounts-<map>.webp und js/mounts-atlas.js.
 
-python3 tools/build-mounts.py <Ordner>   Bögen (Higgsfield, nicht im Repo): m_vulkan, m_wueste, m_stadt als .png
+python3 tools/build-mounts.py <Ordner>   Bögen (Higgsfield, nicht im Repo): m_vulkan, m_wueste, m_stadt, m_rummel als .png
 Die Namen ersetzen die vom Schneeberg: yeti0..3 (Läufer), yetiWave, duck0..2, duckCall, duckWave, sled (Fahrzeug), glider0..2.
 Je Teil: Ausschnitt, Nullpunkt im Bogen (Fußpunkt, beim Flieger die Haltestange), Bogenpunkte je Einheit, Punkte.
 """
@@ -24,6 +24,10 @@ MAPS = {
         | small([(192, 1368, 816, 2032), (1184, 1352, 1816, 2032), (2192, 1272, 2776, 1976), (3176, 1272, 3816, 2088)], 12, [-10, -20])
         | {'sled': ((4072, 1416, 4904, 2048), (4480, 1960), 7.9, 3, dict(seat=[-24, -47], lamp=[30, -53], hover=1))}
         | flyer([(136, 2384, 1584, 3144), (1768, 2320, 3224, 3096), (3400, 2368, 4864, 3152)], [(875, 3050), (2510, 3000), (4125, 3050)], 10),
+    'rummel': runner([(144, 176, 888, 1064), (1168, 192, 1872, 1064), (2128, 184, 2880, 1040), (3168, 176, 3784, 1040), (4176, 152, 4832, 1056)], (540, 1560, 2600, 3595, 4460), 8.1, frames=4, waddle=0.08)
+        | small([(104, 1400, 904, 2040), (1104, 1392, 1904, 2040), (2088, 1328, 2896, 2032), (3128, 1240, 3832, 2104)], 13.5, [-6, -23])
+        | {'sled': ((4080, 1256, 4896, 2088), (4488, 2076), 8.2, 3, dict(seat=[-20, -39], lamp=[40, -32]))}
+        | flyer([(192, 2296, 1456, 3216), (1856, 2240, 2984, 3256), (3504, 2288, 4728, 3208)], [(849, 3160), (2521, 3205), (4158, 3160)], 8.8),
 }
 out = {}
 for m, parts in MAPS.items():

@@ -119,6 +119,9 @@ for sheet, names in (('schal1', 'kind eis yeti oma astro spreng minze'), ('schal
         t = part(2040, 4200); end = 4120 if n == 'bogen' else 3500  # beim Regenbogen alle Farben
         add(f'scarf-{n}-tail', a, (t[0], t[1], end, t[3]), LONG, (end, y))
 
+# Zylinder aus der Süßigkeitenfabrik, vom Bogen des Freizeitparks
+add('hat-zylinder', load('r_bauch'), (1556, 548, 2212, 1084), 16.5, (1880, 990))
+
 # ---- Zusammenlegen ----
 W, x, y, row, atlas = 1400, 2, 2, 0, {}
 order = sorted(sprites, key=lambda n: -sprites[n]['img'].height)

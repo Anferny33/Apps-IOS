@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ATLAS, MAP_ATLAS } from '../js/atlas.js';
 import * as art from '../js/art.js';
+import { RUMMEL_ATLAS } from '../js/rummel-atlas.js';
 import { POSES, STUNT_POSE } from '../js/pose.js';
 import { TRICKS } from '../js/tricks.js';
 import { BOARDS, HEROES } from '../js/progress.js';
@@ -47,11 +48,11 @@ test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
 test('Jede weitere Map tauscht genau ihre eigenen Gegenstände aus', () => {
   for (const { id, look } of MAPS) {
     art.useTheme(id, look);
-    const { c, used } = recorder(), own = MAP_ATLAS[id] ?? {};
+    const { c, used } = recorder(), own = id === 'rummel' ? RUMMEL_ATLAS : MAP_ATLAS[id] ?? {};
     for (let i = 0; i < 40; i++) { art.pine(c, 1, i * 37.5); art.rock(c, 1, i * 37.5); }
     for (const f of ['cabin', 'snowman', 'fence', 'warning']) art[f](c);
     for (let i = 0; i < 4; i++) art.sprite(c, `puff${i}`);
-    if (look.lava) art.geyser(c, 0.4);
+    if (look.lava) art.geyser(c, 0.4); if (id === 'rummel') art.balloons(c);
     const key = s => `${s.x},${s.y},${s.w},${s.h}`, hit = new Set(used.map(key));
     for (const [n, s] of Object.entries(own)) assert.ok(hit.has(key(s)), `${id}: ${n} fehlt`);
     if (id !== 'berg') assert.equal(hit.size, Object.keys(own).length, id);

@@ -38,6 +38,7 @@ export const WEAR = [
   // Fundstücke aus den geheimen Orten (secrets.js), nicht zu kaufen
   { id: 'hat-kristall', slot: 'hat', name: 'Kristallkrone', price: Infinity, found: 'berg' },
   { id: 'hat-drache', slot: 'hat', name: 'Drachenmütze', price: Infinity, found: 'vulkan' },
+  { id: 'hat-zylinder', slot: 'hat', name: 'Direktorenhut', price: Infinity, found: 'rummel' },
   { id: 'hat-pharao', slot: 'hat', name: 'Pharaonentuch', price: Infinity, found: 'wueste' },
   { id: 'goggles-visier', slot: 'goggles', name: 'Neon-Visier', price: Infinity, found: 'stadt' },
 ];

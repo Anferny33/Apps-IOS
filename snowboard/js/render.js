@@ -1,7 +1,7 @@
 // Kamera, Landschaft, Partikel und Einblendungen auf dem Canvas.
 import * as art from './art.js';
 import { SECRETS } from './secrets.js';
-import { STEP } from './world.js';
+import { STEP, LOOP } from './world.js';
 import { petOf } from './pets.js';
 import { Puppet, trailPoint, STUNT_POSE } from './pose.js';
 
@@ -83,8 +83,10 @@ export class Renderer {
     if (e.type === 'rescue') { say('Rettungssprung!', 'Gerade noch entkommen', '#ffe066'); this.shake = 1; this.turbo = 1; this.puff(e.x, e.y, 60, 620); this.booms.push({ x: e.x, y: e.y - 10, age: 0 }); this.spring = { x: e.x, y: e.y, age: 0 }; }
     if (e.type === 'belly') { say('Bauchrutscher!', 'Festhalten, es geht weiter', '#8df0ff'); this.puff(e.x - 30, e.y, 34, 330); this.shake = 0.6; this.squash = 1; }
     if (e.type === 'bellyUp') this.puff(e.x, e.y, 18, 240);
+    if (e.type === 'loop' && e.first) say('Looping!', 'Oben beim Stern tippen', '#ffe066');
+    if (e.type === 'loopStar') { this.puff(e.x, e.y + 30, 10, 160); for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; this.add(e.x, e.y + 30, Math.cos(a) * 300, Math.sin(a) * 300, 0.6, 3 + i % 3, ['#ffe26a', '#ff7ac8', '#7ff0ff'][i % 3], 60); } }
     if (e.type === 'helmet') { say('Helm sei Dank!', 'Weiter geht’s, nichts passiert', '#8df0ff'); this.shake = 0.5; this.puff(e.x, e.y, 26, 300); this.lid = { x: e.x, y: e.y - 60, vx: game.rider.vx * 0.55, vy: -460, a: 0, age: 0 }; }
-    if (e.type === 'item') { if (e.id !== 'pfeife') say(...{ magnet: ['Münzmagnet!', 'Er hält den ganzen Lauf'], doppel: ['Doppelte Münzen!', 'Den ganzen Lauf lang'], startrakete: ['Startrakete!', 'Und los!'], kanone: ['Volltreffer!', 'Die Lawine bleibt zurück'], ladung: ['Volle Ladung!', 'Deine Superkraft ist bereit'] }[e.id], '#ffe066'); this.turbo = 1; this.puff(e.x, e.y, 24, 320); }
+    if (e.type === 'item') { if (e.id !== 'pfeife') say(...{ magnet: ['Münzmagnet!', 'Er hält den ganzen Lauf'], doppel: ['Doppelte Münzen!', 'Den ganzen Lauf lang'], startrakete: ['Startrakete!', 'Und los!'], kanone: ['Volltreffer!', 'Die Lawine bleibt zurück'], gleiter: ['Gleitschirm bereit!', 'Der nächste Sprung segelt doppelt so weit'], ladung: ['Volle Ladung!', 'Deine Superkraft ist bereit'] }[e.id], '#ffe066'); this.turbo = 1; this.puff(e.x, e.y, 24, 320); }
     if (e.type === 'cool' && this.proud <= 0) this.proud = 1.35; // Siegerlächeln in die Kamera
     if (e.type === 'skyUp') { say('Über die Wolken!', 'Tippen trägt dich noch höher', '#8df0ff'); this.turbo = 1; }
     if (e.type === 'cushion') { this.cushionAge = 0; for (let i = 0; i < 9; i++) this.add(e.x + (Math.random() - 0.5) * 70, e.y + 6, (Math.random() - 0.5) * 260 + game.rider.vx * 0.7, 60 + Math.random() * 120, 0.4 + Math.random() * 0.3, 3 + Math.random() * 5, 'snow', -120); }
@@ -162,7 +164,7 @@ export class Renderer {
     this.objects(w, pal, cx, viewW);
     this.ramps(w, cx, viewW);
     this.kickers(w, cx, viewW);
-    this.on = r; this.high(w, cx, viewW);
+    this.rings(w, cx, viewW); this.on = r; this.high(w, cx, viewW);
     this.decks(w, pal, cx, viewW, cy, viewH);
     this.updateTrails(game, dt, board.colors);
     this.roar(r, dt);
@@ -217,12 +219,15 @@ export class Renderer {
   }
 
   updateCamera(game, dt, mode) {
-    const r = game.rider, w = game.world;
+    let r = game.rider; const w = game.world, ring = r.loop;
+    if (ring) { const x = ring.x + r.turn / TAU * LOOP.shift; r = { ...r, state: 'ground', x, y: ring.y + (x - ring.x) * ring.k - ring.r * 0.55, vx: r.speed, vy: 0 }; } // im Looping steht das Bild ruhig, der Fahrer kreist
+    const nearRing = !ring && w.loops?.find(l => !l.done && l.x > r.x && l.x - r.x < 700);
     const gap = w.gapAt(r.x); let ground = w.groundAt(r.x) ?? (gap ? lerp(gap.y0, gap.y1, (r.x - gap.x0) / (gap.x1 - gap.x0)) : r.y);
     if (r.plunge || (r.mount === 'glider' && r.rise > 0)) ground = Math.min(ground, r.y + 260); // beim tiefen Fall nicht bis zum Boden herauszoomen
     const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
     let wantH = mode === 'menu' ? 370 : 440 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
     if (r.mount === 'glider') wantH = Math.max(wantH, 560);
+    if (ring || nearRing) wantH = Math.max(wantH, (ring ?? nearRing).r * 2 + 210);
     if (r.plunge) wantH = r.plunge.sky ? 760 : 660; else if (r.rise > 0) wantH = 760; else if (r.mount === 'racer') wantH = Math.max(wantH, 590);
     if (gap?.big) wantH = Math.max(wantH, alt * 1.3 + 260); // Schlucht und Landung sollen zu sehen sein
     if (this.moon > 0) wantH = Math.max(wantH, alt * 1.38 + 90); // beim Mondsprung bleibt die Piste im Bild
@@ -244,13 +249,13 @@ export class Renderer {
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y, dip: 0 };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(this.proud > 0.25 && wantH <= 370 && mode === 'run' ? 5 : r.soar ? 2 : high ? 4 : 1.7));
-    cam.anchor = lerp(cam.anchor, mode === 'menu' ? 0.3 : lead < 420 ? 0.34 : 0.2, ease(1.4));
+    cam.anchor = lerp(cam.anchor, mode === 'menu' ? 0.3 : ring ? 0.36 : lead < 420 ? 0.34 : 0.2, ease(1.4));
     if (game.over && game.overReason === 'gap') return;
     const focus = Math.min(ground, Math.max(r.y + 90, ground - cam.viewH * 0.42)); // so tief, dass die Piste unten im Bild liegt
     cam.focus += (focus - cam.focus) * ease(11);
     cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.24);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
-    cam.dip = lerp(cam.dip, r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : 0, ease(3));
+    cam.dip = lerp(cam.dip, ring || nearRing ? -0.32 : r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : 0, ease(3));
     cam.y = cam.focus - cam.viewH * ((mode === 'menu' ? 0.62 : 0.5) - cam.dip);
     if (cam.dip) cam.y = clamp(cam.y, r.y - cam.viewH * 0.84, r.y - cam.viewH * 0.2);
   }
@@ -518,6 +523,27 @@ export class Renderer {
     }, clamp(r.vy / 2200, -0.2, 0.3));
   }
 
+  /** Loopings: hintere Stützen, dann die Schiene als Ring mit Lämpchen; oben der Stern zum Antippen. */
+  rings(w, cx, vw) {
+    const c = this.c, tones = this.look.loop ?? ['#5a1f4e', '#ff5fa8', '#ffd3e8', '#ffe066'];
+    for (const l of w.loops ?? []) {
+      if (l.x + l.r + 260 < cx || l.x - l.r - 420 > cx + vw) continue;
+      const on = l.done && l.star, at = a => [l.x + LOOP.shift * a / TAU + Math.sin(a) * (l.r + 7), l.y + l.k * LOOP.shift * a / TAU - (1 - Math.cos(a)) * (l.r + 7) + 7];
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      for (const a of [1.9, 2.6, 3.7, 4.4]) { const [x, y] = at(a), foot = x + (a < Math.PI ? 46 : -46), g = w.groundAt(foot) ?? y; for (const [col, lw] of [['#3a2130', 13], [this.look.loopPost ?? '#ffc531', 8]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x, y); c.lineTo(foot, g + 6); c.stroke(); } }
+      const path = (off = 0) => { c.beginPath(); for (let a = 0; a <= TAU + 0.01; a += TAU / 72) { const [x, y] = at(a); c.lineTo(x + Math.sin(a) * off, y + Math.cos(a) * off); } };
+      for (const [col, lw, off] of [['#3a2130', 21, 0], [tones[1], 15, 0], [tones[2], 3.4, -4.5], [tones[0], 2.6, 4.5]]) { c.strokeStyle = col; c.lineWidth = lw; path(off); c.stroke(); }
+      for (let i = 0; i < 24; i++) { const a = (i + 0.5) / 24 * TAU, [x, y] = at(a), lit = (Math.floor(this.t * 7) + i) % 3 === 0; c.fillStyle = lit ? '#fffbe0' : tones[3]; c.beginPath(); c.arc(x + Math.sin(a) * 1.5, y + Math.cos(a) * 1.5, lit ? 4.6 : 3.2, 0, TAU); c.fill(); }
+      for (const o of l.coins) if (!o.taken) { const [x, y] = at(o.a); this.at(x - Math.sin(o.a) * 38, y - Math.cos(o.a) * 38, () => art.coin(c, this.t * 4 + o.a * 3)); }
+      const [sx, sy] = at(Math.PI), s = (on ? 25 : 19) + Math.sin(this.t * 7) * 2.5; // Stern innen unter dem Scheitel
+      this.at(sx, sy + 44, () => { c.rotate(Math.sin(this.t * 2) * 0.2); c.beginPath(); for (let i = 0; i < 10; i++) { const q = i % 2 ? s * 0.46 : s, a = i / 10 * TAU - Math.PI / 2; c.lineTo(Math.cos(a) * q, Math.sin(a) * q); } c.closePath(); c.fillStyle = on ? '#fffbe0' : '#ffd23f'; c.strokeStyle = '#3a2130'; c.lineWidth = 4; c.stroke(); c.fill(); });
+      if (l.first) for (let i = 0; i < 4; i++) { // Schwungpfeile davor
+        const x = l.x - 70 - i * 62, y = w.groundAt(x); if (y == null) continue; const glow = 0.4 + 0.6 * Math.max(0, Math.sin(this.t * 10 + i * 1.3));
+        this.at(x, y - 4, () => { for (const [col, lw, al] of [['#3a2130', 11, 0.85], ['#ffe066', 6, glow]]) { c.strokeStyle = col; c.globalAlpha = al; c.lineWidth = lw; c.beginPath(); c.moveTo(-9, -15); c.lineTo(7, -5); c.lineTo(-9, 5); c.stroke(); } c.globalAlpha = 1; }, Math.atan(w.slopeAt(x)));
+      }
+    }
+  }
+
   /** Wolken über einem Steilhang, zwischen denen man hindurchsegelt. */
   hangClouds(w, cx, vw) {
     const c = this.c;
@@ -730,13 +756,13 @@ export class Renderer {
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet
     const ground = game.under(r.x, r.y);
-    if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
-    if (r.invuln > 0 && !r.mount && !r.plunge && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
+    if (ground != null && !r.loop) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
+    if (r.invuln > 0 && !r.mount && !r.plunge && !r.loop && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt); this.buddy(game, dt);
     const pivot = big ? 40 : 28; this.airbag(r, dt); this.coil(dt); this.helmet(dt);
-    this.chute = clamp(this.chute + (game.active?.kind === 'schirm' && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
+    this.chute = clamp(this.chute + ((game.active?.kind === 'schirm' || r.wing === 2) && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
     if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
-    c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);
+    c.save(); if (r.loop) { c.translate(r.x, r.y); c.rotate(r.angle); } else { c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot); }
     if (flip && !r.mount) { // Schwungbögen beim Backflip, sie laufen Nase und Heck hinterher
       c.lineCap = 'round';
       for (const from of [0.15, Math.PI + 0.15]) for (let i = 0; i < 9; i++) { c.strokeStyle = `rgba(255,255,255,${0.55 * (1 - i / 9)})`; c.lineWidth = 4 * (1 - i / 10); c.beginPath(); c.arc(0, -28, 47, from + i * 0.13, from + i * 0.13 + 0.15); c.stroke(); }
