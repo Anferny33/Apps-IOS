@@ -1,5 +1,6 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
 import { Game } from './game.js';
+import { loadArt } from './art.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
 import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard } from './progress.js';
@@ -15,6 +16,11 @@ CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, w, h) { this.re
 let save = loadSave(storage);
 let game, screen = 'menu', acc = 0, last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
+// Ohne die Bilder gibt es nichts zu sehen: erst laden, dann das Startbild zeigen.
+try { await loadArt(); } catch {
+  document.getElementById('loading').textContent = 'Die Bilder konnten nicht geladen werden. Prüfe die Verbindung und öffne das Spiel neu.';
+  throw new Error('Bilder fehlen');
+}
 const view = new Renderer($('view')), sound = new Sound();
 sound.setMuted(save.muted);
 
@@ -177,7 +183,7 @@ function frame(now) {
   view.draw(game, live, board().colors, screen === 'menu' ? 'menu' : 'run');
 }
 
-newGame(); refresh(); requestAnimationFrame(frame);
+newGame(); refresh(); show('menu'); requestAnimationFrame(frame);
 
 if (query.has('debug')) window.pulverjagd = { get game() { return game; }, get screen() { return screen; }, get save() { return save; }, view };
 // Neue Version: beim Zurückkehren suchen, aber nie einen Lauf dafür unterbrechen.

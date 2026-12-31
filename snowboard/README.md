@@ -10,4 +10,5 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 - Lokal starten: `python3 -m http.server` in diesem Ordner. Mit `?debug` ohne Offline-Cache, mit `?seed=5` immer dieselbe Strecke.
 - Testen: `npm test`
 - Nach jeder Änderung `npm run stamp`, damit installierte Apps die neue Version laden.
+- Grafik: `assets/*.webp` und `js/atlas.js` entstehen mit `python3 tools/build-art.py <Ordner>` aus den großen Bildbögen (mit Higgsfield erzeugt, liegen nicht im Repo). Licht, Board, Schal, Schnee und Tageszeiten zeichnet `js/render.js` live dazu.
 - Spielgefühl einstellen: Konstanten oben in `js/game.js`, Strecke in `js/world.js`, Aufgaben und Boards in `js/progress.js`.

@@ -1,5 +1,6 @@
 // Kamera, Landschaft, Partikel und Einblendungen auf dem Canvas.
 import * as art from './art.js';
+import { ATLAS } from './atlas.js';
 import { STEP } from './world.js';
 
 const TAU = Math.PI * 2;
@@ -8,33 +9,41 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 const FONT = '"Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif';
 
-// Vier Tageszeiten; dazwischen wird weich übergeblendet.
+// Vier Tageszeiten; dazwischen wird weich übergeblendet. Alles wird im Tageslicht gemalt und
+// am Ende mit `tint` multipliziert. Himmel und Sonne sind schon die fertigen Farben.
 const TIMES = [
-  { top: '#1f86d8', low: '#cdeffa', far: '#9cc8e6', mid: '#6da3d0', wood: '#2f6f85', snow: '#ffffff', shade: '#c5dcf2', deep: '#8fb6de', pine: '#1f6f66', rock: '#76809a', sun: '#fff4c2', night: 0 },
-  { top: '#4a3a9a', low: '#ffb070', far: '#d08aa4', mid: '#99608f', wood: '#553a6e', snow: '#fff0e2', shade: '#eab9c0', deep: '#a878ac', pine: '#3d3a6b', rock: '#6d5678', sun: '#ffdf8f', night: 0.25 },
-  { top: '#070d2e', low: '#2b5a9c', far: '#36589a', mid: '#22407c', wood: '#122650', snow: '#c4d8fa', shade: '#7f9fd6', deep: '#3f5fa3', pine: '#12315a', rock: '#3c4a78', sun: '#f3f6ff', night: 1 },
-  { top: '#3f76c9', low: '#ffd3cd', far: '#c3a9d4', mid: '#8a88c2', wood: '#46608f', snow: '#fff6f6', shade: '#d6cdec', deep: '#9ba4d6', pine: '#2c5a78', rock: '#6c7196', sun: '#fff0d0', night: 0.1 },
+  { top: '#3f97df', low: '#f1f1e4', sun: '#fff6d8', tint: '#ffffff', night: 0 },
+  { top: '#8583bd', low: '#ffd596', sun: '#fff0b8', tint: '#ffe0c4', night: 0.2 },
+  { top: '#101d55', low: '#5684c4', sun: '#e8f0ff', tint: '#93a9e4', night: 1 },
+  { top: '#6f9ad6', low: '#ffd9cb', sun: '#ffeed0', tint: '#ffeaec', night: 0.08 },
 ].map(t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])));
 
-const rgb = c => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
-const darker = (c, f) => c.map(v => v * f);
+const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 
 function paletteAt(distance) {
-  const p = (distance / 750 + 0.0) % 4, i = Math.floor(p), f = clamp((p - i - 0.55) / 0.45, 0, 1), t = f * f * (3 - 2 * f);
+  const p = (distance / 750) % 4, i = Math.floor(p), f = clamp((p - i - 0.55) / 0.45, 0, 1), t = f * f * (3 - 2 * f);
   const a = TIMES[i], b = TIMES[(i + 1) % 4], out = {};
   for (const k in a) out[k] = Array.isArray(a[k]) ? a[k].map((v, j) => lerp(v, b[k][j], t)) : lerp(a[k], b[k], t);
-  const s = {};
-  for (const k in out) s[k] = Array.isArray(out[k]) ? rgb(out[k]) : out[k];
-  s.pineShade = rgb(darker(out.pine, 0.8)); s.rockShade = rgb(darker(out.rock, 0.78));
-  s.farShade = rgb(darker(out.far, 0.88)); s.midShade = rgb(darker(out.mid, 0.86));
-  s.trunk = '#5a3d2b'; s.lowA = out.low; s.phase = p;
-  return s;
+  const raw = c => c.map((v, j) => Math.min(255, v / out.tint[j] * 255)); // hebt die spätere Tönung auf
+  return { top: raw(out.top), low: raw(out.low), sun: raw(out.sun), tint: out.tint, night: out.night };
+}
+
+/** Weicher Schneeball als kleines Bild, damit Pulverschnee keine harten Kanten hat. */
+function softDot() {
+  const d = document.createElement('canvas'); d.width = d.height = 64;
+  const c = d.getContext('2d'), g = c.createRadialGradient(28, 26, 2, 32, 32, 31);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.55, 'rgba(240,247,255,.9)'); g.addColorStop(1, 'rgba(205,224,245,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  return d;
 }
 
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
     this.c = canvas.getContext('2d', { alpha: false });
+    this.dot = softDot();
+    this.snow = this.c.createPattern(art.images.snow, 'repeat');
+    this.snow.setTransform(new DOMMatrix().scale(0.62));
     this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.flakes = Array.from({ length: 80 }, (_, i) => ({ x: hash(i), y: hash(i + 99), z: 0.35 + hash(i + 7) * 0.9 }));
     this.reset();
@@ -43,7 +52,7 @@ export class Renderer {
 
   reset() {
     this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
-    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.arms = 0; this.tuck = 0;
+    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.lean = 0; this.run = 0; this.pose = 'ride'; this.pop = 0;
   }
 
   resize() {
@@ -98,9 +107,12 @@ export class Renderer {
     this.updateTrails(game, dt, boardColors);
     this.player(game, pal, dt, boardColors, mode);
     this.particles(pal, dt);
-    this.avalanche(game, pal, cx, viewH, dt);
+    this.avalanche(game, cx, cy, viewH, dt);
 
+    const world = c.getTransform();
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (Math.min(...pal.tint) < 254) { c.globalCompositeOperation = 'multiply'; c.fillStyle = rgb(pal.tint); c.fillRect(0, 0, this.w, this.h); c.globalCompositeOperation = 'source-over'; }
+    if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
     this.snowfall(dt, r, mode);
     if (mode === 'run') this.captions(dt);
   }
@@ -109,7 +121,7 @@ export class Renderer {
     const r = game.rider, w = game.world;
     const gap = w.gapAt(r.x), ground = w.groundAt(r.x) ?? (gap ? lerp(gap.y0, gap.y1, (r.x - gap.x0) / (gap.x1 - gap.x0)) : r.y);
     const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
-    const wantH = mode === 'menu' ? 400 : 450 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16;
+    const wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16;
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(2.6));
@@ -124,7 +136,7 @@ export class Renderer {
 
   sky(pal) {
     const c = this.c, { w, h } = this, g = c.createLinearGradient(0, 0, 0, h * 0.8);
-    g.addColorStop(0, pal.top); g.addColorStop(1, pal.low);
+    g.addColorStop(0, rgb(pal.top)); g.addColorStop(1, rgb(pal.low));
     c.fillStyle = g; c.fillRect(0, 0, w, h);
     if (pal.night > 0.3) {
       c.fillStyle = '#fff';
@@ -143,66 +155,54 @@ export class Renderer {
       }
       c.globalAlpha = 1;
     }
-    // Sonne oder Mond
-    const moon = pal.night > 0.6, x = w * 0.72, y = h * (moon ? 0.2 : 0.2 + pal.night * 0.9), rad = h * (moon ? 0.06 : 0.085);
-    c.fillStyle = pal.sun;
-    c.globalAlpha = 0.16; c.beginPath(); c.arc(x, y, rad * 1.9, 0, TAU); c.fill();
-    c.globalAlpha = 0.95; c.beginPath(); c.arc(x, y, rad, 0, TAU); c.fill();
-    if (moon) { c.globalAlpha = 0.14; c.fillStyle = '#41579a'; c.beginPath(); c.arc(x - rad * 0.3, y - rad * 0.2, rad * 0.24, 0, TAU); c.arc(x + rad * 0.35, y + rad * 0.3, rad * 0.16, 0, TAU); c.fill(); }
-    // Wolkenbänke
-    c.fillStyle = pal.snow;
-    for (let i = 0; i < 5; i++) {
-      const span = w + 320, px = ((hash(i + 20) * span - this.t * (3 + i) - (this.cam.x ?? 0) * 0.012) % span + span) % span - 160, py = h * (0.1 + hash(i + 40) * 0.26), l = 60 + hash(i) * 90;
-      c.globalAlpha = 0.42 * (1 - pal.night * 0.75);
-      c.beginPath(); c.roundRect(px, py, l, 9, 5); c.roundRect(px + l * 0.2, py - 7, l * 0.5, 10, 5); c.roundRect(px - l * 0.2, py + 7, l * 0.8, 7, 4); c.fill();
+    // Sonne oder Mond mit weichem Schein
+    const moon = pal.night > 0.6, x = w * 0.74, y = h * (moon ? 0.2 : 0.17 + pal.night * 0.7), rad = h * (moon ? 0.055 : 0.06), glow = rad * (moon ? 4 : 8);
+    const sg = c.createRadialGradient(x, y, rad * 0.5, x, y, glow);
+    sg.addColorStop(0, rgb(pal.sun, 0.75)); sg.addColorStop(0.3, rgb(pal.sun, 0.28)); sg.addColorStop(1, rgb(pal.sun, 0));
+    c.fillStyle = sg; c.fillRect(x - glow, y - glow, glow * 2, glow * 2);
+    c.fillStyle = rgb(pal.sun); c.beginPath(); c.arc(x, y, rad, 0, TAU); c.fill();
+    if (moon) { c.globalAlpha = 0.16; c.fillStyle = '#41579a'; c.beginPath(); c.arc(x - rad * 0.3, y - rad * 0.2, rad * 0.24, 0, TAU); c.arc(x + rad * 0.35, y + rad * 0.3, rad * 0.16, 0, TAU); c.fill(); }
+    // Wolken: hinten kleiner und langsamer
+    for (let i = 0; i < 6; i++) {
+      const z = 0.45 + hash(i + 4) * 0.55, span = w + h * 1.6, px = ((hash(i + 20) * span - this.t * 5 * z - (this.cam.x ?? 0) * 0.014 * z) % span + span) % span - h * 0.8;
+      c.globalAlpha = (0.5 + z * 0.45) * (1 - pal.night * 0.72);
+      this.at(px, h * (0.08 + hash(i + 40) * 0.27), () => art.sprite(c, `cloud${i % 4}`, h * 0.00062 * z));
     }
     c.globalAlpha = 1;
+  }
+
+  /** Gemalte Bildebene, waagerecht endlos wiederholt. */
+  strip(img, off, top, height) {
+    const c = this.c, W = height * img.width / img.height;
+    for (let x = -(((off % W) + W) % W); x < this.w; x += W) c.drawImage(img, x, top, W + 0.6, height);
+  }
+
+  haze(pal, y0, y1, a) {
+    const c = this.c, g = c.createLinearGradient(0, y0, 0, y1), mist = pal.low.map((v, i) => lerp(v, [226, 238, 250][i], 0.5));
+    g.addColorStop(0, rgb(mist, 0)); g.addColorStop(1, rgb(mist, a));
+    c.fillStyle = g; c.fillRect(0, y0, this.w, this.h - y0);
   }
 
   mountains(pal, cx) {
-    const c = this.c, { w, h } = this;
-    const range = (par, base, hgt, gap, body, side, seed) => {
-      const off = cx * par, i0 = Math.floor((off - gap * 2) / gap), i1 = Math.ceil((off + w + gap * 2) / gap);
-      for (let i = i0; i <= i1; i++) {
-        const x = i * gap - off + (hash(i + seed) - 0.5) * gap * 0.5, H = hgt * (0.6 + hash(i * 3 + seed) * 0.55), W = H * (0.95 + hash(i * 5 + seed) * 0.35), top = base - H;
-        const kink = (hash(i * 7 + seed) - 0.5) * W * 0.16;
-        c.fillStyle = body; c.beginPath(); c.moveTo(x - W, base + 2); c.lineTo(x - W * 0.45, top + H * 0.5); c.lineTo(x, top); c.lineTo(x + W * 0.42, top + H * 0.38); c.lineTo(x + W, base + 2); c.fill();
-        c.fillStyle = side; c.beginPath(); c.moveTo(x, top); c.lineTo(x + W * 0.42, top + H * 0.38); c.lineTo(x + W, base + 2); c.lineTo(x + W * 0.18, base + 2); c.lineTo(x + kink + W * 0.1, top + H * 0.55); c.fill();
-        c.fillStyle = pal.snow; c.globalAlpha = 0.9; c.beginPath(); c.moveTo(x, top); c.lineTo(x - W * 0.27, top + H * 0.3); c.lineTo(x - W * 0.13, top + H * 0.26); c.lineTo(x - W * 0.04, top + H * 0.38); c.lineTo(x + W * 0.09, top + H * 0.24); c.lineTo(x + W * 0.19, top + H * 0.31); c.lineTo(x + W * 0.31, top + H * 0.28); c.fill(); c.globalAlpha = 1;
-      }
-      c.fillStyle = body; c.fillRect(0, base, w, h - base);
-    };
-    range(0.03, h * 0.7, h * 0.42, h * 0.46, pal.far, pal.farShade, 1);
-    // Dunst zwischen den Ketten
-    const [a, b, d] = pal.lowA.map(v => v | 0), g = c.createLinearGradient(0, h * 0.42, 0, h * 0.74);
-    g.addColorStop(0, `rgba(${a},${b},${d},0)`); g.addColorStop(1, `rgba(${a},${b},${d},.6)`); c.fillStyle = g; c.fillRect(0, h * 0.42, w, h * 0.4);
-    range(0.075, h * 0.82, h * 0.34, h * 0.5, pal.mid, pal.midShade, 60);
+    const { h } = this, lift = -clamp((this.cam.viewH - 425) * 0.05, -4, 40);
+    this.strip(art.images.far, cx * 0.035, h * 0.2 - lift * 0.4, h * 0.62);
+    this.haze(pal, h * 0.36, h * 0.7, 0.75);
     this.gondola(pal, cx);
-    // Waldhang
-    const off = cx * 0.17, ridge = x => h * 0.74 + Math.sin(x * 0.0041) * h * 0.05 + Math.sin(x * 0.0113 + 2) * h * 0.022;
-    c.fillStyle = pal.wood; c.beginPath(); c.moveTo(0, h);
-    for (let x = 0; x <= w + 12; x += 12) c.lineTo(x, ridge(x + off));
-    c.lineTo(w + 12, h); c.fill();
-    c.beginPath();
-    const gap = Math.max(9, h * 0.034);
-    for (let i = Math.floor(off / gap) - 1; i * gap < off + w + gap; i++) {
-      const wx = i * gap + hash(i) * gap * 0.6, x = wx - off, y = ridge(wx) + 3, s = h * (0.035 + hash(i + 9) * 0.05);
-      c.moveTo(x - s * 0.33, y); c.lineTo(x, y - s); c.lineTo(x + s * 0.33, y);
-    }
-    c.fill();
+    this.strip(art.images.forest, cx * 0.12 + 300, h * 0.55 - lift, h * 0.5);
+    this.haze(pal, h * 0.52, h * 0.95, 0.6);
   }
 
   gondola(pal, cx) {
-    const c = this.c, { w, h } = this, y = x => h * 0.36 + x * 0.1, gap = 330;
-    c.strokeStyle = pal.wood; c.globalAlpha = 0.75; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, y(0)); c.lineTo(w, y(w)); c.stroke();
-    const off = cx * 0.11 + this.t * 14;
+    const c = this.c, { w, h } = this, y = x => h * 0.4 + x * 0.1, gap = 330;
+    c.strokeStyle = '#6f86a8'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, y(0)); c.lineTo(w, y(w)); c.stroke();
+    const off = cx * 0.08 + this.t * 14;
     for (let i = Math.floor(off / gap); i * gap < off + w + 40; i++) {
       const x = i * gap - off, py = y(x);
-      c.beginPath(); c.moveTo(x, py); c.lineTo(x, py + 9); c.stroke();
-      c.fillStyle = i % 2 ? '#e8452c' : '#ffc531'; c.beginPath(); c.roundRect(x - 9, py + 9, 18, 13, 4); c.fill();
-      c.fillStyle = pal.night > 0.4 ? '#fff0b0' : '#dff4ff'; c.fillRect(x - 6.5, py + 11.5, 13, 5);
+      c.beginPath(); c.moveTo(x, py); c.lineTo(x, py + 8); c.stroke();
+      c.fillStyle = '#566a8c'; c.beginPath(); c.roundRect(x - 9, py + 7, 18, 14, 4.5); c.fill();
+      c.fillStyle = i % 2 ? '#d8636b' : '#e6b04e'; c.beginPath(); c.roundRect(x - 8, py + 8, 16, 12, 3.8); c.fill();
+      c.fillStyle = '#e3f2fb'; c.beginPath(); c.roundRect(x - 6, py + 10, 5.4, 5.5, 1.4); c.roundRect(x + 0.6, py + 10, 5.4, 5.5, 1.4); c.fill();
     }
-    c.globalAlpha = 1;
   }
 
   /** Durchgehende Bodenstücke im Bild als Punktlisten. */
@@ -227,15 +227,26 @@ export class Renderer {
         c.lineTo(p[p.length - 2], bottom); c.fill();
       }
     };
-    layer(pal.snow, 0, 0); layer(pal.shade, 34, 9); layer(pal.deep, 105, 20);
-    // blaue Eiskante an Abgründen
-    c.strokeStyle = pal.deep; c.lineWidth = 7; c.lineCap = 'butt';
+    layer(this.snow, 0, 0);
+    layer('rgba(120,164,214,.09)', 22, 8); layer('rgba(112,156,210,.08)', 58, 14); layer('rgba(100,146,204,.09)', 110, 20); layer('rgba(84,132,196,.12)', 180, 26);
+    // Lichtkante auf der Piste, darunter ein Hauch Schatten
+    for (const [col, lw, dy] of [['rgba(136,176,220,.18)', 9, 9], ['#ffffff', 7, 3]]) {
+      c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.lineCap = 'butt';
+      for (const p of runs) { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1] + dy); c.stroke(); }
+    }
+    // Eiskante an Abgründen: Verlauf von hellem Eis ins Dunkle
     for (const g of w.gaps) {
       if (g.x1 < cx || g.x0 > cx + vw) continue;
-      for (const [x, y] of [[g.x0 - 3, g.y0], [g.x1 + 3, g.y1]]) { c.beginPath(); c.moveTo(x, y + 12); c.lineTo(x, bottom); c.stroke(); }
+      for (const [x, y, d] of [[g.x0, g.y0, -1], [g.x1, g.y1, 1]]) {
+        const ice = c.createLinearGradient(x, 0, x + d * 34, 0);
+        ice.addColorStop(0, 'rgba(70,118,186,.85)'); ice.addColorStop(0.35, 'rgba(128,178,226,.55)'); ice.addColorStop(1, 'rgba(160,200,236,0)');
+        c.fillStyle = ice; c.beginPath(); c.moveTo(x, y + 7);
+        for (let i = 0; i <= 12; i++) c.lineTo(x + d * (16 + hash(i + g.x0) * 20), y + 12 + i * 34);
+        c.lineTo(x, y + 420); c.fill();
+      }
     }
     // Fahrspur
-    c.strokeStyle = pal.shade; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath();
+    c.strokeStyle = 'rgba(122,164,212,.6)'; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath();
     let pen = false;
     for (const p of this.trail) { if (!p) { pen = false; continue; } pen ? c.lineTo(p.x, p.y + 2) : c.moveTo(p.x, p.y + 2); pen = true; }
     c.stroke();
@@ -254,14 +265,15 @@ export class Renderer {
   at(x, y, fn, rot = 0) { const c = this.c; c.save(); c.translate(x, y); if (rot) c.rotate(rot); fn(c); c.restore(); }
 
   decor(w, pal, cx, vw) {
+    const c = this.c;
     for (const d of w.decor) {
-      if (d.x < cx - 80) continue; if (d.x > cx + vw + 80) break;
-      this.at(d.x, d.y + 3, c => {
-        if (d.kind === 'pine') art.pine(c, d.size, pal, d.x);
-        else if (d.kind === 'cabin') art.cabin(c, pal, pal.night);
-        else if (d.kind === 'snowman') art.snowman(c, pal);
-        else if (d.kind === 'fence') { c.rotate(Math.atan(w.slopeAt(d.x))); art.fence(c, pal); }
-        else art.warning(c);
+      if (d.x < cx - 110) continue; if (d.x > cx + vw + 110) break;
+      // Breite Dinge bis zur talseitigen Kante eingraben, der Schnee davor verdeckt den Rest
+      const half = { pine: 6, cabin: 46, fence: 0 }[d.kind] ?? 8, low = Math.max(d.y, w.groundAt(d.x + half) ?? d.y, w.groundAt(d.x - half) ?? d.y);
+      this.at(d.x, low + 3, () => {
+        if (d.kind === 'pine') art.pine(c, d.size, d.x);
+        else if (d.kind === 'fence') { c.rotate(Math.atan(w.slopeAt(d.x))); art.fence(c); }
+        else art[d.kind](c);
       });
     }
   }
@@ -271,21 +283,21 @@ export class Renderer {
     for (const r of w.rails) {
       if (r.x1 < cx || r.x0 > cx + vw) continue;
       const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / 90);
-      c.strokeStyle = '#4a567f'; c.lineWidth = 5; c.lineCap = 'butt';
+      c.lineCap = 'butt';
       for (let i = 0; i <= n; i++) {
         const x = r.x0 + 6 + (r.x1 - r.x0 - 12) * i / n, g = w.groundAt(x);
         if (g == null) continue;
-        c.beginPath(); c.moveTo(x, r.y0 + k * (x - r.x0)); c.lineTo(x, g + 6); c.stroke();
+        for (const [col, lw] of [['#3a2f48', 7], ['#7d88a8', 4.4]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x, r.y0 + k * (x - r.x0)); c.lineTo(x, g + 5); c.stroke(); }
       }
-      c.lineCap = 'round'; c.lineWidth = 8; c.strokeStyle = '#d1345b'; c.beginPath(); c.moveTo(r.x0, r.y0 + 4); c.lineTo(r.x1, r.y1 + 4); c.stroke();
-      c.lineWidth = 2.4; c.strokeStyle = '#ffd3dc'; c.beginPath(); c.moveTo(r.x0, r.y0 + 2); c.lineTo(r.x1, r.y1 + 2); c.stroke();
+      c.lineCap = 'round';
+      for (const [col, lw, dy] of [['#3a2130', 10.5, 4], ['#cf3a50', 8, 4], ['#8f2440', 2.4, 6.4], ['#ffc9c4', 2, 1.8]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(r.x0, r.y0 + dy); c.lineTo(r.x1, r.y1 + dy); c.stroke(); }
     }
-    for (const k of w.rocks) if (!k.hit && seen(k.x)) this.at(k.x, k.y, () => art.rock(c, k.size, pal, k.x), Math.atan(w.slopeAt(k.x)) * 0.5);
+    for (const k of w.rocks) if (!k.hit && seen(k.x)) this.at(k.x, k.y, () => art.rock(c, k.size, k.x), Math.atan(w.slopeAt(k.x)) * 0.5);
     for (const m of w.mounts) {
       if (m.taken || !seen(m.x)) continue;
-      this.at(m.x, m.y + 2, () => m.kind === 'yeti' ? art.yeti(c, this.t, { running: false, wave: 1 }) : art.snowmobile(c, this.t, 0), m.kind === 'yeti' ? 0 : Math.atan(w.slopeAt(m.x)));
-      const by = m.y - (m.kind === 'yeti' ? 112 : 78) + Math.sin(this.t * 6) * 6;
-      c.fillStyle = '#ffc531'; c.strokeStyle = '#22315e'; c.lineWidth = 3; c.lineJoin = 'round';
+      this.at(m.x, m.y + 2, () => m.kind === 'yeti' ? art.yeti(c, null, this.t) : (art.shadow(c, 0, -1, 56), art.snowmobile(c, this.t, false)), m.kind === 'yeti' ? 0 : Math.atan(w.slopeAt(m.x)));
+      const by = m.y - (m.kind === 'yeti' ? 122 : 80) + Math.sin(this.t * 6) * 6;
+      c.fillStyle = '#ffc531'; c.strokeStyle = '#3a2130'; c.lineWidth = 3.4; c.lineJoin = 'round';
       c.beginPath(); c.moveTo(m.x - 12, by - 12); c.lineTo(m.x + 12, by - 12); c.lineTo(m.x, by + 5); c.closePath(); c.stroke(); c.fill();
     }
     for (const o of w.coins) if (!o.taken && seen(o.x)) this.at(o.x, o.y, () => art.coin(c, this.t * 4 + o.x * 0.01));
@@ -316,26 +328,32 @@ export class Renderer {
     if (this.lost) {
       const l = this.lost; l.age += dt; l.vy += 900 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 4 * dt;
       if (l.age > 1.5) this.lost = null;
-      else this.at(l.x, l.y - 30, () => { c.translate(0, 30); l.kind === 'yeti' ? art.yeti(c, this.t) : art.snowmobile(c, this.t); }, l.a);
+      else this.at(l.x, l.y - 30, () => { c.translate(0, 30); l.kind === 'yeti' ? art.yeti(c, this.t * 2) : art.snowmobile(c, this.t); }, l.a);
     }
     if (r.state === 'dead') return;
-    this.squash = Math.max(0, this.squash - dt * 3.2);
+    this.squash = Math.max(0, this.squash - dt * 3.2); this.pop = Math.max(0, this.pop - dt * 6);
+    this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
     const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4;
-    this.arms += ((air ? 0.9 : r.state === 'grind' ? 0.6 : Math.sin(this.t * 5) * 0.12) - this.arms) * Math.min(1, dt * 9);
-    this.tuck += ((flip ? 1 : 0) - this.tuck) * Math.min(1, dt * 12);
-    const pose = { crouch: clamp((mode === 'menu' ? 0.1 : 0.32) + this.squash * 0.6 + (r.speed - 500) / 1600, 0, 1), arms: this.arms, tuck: this.tuck, board: colors };
-    if (r.state === 'crash') { pose.arms = Math.sin(this.t * 22); pose.crouch = 0.9; }
+    const name = r.mount ? 'sit' : flip ? 'grab' : air || r.state === 'crash' ? 'air' : 'ride';
+    if (name !== this.pose) { this.pose = name; this.pop = 1; }
+    const want = r.state === 'crash' ? Math.sin(this.t * 22) * 0.25 : r.state === 'grind' ? Math.sin(this.t * 9) * 0.06 - 0.05 : name === 'ride' ? Math.sin(this.t * 5) * 0.025 + clamp((r.speed - 380) / 3200, 0, 0.12) : 0;
+    this.lean += (want - this.lean) * Math.min(1, dt * 12);
+    const pose = { name, lean: this.lean, squash: clamp(this.squash * 0.9 + Math.sin(this.pop * Math.PI) * 0.45, 0, 1), board: colors };
+    // Schatten am Boden zeigt, wo man landet
+    const ground = game.world.groundAt(r.x);
+    if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (r.mount ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.world.slopeAt(r.x))); }
     if (r.invuln > 0 && !r.mount && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
-    const pivot = r.mount ? 34 : 23;
-    let neck = null, seat = 0;
+    const pivot = r.mount ? 40 : 28;
+    let m, neck;
     c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);
-    if (r.mount === 'yeti') {
-      const bob = art.yeti(c, air ? 0.3 : this.t); seat = -62 - bob; c.translate(-9, seat); c.scale(0.86, 0.86); pose.crouch = 0.75;
-      neck = art.rider(c, pose);
+    if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Yeti davor
+      const phase = air ? 0.05 : this.run * 0.8, bob = Math.abs(Math.sin(phase * TAU)) * 5;
+      c.save(); c.translate(-23, -58 - bob); c.rotate(0.12); c.scale(0.8, 0.8); neck = art.rider(c, pose); m = c.getTransform(); c.restore();
+      art.yeti(c, phase);
     } else if (r.mount === 'snowmobile') {
-      art.snowmobile(c, this.t, pal.night); c.translate(-20, -21); neck = art.rider(c, { ...pose, sit: true, crouch: 0.15, tuck: 0 }); seat = -21;
-    } else neck = art.rider(c, pose);
-    const m = c.getTransform();
+      const { seat } = art.snowmobile(c, this.t);
+      c.translate(seat[0], seat[1]); c.scale(0.94, 0.94); neck = art.rider(c, pose); m = c.getTransform();
+    } else { neck = art.rider(c, pose); m = c.getTransform(); }
     c.restore(); c.globalAlpha = 1;
     this.drawScarf(m, neck, r, dt);
   }
@@ -351,8 +369,12 @@ export class Renderer {
       b.x -= 60 * dt;
       const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = a.x + (b.x - a.x) / d * 6.2; b.y = a.y + (b.y - a.y) / d * 6.2;
     }
-    c.lineJoin = c.lineCap = 'round';
-    for (const [w, col] of [[7, '#d1345b'], [2.2, '#ffd3dc']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); s.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke(); }
+    c.lineJoin = 'round';
+    for (const [w, col, dash] of [[9, '#3a2130', []], [6.6, '#d23c50', []], [6.6, '#fff1e2', [5, 7]]]) {
+      c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash); c.strokeStyle = col; c.lineWidth = w;
+      c.beginPath(); s.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
+    }
+    c.setLineDash([]);
   }
 
   particles(pal, dt) {
@@ -361,33 +383,52 @@ export class Renderer {
     for (const p of this.parts) {
       p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       const f = p.life / p.max; c.globalAlpha = Math.min(1, f * 1.6);
-      c.fillStyle = p.color === 'snow' ? pal.snow : p.color === 'rock' ? pal.rock : p.color;
-      c.beginPath(); c.arc(p.x, p.y, p.size * (p.color === 'snow' ? 1.5 - f * 0.6 : 1), 0, TAU); c.fill();
+      if (p.color === 'snow') { const q = p.size * (2.4 - f); c.drawImage(this.dot, p.x - q, p.y - q, q * 2, q * 2); continue; }
+      c.fillStyle = p.color === 'rock' ? '#7d8799' : p.color;
+      c.beginPath(); c.arc(p.x, p.y, p.size, 0, TAU); c.fill();
     }
     c.globalAlpha = 1;
   }
 
-  avalanche(game, pal, cx, vh, dt) {
-    const c = this.c, ax = game.avalanche.x, w = game.world;
-    if (ax < cx - 260) return;
-    const t = this.t, gy = x => w.groundAt(x) ?? (w.gapAt(x)?.y0 ?? 0);
-    const base = gy(ax), blob = (x, y, r) => { c.moveTo(x + r, y); c.arc(x, y, r, 0, TAU); };
-    for (const [col, dx, up, seed] of [[pal.deep, 26, 40, 5], [pal.shade, 6, 14, 9], [pal.snow, -22, -14, 2]]) {
-      c.fillStyle = col; c.beginPath();
-      for (let i = 0; i < 24; i++) {
-        const row = i % 4, x = ax + dx - Math.floor(i / 4) * 62 - row * 17, roll = Math.sin(t * (5 + hash(i + seed) * 4) + i * 1.7);
-        const y = Math.max(gy(Math.max(x, ax - 420)), base - 300) - row * (52 + Math.floor(i / 4) * 9) - up + roll * 10;
-        blob(x + Math.cos(t * 6 + i) * 9, y, 46 + hash(i * 2 + seed) * 30 + roll * 5);
+  avalanche(game, cx, cy, vh, dt) {
+    const c = this.c, ax = game.avalanche.x, w = game.world, t = this.t;
+    if (ax < cx - 330) return;
+    const gy = x => w.groundAt(x) ?? (w.gapAt(x)?.y0 ?? 0);
+    // Die Front lehnt nach hinten: jede höhere Reihe liegt weiter zurück.
+    const base = gy(ax), rows = clamp(Math.ceil((base - cy) / 74) + 1, 3, 9), back = row => ax - 150 - row * 34;
+    c.fillStyle = this.snow; c.beginPath(); c.moveTo(back(rows), cy - 60); c.lineTo(cx - 60, cy - 60);
+    for (let x = cx - 60; x < ax - 150; x += 24) c.lineTo(x, gy(x) + 14);
+    c.lineTo(ax - 150, gy(ax - 150) + 14); c.fill();
+    for (let row = rows - 1; row >= 0; row--) {
+      for (let col = 2; col >= 0; col--) {
+        const i = row * 3 + col, x = back(row) - col * 120 + 50 + Math.sin(t * 3.1 + i * 2.3) * 14;
+        if (x < cx - 220) continue;
+        const y = Math.min(gy(x), base + 80) - row * 74 + 18 + Math.sin(t * 4.2 + i * 1.9) * 12, s = 0.95 + hash(i + 3) * 0.35 + Math.sin(t * 5 + i) * 0.04;
+        this.at(x, y, () => art.sprite(c, `puff${i % 4}`, s), Math.sin(t * 2.4 + i * 1.3) * 0.09);
       }
-      c.fill();
-    }
-    const edge = Math.min(ax - 330, cx + this.w / this.h * vh + 60);
-    if (edge > cx - 60) { // hinter der Front ist alles weiß, bis hinunter zum Boden
-      c.fillStyle = pal.snow; c.beginPath(); c.moveTo(edge, this.cam.y - 40); c.lineTo(cx - 60, this.cam.y - 40);
-      for (let x = cx - 60; x < edge; x += 20) c.lineTo(x, gy(x) + 12);
-      c.lineTo(edge, gy(edge) + 12); c.fill();
     }
     if (dt && Math.random() < 0.8) this.add(ax + 40, gy(ax + 40) - Math.random() * 160, 260 + Math.random() * 320, -Math.random() * 220, 0.5 + Math.random() * 0.5, 4 + Math.random() * 9, 'snow', 420);
+  }
+
+  /** Lichter, die nach der Abendtönung leuchten: Hüttenfenster, Scheinwerfer, Münzen. */
+  lights(game, pal, cx, vw) {
+    const c = this.c, w = game.world, r = game.rider, k = clamp(pal.night * 1.1, 0, 1), seen = x => x > cx - 90 && x < cx + vw + 90;
+    const glow = (x, y, rad, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgb(col, a * k)); g.addColorStop(1, rgb(col, 0)); c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+    c.globalCompositeOperation = 'lighter';
+    for (const d of w.decor) if (d.kind === 'cabin' && seen(d.x)) {
+      const low = Math.max(d.y, w.groundAt(d.x + 46) ?? d.y), [wx, wy] = ATLAS.cabin.window;
+      glow(d.x + wx, low + 3 + wy, 58, [255, 186, 84], 0.75);
+    }
+    for (const o of w.coins) if (!o.taken && seen(o.x)) glow(o.x, o.y, 22, [255, 190, 60], 0.4);
+    if (r.mount === 'snowmobile' && r.state !== 'dead') this.at(r.x, r.y - 38, () => {
+      c.translate(ATLAS.sled.lamp[0], 40 + ATLAS.sled.lamp[1]);
+      for (const [open, a] of [[0.2, 0.1], [0.13, 0.12], [0.06, 0.14]]) { // drei Kegel ineinander geben einen weichen Rand
+        const g = c.createRadialGradient(0, 0, 4, 0, 0, 260); g.addColorStop(0, `rgba(255,226,160,${a * k})`); g.addColorStop(1, 'rgba(255,226,160,0)');
+        c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 260, 0.06 - open, 0.06 + open); c.fill();
+      }
+      glow(0, 0, 16, [255, 236, 190], 0.8);
+    }, r.angle);
+    c.globalCompositeOperation = 'source-over';
   }
 
   snowfall(dt, r, mode) {

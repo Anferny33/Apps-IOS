@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ATLAS } from '../js/atlas.js';
+import * as art from '../js/art.js';
+
+/** Zeichenfläche, die nur mitschreibt, welche Ausschnitte benutzt werden. */
+function recorder() {
+  const used = [];
+  const c = new Proxy({}, {
+    get: (_, k) => k === 'drawImage' ? (_img, x, y, w, h, ...to) => used.push({ x, y, w, h, to }) : () => ({ addColorStop() {} }),
+    set: () => true,
+  });
+  return { c, used };
+}
+const cuts = new Set(Object.values(ATLAS).map(s => `${s.x},${s.y},${s.w},${s.h}`));
+
+test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
+  const { c, used } = recorder(), colors = ['#111111', '#222222'];
+  for (let i = 0; i < 40; i++) { art.pine(c, 1, i * 37.5); art.rock(c, 1, i * 37.5); art.coin(c, i * 0.17); art.yeti(c, i * 0.09 - 1); }
+  for (const name of ['ride', 'air', 'grab', 'sit']) {
+    const neck = art.rider(c, { name, lean: 0.1, squash: 0.5, board: colors });
+    assert.ok(Number.isFinite(neck.x) && Number.isFinite(neck.y), name);
+  }
+  art.yeti(c, null, 1); art.snowmobile(c, 1);
+  for (const f of ['cabin', 'snowman', 'fence', 'warning']) art[f](c);
+  for (let i = 0; i < 4; i++) { art.sprite(c, `puff${i}`); art.sprite(c, `cloud${i}`); }
+  assert.deepEqual(new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`)), cuts);
+  assert.ok(used.every(u => u.to.every(Number.isFinite)));
+});
+
+test('Die Ausschnitte überlappen sich nicht', () => {
+  const all = Object.entries(ATLAS);
+  for (const [a, p] of all) for (const [b, q] of all) {
+    if (a < b) assert.ok(p.x + p.w <= q.x || q.x + q.w <= p.x || p.y + p.h <= q.y || q.y + q.h <= p.y, `${a} und ${b}`);
+  }
+});
