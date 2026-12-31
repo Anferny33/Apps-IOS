@@ -13,18 +13,22 @@ const num = n => Math.floor(n).toLocaleString('de-DE');
 CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, w, h) { this.rect(x, y, w, h); };
 
 let save = loadSave(storage);
-let game, screen = 'menu', acc = 0, last = 0, overTime = 0, toastTime = 0;
+let game, screen = 'menu', acc = 0, last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
 const view = new Renderer($('view')), sound = new Sound();
 sound.setMuted(save.muted);
 
 const board = () => BOARDS.find(b => b.id === save.board);
-const persist = s => { save = s; writeSave(storage, save); };
+// Während eines Laufs wird er so gespeichert, als wäre er jetzt zu Ende. Beendet iOS die
+// pausierte App, bleibt alles erhalten; fährt man weiter, überschreibt der Endstand das.
+let settled = true;
+const store = () => writeSave(storage, settled ? save : finishRun(save, game.stats, game.score).save);
+const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
   game = new Game({ seed, board: board().mods });
-  view.reset(); acc = 0; overTime = 0; doneToasts.clear();
+  view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
 }
 
@@ -99,8 +103,9 @@ function updateHud(dt) {
 
 function showResult() {
   const s = game.stats, before = save.missions, r = finishRun(save, s, game.score);
+  settled = true;
   persist(r.save);
-  $('reason').textContent = game.overReason === 'avalanche' ? 'Die Lawine war schneller.' : 'Ab in den Abgrund.';
+  $('reason').textContent = { avalanche: 'Die Lawine war schneller.', gap: 'Ab in den Abgrund.' }[game.overReason] ?? 'Lauf beendet.';
   $('total').textContent = num(game.score);
   $('record').textContent = r.newBest ? 'Neuer Rekord!' : `Rekord ${num(save.best)}`;
   $('facts').textContent = `${num(s.distance)} m · ${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.coins)} Münzen${r.earned ? ` + ${r.earned} Belohnung` : ''}`;
@@ -109,14 +114,14 @@ function showResult() {
   show('result');
 }
 
-function start() { sound.unlock(); sound.play({ type: 'ui' }); newGame(); show('run'); }
-function pause() { if (screen === 'run' && !game.over) { show('pause'); refresh(); } }
-function toMenu() { newGame(); refresh(); show('menu'); }
+function start() { sound.unlock(); sound.play({ type: 'ui' }); newGame(); settled = false; show('run'); }
+function pause() { if (screen === 'run' && !game.over) { show('pause'); refresh(); store(); } }
+function toMenu() { if (updated) return location.reload(); newGame(); refresh(); show('menu'); }
 
 $('start').onclick = start; $('again').onclick = start;
 $('resume').onclick = () => { sound.unlock(); last = 0; show('run'); };
 $('pause').onclick = pause;
-$('quit').onclick = toMenu; $('home').onclick = toMenu;
+$('quit').onclick = showResult; $('home').onclick = toMenu;
 $('toShop').onclick = () => { sound.play({ type: 'ui' }); renderShop(); show('shop'); };
 $('back').onclick = toMenu;
 document.querySelectorAll('[data-mute]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, muted: !save.muted }); sound.setMuted(save.muted); refresh(); }; });
@@ -145,7 +150,7 @@ for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventLi
 // ---- Anhalten, wenn die App nicht zu sehen ist oder das iPhone hochkant liegt ----
 
 const upright = matchMedia('(orientation: portrait) and (max-width: 820px)');
-const leave = () => { pause(); sound.suspend(); };
+const leave = () => { pause(); store(); sound.suspend(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); });
 addEventListener('pagehide', leave);
 addEventListener('blur', pause);
@@ -175,4 +180,15 @@ function frame(now) {
 newGame(); refresh(); requestAnimationFrame(frame);
 
 if (query.has('debug')) window.pulverjagd = { get game() { return game; }, get screen() { return screen; }, get save() { return save; }, view };
-if ('serviceWorker' in navigator && !query.has('debug')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Neue Version: beim Zurückkehren suchen, aber nie einen Lauf dafür unterbrechen.
+if ('serviceWorker' in navigator && !query.has('debug')) {
+  const sw = navigator.serviceWorker, installed = !!sw.controller;
+  sw.addEventListener('controllerchange', () => {
+    if (!installed) return;
+    updated = true;
+    if (screen === 'menu') location.reload();
+  });
+  sw.register('sw.js').then(reg => {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+}

@@ -5,6 +5,7 @@ export const STEP = 10;
 const START_X = -2000;
 const START_SLOPE = 0.3;
 const FREE_START = 900;
+const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
 const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor'];
 
 export function createRng(seed) {
@@ -30,6 +31,7 @@ export class World {
     this.s = START_SLOPE;
     for (const k of LISTS) this[k] = [];
     this.last = '';
+    this.lastLip = -Infinity;
     this.nextMountX = 4200;
     this.nextKind = this.rng() < 0.5 ? 'yeti' : 'snowmobile';
     this.intro = ['kicker', 'rocks', 'rail', 'kicker'];
@@ -119,7 +121,7 @@ export class World {
       ['rocksSegment', 2 + 1.5 * hard],
       ['railSegment', 2.2],
       ['gapSegment', x > 5000 ? 1 + 1.6 * hard : 0],
-    ].filter(([k]) => k !== this.last);
+    ].filter(([k]) => k !== this.last && !(k === 'gapSegment' && this.last === 'kickerSegment'));
     let r = this.rng() * w.reduce((s, e) => s + e[1], 0);
     for (const [k, v] of w) if ((r -= v) <= 0) return k;
     return w[0][0];
@@ -141,6 +143,7 @@ export class World {
     this.emit(big ? 260 : 190, big ? -0.42 : -0.3);
     this.emit(40, this.s);
     this.coinArc(this.endX, this.h, this.s, 7, this.rng() < 0.5 ? 380 : 0);
+    this.lastLip = this.endX;
     this.s = big ? 0.85 : 0.7;
     this.emit(big ? 420 : 300, 0.34);
     this.emit(180, 0.32);
@@ -165,7 +168,7 @@ export class World {
       const y0 = this.h + slope * 40 - 50, y1 = y0 + slope * len;
       this.rails.push({ x0, y0, x1: x0 + len, y1 });
       if (this.rng() < 0.75) for (let c = 80; c < len - 40; c += 62) this.addCoin(x0 + c, y0 + slope * c - 30);
-      const cut = hard > 0.12 && this.rng() < 0.45;
+      const cut = hard > 0.12 && this.rng() < 0.45 && this.endX + 200 - this.lastLip >= RUNOUT;
       if (cut) {
         // Schiene über einem Abgrund
         this.emit(200, slope);
@@ -178,6 +181,8 @@ export class World {
   }
 
   gapSegment(hard) {
+    const missing = RUNOUT - 460 - (this.endX - this.lastLip);
+    if (missing > 0) this.emit(missing + STEP, 0.34);
     this.emit(260, 0.42);
     this.emit(160, -0.14);
     this.emit(40, this.s);

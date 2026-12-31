@@ -90,3 +90,12 @@ test('trim gibt Speicher frei, ohne die Strecke vor uns zu ändern', () => {
   for (const k of ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor']) for (const o of w[k]) assert.ok((o.x1 ?? o.x) >= 50000);
   assert.ok(w.heights.length < 3000);
 });
+
+test('Hinter jeder Schanze bleibt genug Auslauf vor dem nächsten Abgrund', () => {
+  for (let s = 1; s <= 30; s++) {
+    const w = built(s), lips = [];
+    for (let i = 1; i < w.slopes.length; i++) if (w.slopes[i - 1] < -0.2 && w.slopes[i] > 0.3 && w.heights[i] != null) lips.push((w.base + i) * 10);
+    assert.ok(lips.length > 5);
+    for (const g of w.gaps) for (const l of lips) assert.ok(g.x0 < l || g.x0 - l >= 1690, `Seed ${s}: ${g.x0 - l}`);
+  }
+});

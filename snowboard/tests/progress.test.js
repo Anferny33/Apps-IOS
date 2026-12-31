@@ -66,3 +66,16 @@ test('Boards kaufen und auswählen', () => {
   assert.equal(buyBoard(t, b.id).coins, 5, 'kein Doppelkauf');
   assert.equal(selectBoard(t, BOARDS[0].id).board, BOARDS[0].id);
 });
+
+test('Keine Aufgabe verlangt mehr als einen doppelten Backflip, auch nicht aus alten Speicherständen', () => {
+  const m = mem(), s = loadSave(m);
+  s.missions[0] = { type: 'bestFlip', goal: 3 };
+  s.missions[1] = { type: 'distance', goal: 300 }; s.missions[2] = { type: 'coins', goal: 25 };
+  writeSave(m, s);
+  assert.equal(loadSave(m).missions[0].goal, 2);
+  let t = loadSave(mem());
+  for (let i = 0; i < 60; i++) {
+    for (const x of t.missions) if (x.type === 'bestFlip') assert.ok(x.goal <= 2);
+    t = finishRun(t, all, 10).save;
+  }
+});

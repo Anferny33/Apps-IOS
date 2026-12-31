@@ -171,3 +171,45 @@ test('Lange Läufe bleiben frei von NaN', () => {
     for (const v of [g.rider.x, g.rider.y, g.rider.speed, g.score, g.avalanche.x]) assert.ok(Number.isFinite(v));
   }
 });
+
+test('Kurzes Tippen kurz vor der Landung löst den nächsten Sprung aus', () => {
+  const g = make(); run(g, 1); launch(g, 0);
+  g.rider.y = g.world.groundAt(g.rider.x) - 12; g.rider.vy = 450;
+  g.press(); run(g, 0.02); g.release();
+  assert.ok(has(run(g, 0.15), 'jump'));
+  assert.equal(g.holding, false);
+});
+
+test('Die Rettung aus dem Abgrund zählt nicht als Überquerung', () => {
+  const g = make({ gaps: [{ x0: 900, y0: 288, x1: 1500, y1: 480, counted: false }] });
+  g.rider.mount = 'yeti';
+  const ev = run(g, 6);
+  assert.ok(has(ev, 'dismount') && !has(ev, 'gap'));
+  assert.equal(g.stats.gaps, 0);
+});
+
+test('Grind-Meter zählen auch, wenn der Lauf auf der Schiene endet', () => {
+  const y = x => x * 0.32 - 50, g = make({ rails: [{ x0: 900, y0: y(900), x1: 3000, y1: y(3000) }] });
+  run(g, 5, x => x.rider.x > 780); g.press(); g.release();
+  run(g, 3, x => x.rider.state === 'grind' && x.rider.x > 1600);
+  g.avalanche.x = g.rider.x; run(g, 0.1);
+  assert.equal(g.over, true);
+  assert.ok(g.stats.grind > 15, `${g.stats.grind}`);
+});
+
+test('Das Rutschen nach einem Sturz zählt nicht als sturzfreie Strecke', () => {
+  const g = make({ rocks: [{ x: 900, y: 288, size: 1, hit: false }] });
+  run(g, 5, x => x.rider.state === 'crash');
+  const clean = g.stats.cleanRun; run(g, 1);
+  assert.equal(g.stats.cleanRun, clean);
+});
+
+test('Durchgehaltener Finger vom Boden löst an einer Kante keinen Flip aus', () => {
+  const g = make({ rocks: [{ x: 600, y: 192, size: 1, hit: false }] });
+  run(g, 5, x => x.rider.state === 'crash');
+  g.press(); run(g, 3, x => x.rider.state === 'ground');
+  launch(g); run(g, 0.4);
+  assert.ok(g.rider.rot < 0.5, `${g.rider.rot}`);
+  g.release(); g.press(); run(g, 0.3);
+  assert.ok(g.rider.rot > 1, 'neuer Druck in der Luft dreht');
+});

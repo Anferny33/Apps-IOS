@@ -41,6 +41,7 @@ export class Game {
     this.overReason = null;
     this.holding = false;
     this.holdTime = 0;
+    this.armed = false; // Drehen erlaubt nur ein Druck, der den Sprung auslöst oder in der Luft beginnt
     this.buffer = 0;
     this.events = [];
     this.avalanche = { x: -850, speed: 0 };
@@ -73,7 +74,7 @@ export class Game {
     if (r.state === 'ground' || r.state === 'grind') this.jump();
     else if (r.state === 'crash') r.crashTime -= 0.22;
     else if (!r.jumped && r.airTime < COYOTE) this.jump();
-    else { this.holdTime = HOLD_DELAY; this.buffer = BUFFER; }
+    else { this.holdTime = HOLD_DELAY; this.armed = true; this.buffer = BUFFER; }
   }
 
   release() { this.holding = false; }
@@ -85,6 +86,7 @@ export class Game {
     this.takeOff();
     r.jumped = true;
     this.buffer = 0;
+    this.armed = true;
     this.emit('jump');
   }
 
@@ -121,7 +123,7 @@ export class Game {
       if (this.comboTime <= 0) { this.comboTime = 0; if (this.mult > 1) this.emit('comboEnd'); this.mult = 1; }
     }
     this.stats.distance = Math.max(this.stats.distance, r.x / UNITS_PER_M);
-    this.stats.cleanRun = Math.max(this.stats.cleanRun, (r.x - this.cleanStart) / UNITS_PER_M);
+    if (r.state !== 'crash') this.stats.cleanRun = Math.max(this.stats.cleanRun, (r.x - this.cleanStart) / UNITS_PER_M);
   }
 
   accelerate(slope, dt, extra = 0) {
@@ -187,13 +189,13 @@ export class Game {
     r.y = g;
     if (this.land(Math.atan(w.slopeAt(r.x)), false)) {
       r.state = 'ground';
-      if (this.buffer > 0 && this.holding) { this.accelerate(w.slopeAt(r.x), 0); this.holdTime = 0; this.jump(); }
+      if (this.buffer > 0) { this.accelerate(w.slopeAt(r.x), 0); this.holdTime = 0; this.jump(); }
     }
   }
 
   rotate(dt) {
     const r = this.rider;
-    if (this.holding && this.holdTime >= HOLD_DELAY) {
+    if (this.holding && this.armed && this.holdTime >= HOLD_DELAY) {
       r.spin = toward(r.spin, -FLIP_RATE * this.mod('flip'), 55 * dt);
     } else {
       // Loslassen: der Fahrer richtet sich gemächlich zur Piste aus.
@@ -224,6 +226,7 @@ export class Game {
     this.emit('land', { impact, clean, flips, onRail });
     r.angle = th + wrap(r.angle - th);
     r.rot = 0; r.flips = 0; r.spin = 0;
+    this.armed = false;
     return true;
   }
 
@@ -232,6 +235,7 @@ export class Game {
     const k = (rail.y1 - rail.y0) / (rail.x1 - rail.x0);
     const th = this.accelerate(k, dt, 150);
     r.angle += wrap(th - r.angle) * Math.min(1, dt * 22);
+    this.stats.grind += r.vx * dt / UNITS_PER_M;
     r.x += r.vx * dt;
     r.y = rail.y0 + k * (r.x - rail.x0);
     if (r.x >= rail.x1) { this.endGrind(); this.takeOff(); }
@@ -240,7 +244,6 @@ export class Game {
   endGrind() {
     const r = this.rider, m = (Math.min(r.x, r.rail.x1) - r.grindStart) / UNITS_PER_M;
     r.rail = null;
-    this.stats.grind += m;
     if (m > 4) { this.boost = Math.min(4, this.boost + 0.5); this.trick('Grind', Math.round(m) * 10); }
     this.emit('grindEnd');
   }
@@ -282,6 +285,7 @@ export class Game {
       this.emit('dismount', { kind });
       return;
     }
+    this.armed = false;
     r.state = 'crash'; r.crashTime = 1.3; r.speed *= 0.55;
     r.angle = wrap(r.angle); r.rot = 0; r.flips = 0; r.spin = 0;
     this.mult = 1; this.comboTime = 0; this.boost = 0;
@@ -291,6 +295,7 @@ export class Game {
 
   fall(gap) {
     const r = this.rider;
+    gap.counted = true; // auch mit Rettung nicht überquert
     if (!r.mount) return this.end('gap');
     const kind = r.mount, T = 1.1, tx = gap.x1 + 110;
     this.world.ensure(tx + 200);

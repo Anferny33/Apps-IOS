@@ -15,7 +15,7 @@ const MISSIONS = {
   distance: { goals: [300, 600, 1000, 1500, 2200, 3000], stat: 'distance', text: g => `Fahre ${g} m weit` },
   coins: { goals: [25, 45, 70, 100, 150, 220], stat: 'coins', text: g => `Sammle ${g} Münzen` },
   flips: { goals: [1, 3, 5, 8, 12, 18], stat: 'flips', text: g => `Lande ${n(g, 'einen Backflip', 'Backflips')}` },
-  bestFlip: { goals: [2, 2, 2, 3, 3, 3], stat: 'bestFlip', text: g => `Lande einen ${g === 2 ? 'doppelten' : 'dreifachen'} Backflip` },
+  bestFlip: { goals: [2], stat: 'bestFlip', text: () => 'Lande einen doppelten Backflip' }, // drei schafft kein Sprung
   grind: { goals: [20, 40, 70, 110, 160, 220], stat: 'grind', text: g => `Grinde insgesamt ${g} m` },
   mounts: { goals: [1, 1, 2, 2, 3, 4], stat: 'mounts', text: g => `Reite ${g === 1 ? 'einen' : g} Yeti${g === 1 ? '' : 's'} oder Schneemobil${g === 1 ? '' : 'e'}` },
   smashed: { goals: [1, 2, 3, 5, 7, 10], stat: 'smashed', text: g => `Zertrümmere ${n(g, 'einen Felsen', 'Felsen')} im Ritt` },
@@ -59,7 +59,7 @@ export function loadSave(storage) {
   const ok = Array.isArray(raw.missions) && raw.missions.length === 3
     && raw.missions.every(m => m && Object.hasOwn(MISSIONS, m.type) && count(m.goal) > 0)
     && new Set(raw.missions.map(m => m.type)).size === 3;
-  if (ok) s.missions = raw.missions.map(m => ({ type: m.type, goal: count(m.goal) }));
+  if (ok) s.missions = raw.missions.map(m => ({ type: m.type, goal: Math.min(count(m.goal), MISSIONS[m.type].goals.at(-1)) }));
   return s;
 }
 
