@@ -9,6 +9,7 @@ import { Renderer } from './render.js';
 import { Sound } from './audio.js';
 import { MAPS, mapOf } from './maps.js';
 import { installTaps } from './tap.js';
+import { detect, isFull, toggleFull } from './fullscreen.js';
 import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret } from './progress.js';
 
 const $ = id => document.getElementById(id);
@@ -94,7 +95,7 @@ async function retry() {
 addEventListener('online', retry);
 
 function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } tune(); }
-const tune = () => sound.setTune(['menu', 'shop', 'hero'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
+const tune = () => sound.setTune(['menu', 'guide', 'shop', 'hero'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
 
 // ---- Oberfläche ----
 
@@ -309,6 +310,12 @@ $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('toMaps').onclick = $('tabMaps').onclick = () => openShop('maps');
 $('tabTricks').onclick = () => openShop('tricks');
 $('back').onclick = toMenu;
+const fullMode = detect();
+const drawFull = () => { $('full').innerHTML = `<svg viewBox="0 0 24 24"><path d="${isFull() ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg>`; $('full').setAttribute('aria-label', isFull() ? 'Vollbild beenden' : 'Vollbild'); };
+$('full').hidden = fullMode === 'none'; drawFull();
+$('full').onclick = async () => { sound.play({ type: 'ui' }); if (fullMode === 'guide' || (!await toggleFull() && window.top === window)) show('guide'); };
+$('guideBack').onclick = () => { sound.play({ type: 'ui' }); show('menu'); };
+for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, drawFull);
 document.querySelectorAll('[data-mute]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, muted: !save.muted }); sound.setMuted(save.muted); refresh(); }; });
 document.querySelectorAll('[data-music]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, music: !save.music }); sound.setMusic(save.music); refresh(); }; });
 
@@ -373,8 +380,8 @@ function frame(now) {
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }
-  const live = screen === 'run' || screen === 'menu' ? dt : 0;
-  view.draw(game, live, board(), screen === 'menu' ? 'menu' : 'run', hero());
+  const idle = screen === 'menu' || screen === 'guide', live = screen === 'run' || idle ? dt : 0;
+  view.draw(game, live, board(), idle ? 'menu' : 'run', hero());
 }
 
 newGame(); refresh(); show('menu'); requestAnimationFrame(frame);
