@@ -64,7 +64,8 @@ function newMission(level, taken) {
 }
 
 const defaults = () => ({
-  coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
+  coins: 0, best: 0, bestFree: 0, // bestFree: Rekord im Freeride
+  level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
   secrets: [], // entdeckte geheime Orte
   pets: [], pet: null, // gekaufte Begleiter und der, der mitfährt
   tricks: [], landed: [], // gekaufte Tricks; schon einmal gestandene brauchen keinen Hinweis mehr
@@ -79,7 +80,7 @@ export function loadSave(storage, key = KEY) {
   let raw;
   try { raw = JSON.parse(storage.getItem(key)); } catch { return s; }
   if (!raw || typeof raw !== 'object') return s;
-  s.coins = count(raw.coins); s.best = count(raw.best); s.level = count(raw.level);
+  s.coins = count(raw.coins); s.best = count(raw.best); s.bestFree = count(raw.bestFree); s.level = count(raw.level);
   s.muted = raw.muted === true; // Geräusche
   s.music = typeof raw.music === 'boolean' ? raw.music : !s.muted; // früher galt ein Schalter für alles
   if (Array.isArray(raw.owned)) s.owned = BOARDS.filter((b, i) => i === 0 || raw.owned.includes(b.id)).map(b => b.id);
@@ -127,6 +128,12 @@ export function finishRun(save, stats, score) {
   const newBest = score > s.best;
   if (newBest) s.best = score;
   return { save: s, newBest, completed, earned };
+}
+
+/** Freeride zählt nicht für Aufgaben und den normalen Rekord; endlos auch nicht für den eigenen. */
+export function finishFree(save, stats, score, timed) {
+  const newBest = timed && score > save.bestFree;
+  return { save: { ...save, coins: save.coins + stats.coins, bestFree: newBest ? score : save.bestFree }, newBest, completed: [], earned: 0 };
 }
 
 export function buyBoard(save, id) {

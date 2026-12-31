@@ -874,3 +874,22 @@ test('Begleiter: jeder hilft auf seine Art, ohne ihn bleibt alles beim Alten', (
   const gap = x => ({ x0: x, x1: x + 400, y0: x * 0.32, y1: (x + 400) * 0.32, counted: false });
   g = withPet('rentier', { gaps: [gap(500), gap(3000)] }); const e2 = run(g, 12); assert.ok(has(e2, 'dismount') && g.petSaved && g.over && g.overReason === 'gap' && g.rider.x > 2900, `${g.rider.x}`);
 });
+
+test('Freeride: keine Lawine, kein Aus, nach Ablauf der Zeit ist Schluss, sobald man steht', () => {
+  for (const { id } of MAPS) for (let seed = 1; seed <= 3; seed++) {
+    const g = new Game({ seed, map: id, power: 'eis', tricks: TRICKS.map(t => t.id), free: { time: 120 } }), at = `${id} ${seed}`;
+    runBot(g, 130); assert.equal(g.overReason, 'time', at); assert.ok(g.time >= 120 && g.time < 124.1, `${at}: ${g.time}`);
+    assert.notEqual(g.rider.state, 'dead'); assert.equal(g.score, g.trickPoints); assert.ok(g.stats.flips > 10, `${at}: ${g.stats.flips}`);
+    assert.equal(g.stats.smashed + g.stats.mounts + g.stats.caves + g.stats.sleds, 0, at);
+  }
+  const e = new Game({ seed: 2, map: 'berg', free: { time: Infinity } }); runBot(e, 200); assert.ok(!e.over && e.time > 199);
+});
+
+test('Freeride: Abwechslung lohnt sich, Kombis bringen extra', () => {
+  const f = () => { const g = new Game({ seed: 1, world: slopeWorld(), free: { time: 120 }, tricks: TRICKS.map(t => t.id) }); run(g, 1); return g; };
+  const same = f(), mix = f(); for (let i = 0; i < 4; i++) { same.mult = mix.mult = 1; same.trick('Backflip', 200); mix.trick(`T${i}`, 200); }
+  assert.ok(mix.trickPoints > same.trickPoints * 1.7, `${mix.trickPoints} ${same.trickPoints}`);
+  const g = f(); launch(g, -700); g.stunt('down'); run(g, 0.45); g.stunt('right'); const ev = run(g, 3, y => y.rider.state === 'ground');
+  assert.equal(g.stats.combos, 1); assert.ok(ev.some(e => e.type === 'trick' && e.name === '2er-Kombi'));
+  const h = f(); h.world.gaps.push({ x0: h.rider.x + 60, x1: h.rider.x + 460, y0: (h.rider.x + 60) * 0.32, y1: (h.rider.x + 460) * 0.32, counted: false }); h.mult = 4; h.comboTime = 9; run(h, 4); assert.ok(!h.over && h.mult === 1);
+});

@@ -1,6 +1,6 @@
 // Spielregeln und Fahrphysik. Kein DOM; Darstellung und Ton lesen den Zustand
 // und die Ereignisse aus drainEvents().
-import { World, Cave, GEYSER, LEAP, STEP, PLUNGE } from './world.js';
+import { World, Cave, GEYSER, LEAP, STEP, PLUNGE, freeCourse } from './world.js';
 import { mapOf } from './maps.js';
 import { TRICKS, trickOf } from './tricks.js';
 import { HELP } from './pets.js';
@@ -64,6 +64,8 @@ const HEAD = 58;          // Platz für den Kopf unter der Höhlendecke
 const CAVE_LEAD = 450;    // näher kommt die Lawine oben nicht, solange man unten ist
 const TOWER = { coins: 15, points: 200, boost: 1.2 }; // Lohn für den Hochweg bis zum Ende
 const RACE = { time: 5, speed: 1050 }; // Raketenschlitten: Sekunden und Tempo
+const REPEAT = [1.25, 0.7, 0.45, 0.3]; // Freeride: Wert eines Tricks, je nachdem, wie oft er unter den letzten fünf war
+const OVERTIME = 4;       // so lange darf der letzte Sprung noch zu Ende gehen
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
 
 const wrap = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
@@ -71,8 +73,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, map = 'berg' } = {}) {
-    this.world = world ?? new World(seed, mapOf(map).course, power);
+  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, map = 'berg', free = null } = {}) {
+    this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power);
+    // Freeride: free = { time: Sekunden oder Infinity }. Keine Lawine, kein Aus; es zählen nur die Tricks.
+    this.free = free; this.recent = [];
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
     this.time = 0;
@@ -103,7 +107,7 @@ export class Game {
     this.shots = []; // fliegende Raketen des Rocket Launchers
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
-      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0,
+      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, combos: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, secrets: 0,
     };
     this.cleanStart = 0;
@@ -117,7 +121,9 @@ export class Game {
     };
   }
 
-  get score() { return Math.floor(this.stats.distance) + this.trickPoints; }
+  get score() { return (this.free ? 0 : Math.floor(this.stats.distance)) + this.trickPoints; }
+  /** Restzeit im Freeride. */
+  get left() { return this.free ? Math.max(0, this.free.time - this.time) : Infinity; }
 
   drainEvents() { const e = this.events; this.events = []; return e; }
   emit(type, data) { this.events.push({ type, x: this.rider.x, y: this.rider.y, ...data }); }
@@ -305,7 +311,7 @@ export class Game {
   settle() {
     const r = this.rider, list = r.done; r.done = [];
     for (const id of list) {
-      const t = trickOf(id), coins = this.lastStunt === id ? Math.ceil(t.coins / 2) : t.coins;
+      const t = trickOf(id), coins = Math.ceil((this.lastStunt === id ? t.coins / 2 : t.coins) * (this.free ? 0.5 : 1));
       this.lastStunt = id; this.stats.stunts++; this.stats.coins += coins;
       this.boost = Math.min(4, this.boost + t.boost);
       this.emit('boost', { flips: 0 });
@@ -775,9 +781,11 @@ export class Game {
     const flips = r.flips, clean = diff < 0.24 && r.airTime > 0.5;
     if (r.over && (flips > 0 || r.done.length)) this.pending = 'wueste';
     r.over = null; r.blue = false; r.leap = false;
+    const mix = (flips > 0 ? 1 : 0) + r.done.length; // verschiedene Kunststücke in einem Sprung
     if (flips > 0) this.scoreFlips(flips, clean);
     else if (r.airTime > 1.6) this.trick('Big Air', 100, clean);
     this.settle();
+    if (this.free && mix > 1) { this.stats.combos++; this.trick(`${mix}er-Kombi`, 150 * (mix - 1) + (clean ? 50 : 0), clean); }
     this.emit('land', { impact, clean, flips, onRail });
     r.angle = th + wrap(r.angle - th);
     r.rot = 0; r.flips = 0; r.spin = 0;
@@ -860,7 +868,8 @@ export class Game {
     if (gap.secret) { this.pending = 'berg'; return; }
     // Raketentempo trägt weiter, als man sehen kann. Dafür soll niemand verlieren.
     const saved = !r.mount && !r.rocketed && this.pet === 'rentier' && !this.petSaved;
-    if (!r.mount && !r.rocketed && !saved) return this.end('gap');
+    if (!r.mount && !r.rocketed && !saved && !this.free) return this.end('gap');
+    if (this.free && !saved) { this.mult = 1; this.comboTime = 0; }
     if (saved) { this.petSaved = true; this.emit('petHelp'); }
     r.rocketed = false;
     const kind = r.mount, T = 1.1, tx = gap.x1 + 110;
@@ -871,10 +880,14 @@ export class Game {
     r.vx = (tx - r.x) / T; r.vy = (ty - r.y) / T - this.gravity * T / 2;
     r.speed = 380; r.angle = 0; r.spin = 0; r.rot = 0; r.flips = 0;
     r.state = 'air'; r.airTime = 0; r.jumped = true;
-    this.emit('dismount', { kind, by: saved ? 'rentier' : this.ability });
+    this.emit('dismount', { kind, by: saved ? 'rentier' : this.free ? 'free' : this.ability });
   }
 
   trick(name, points, clean = false) {
+    if (this.free) {
+      points = Math.round(points * REPEAT[Math.min(3, this.recent.filter(n => n === name).length)] / 5) * 5;
+      this.recent.push(name); if (this.recent.length > 5) this.recent.shift();
+    }
     this.gain(points);
     const gained = points * this.mult;
     this.trickPoints += gained;
@@ -945,6 +958,11 @@ export class Game {
 
   stepAvalanche(dt) {
     const a = this.avalanche, r = this.rider, d = r.x - a.x;
+    if (this.free) { // sie kommt nicht; nur die Uhr läuft, und der letzte Sprung zählt noch
+      a.speed = 0; a.x = r.x - 2500;
+      if (this.time > this.free.time && (r.state === 'ground' || r.state === 'crash' || this.time > this.free.time + OVERTIME)) this.end('time');
+      return;
+    }
     if (this.hidden) { a.speed = 0; a.x = r.x - this.hidden.lead; return; }
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
     a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
@@ -957,7 +975,7 @@ export class Game {
 
   end(reason) {
     this.over = true; this.overReason = reason; this.holding = false;
-    this.rider.state = 'dead';
+    if (reason !== 'time') this.rider.state = 'dead';
     this.emit('over', { reason });
   }
 }

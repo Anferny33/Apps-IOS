@@ -73,7 +73,7 @@ export class Renderer {
     if (e.type === 'land') { this.squash = clamp(e.impact / 600, 0.2, 1); this.puff(e.x, e.y, 6 + e.impact / 50, 130); }
     if (e.type === 'jump') this.puff(e.x, e.y, 7, 90);
     if (e.type === 'crash') { this.puff(e.x, e.y, 26, 260); this.shake = 0.5; say('Autsch!', 'Tippen zum Aufstehen', '#ffd9d9'); }
-    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ rentier: 'Rudi trägt dich hinüber', schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
+    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ free: 'Weiter geht’s, nur die Serie ist weg', rentier: 'Rudi trägt dich hinüber', schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
     if (e.type === 'power') {
       say(e.name + '!', 'Superkraft', '#8df0ff'); this.shake = e.kind === 'bruell' ? 0.9 : 0.3; this.puff(e.x, e.y, 18, 260); this.turbo = 1;
       if (e.kind === 'bruell') this.waves = [0, -0.14, -0.28, -0.42, -0.9, -1.04, -1.18].map(age => ({ age }));
@@ -157,7 +157,7 @@ export class Renderer {
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
     this.particles(pal, dt);
     if (r.plunge) this.clouds(r, true);
-    if (!game.hidden) this.avalanche(game, cx, cy, viewH, dt);
+    if (!game.hidden && !game.free) this.avalanche(game, cx, cy, viewH, dt);
 
     const world = c.getTransform();
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

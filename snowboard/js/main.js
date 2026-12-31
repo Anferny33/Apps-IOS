@@ -10,7 +10,7 @@ import { Sound } from './audio.js';
 import { MAPS, mapOf } from './maps.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet } from './progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
 import { PETS } from './pets.js';
 
 const $ = id => document.getElementById(id);
@@ -47,12 +47,16 @@ function dressed(h, extra) {
 // Während eines Laufs wird er so gespeichert, als wäre er jetzt zu Ende. Beendet iOS die
 // pausierte App, bleibt alles erhalten; fährt man weiter, überschreibt der Endstand das.
 let settled = true;
-const store = () => writeSave(storage, settled ? save : finishRun(save, game.stats, game.score).save, test ? TEST_KEY : undefined);
+// Freeride: gewählte Dauer in Sekunden, null im normalen Spiel
+let ride = null;
+const finish = () => ride ? finishFree(save, game.stats, game.score, ride < Infinity && game.over) : finishRun(save, game.stats, game.score);
+const store = () => writeSave(storage, settled ? save : finish().save, test ? TEST_KEY : undefined);
 const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: save.tricks, pet: save.pet, map: view.map.id });
+  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: ride ? TRICKS.map(t => t.id) : save.tricks, pet: save.pet, map: view.map.id, free: ride && { time: ride } });
+  document.body.classList.toggle('free', !!ride);
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
   view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
@@ -96,7 +100,7 @@ async function retry() {
 addEventListener('online', retry);
 
 function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } tune(); }
-const tune = () => sound.setTune(['menu', 'guide', 'shop', 'hero'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
+const tune = () => sound.setTune(['menu', 'guide', 'free', 'shop', 'hero'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
 
 // ---- Oberfläche ----
 
@@ -255,9 +259,10 @@ function toast(text) { $('toast').textContent = text; $('toast').classList.add('
 const shown = {};
 const put = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } };
 
+const clock = t => `${Math.floor(Math.ceil(t) / 60)}:${String(Math.ceil(t) % 60).padStart(2, '0')}`;
 function updateHud(dt) {
   const s = game.stats, lead = Math.max(0, game.rider.x - game.avalanche.x);
-  put('score', num(game.score)); put('meters', `${num(s.distance)} m`); put('coins', num(s.coins)); put('mult', `×${game.mult}`);
+  put('score', num(game.score)); put('meters', !ride ? `${num(s.distance)} m` : ride < Infinity ? clock(game.left) : 'Freeride'); $('meters').classList.toggle('hurry', !!ride && game.left < 10); put('coins', num(s.coins)); put('mult', `×${game.mult}`);
   $('combo').classList.toggle('on', game.mult > 1);
   $('comboBar').style.setProperty('--p', `${game.comboTime / (game.comboMax || 1) * 100}%`);
   $('chase').style.width = `${Math.max(0, Math.min(1, 1 - lead / 1050)) * 100}%`;
@@ -269,7 +274,7 @@ function updateHud(dt) {
   if (shown.ready !== ready) { shown.ready = ready; btn.disabled = !ready; btn.classList.toggle('ready', ready); }
   btn.classList.toggle('live', !!live); btn.classList.toggle('now', ready && game.goodMoment);
   if (toastTime > 0 && (toastTime -= dt) <= 0) $('toast').classList.remove('on');
-  save.missions.forEach(m => { if (!doneToasts.has(m) && missionProgress(m, s).done) { doneToasts.add(m); toast(`Geschafft: ${missionText(m)}`); sound.play({ type: 'win' }); } });
+  if (!ride) save.missions.forEach(m => { if (!doneToasts.has(m) && missionProgress(m, s).done) { doneToasts.add(m); toast(`Geschafft: ${missionText(m)}`); sound.play({ type: 'win' }); } });
   // Kurze Anleitung, bis der erste Lauf vorbei ist
   let hint = '';
   if (!save.best && !game.over) {
@@ -278,7 +283,8 @@ function updateHud(dt) {
     else if (x < 2500) hint = s.flips ? '' : 'In der Luft halten: Backflip. Zum Landen loslassen.';
   }
   // Gekaufte Tricks, die noch nie geklappt haben, bringt der Lauf am Anfang in Erinnerung
-  const fresh = save.tricks.find(id => !save.landed.includes(id));
+  if (ride) hint = game.over ? '' : game.time < 1 ? '' : game.time < 5 ? 'In der Luft halten: Backflip' : game.time < 14 ? 'In der Luft wischen: jede Richtung ein Trick' : game.time < 19 ? 'Abwechslung bringt mehr Punkte' : '';
+  const fresh = !ride && save.tricks.find(id => !save.landed.includes(id));
   if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
   if (toastTime > 0) hint = '';
@@ -287,13 +293,14 @@ function updateHud(dt) {
 }
 
 function showResult() {
-  const s = game.stats, before = save.missions, r = finishRun(save, s, game.score);
+  const s = game.stats, before = save.missions, r = finish(), old = save.bestFree;
   settled = true; $('toast').classList.remove('on');
   persist(r.save);
   $('reason').textContent = { avalanche: view.map.caught, gap: view.map.fell }[game.overReason] ?? 'Lauf beendet.';
   $('total').textContent = num(game.score);
-  $('record').textContent = r.newBest ? 'Neuer Rekord!' : `Rekord ${num(save.best)}`;
-  $('facts').textContent = `${num(s.distance)} m · ${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.coins)} Münzen${r.earned ? ` + ${r.earned} Belohnung` : ''}`;
+  if (ride) $('reason').textContent = game.over ? 'Zeit um!' : 'Freeride beendet.';
+  $('record').textContent = ride ? (r.newBest ? 'Neuer Freeride-Rekord!' : ride < Infinity ? `Freeride-Rekord ${num(old)}` : 'Endlos zählt nicht als Rekord') : r.newBest ? 'Neuer Rekord!' : `Rekord ${num(save.best)}`;
+  $('facts').textContent = ride ? `${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.stunts)} ${s.stunts === 1 ? 'Trick' : 'Tricks'} · ${num(s.combos)} ${s.combos === 1 ? 'Kombi' : 'Kombis'} · beste Serie ×${s.maxMult} · ${num(s.coins)} Münzen` : `${num(s.distance)} m · ${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.coins)} Münzen${r.earned ? ` + ${r.earned} Belohnung` : ''}`;
   renderMissions($('resultMissions'), before, s, r.completed);
   if (r.newBest || r.completed.length) sound.play({ type: 'win' });
   show('result');
@@ -301,9 +308,11 @@ function showResult() {
 
 function start() { sound.unlock(); sound.play({ type: 'ui' }); newGame(); settled = false; show('run'); }
 function pause() { if (screen === 'run' && !game.over) { show('pause'); refresh(); store(); } }
-function toMenu() { if (updated) return location.reload(); newGame(); refresh(); show('menu'); retry(); }
+function toMenu() { if (updated) return location.reload(); ride = null; newGame(); refresh(); show('menu'); retry(); }
 
-$('start').onclick = start; $('again').onclick = start;
+$('start').onclick = () => { ride = null; start(); }; $('again').onclick = start;
+$('toFree').onclick = () => { sound.play({ type: 'ui' }); $('freeBest').textContent = save.bestFree ? `Rekord ${num(save.bestFree)}` : 'Hol den ersten Rekord'; show('free'); };
+$('freeTimed').onclick = () => { ride = 120; start(); }; $('freeEndless').onclick = () => { ride = Infinity; start(); }; $('freeBack').onclick = () => { sound.play({ type: 'ui' }); show('menu'); };
 $('resume').onclick = () => { sound.unlock(); last = 0; show('run'); };
 $('pause').onclick = pause;
 $('quit').onclick = showResult; $('home').onclick = toMenu;
@@ -378,11 +387,11 @@ function frame(now) {
   if (screen === 'run') {
     acc += dt;
     while (acc >= DT) { acc -= DT; game.step(DT); }
-    for (const e of game.drainEvents()) { view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { toast(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } }
+    for (const e of game.drainEvents()) { view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { toast(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } }
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }
-  const idle = screen === 'menu' || screen === 'guide', live = screen === 'run' || idle ? dt : 0;
+  const idle = ['menu', 'guide', 'free'].includes(screen), live = screen === 'run' || idle ? dt : 0;
   view.draw(game, live, board(), idle ? 'menu' : 'run', hero());
 }
 

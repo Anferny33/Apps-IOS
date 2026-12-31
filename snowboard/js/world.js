@@ -31,6 +31,9 @@ export function createRng(seed) {
 
 const smooth = t => t * t * (3 - 2 * t);
 
+/** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */
+export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, intro: ['park', 'rail', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
+
 export class World {
   /** course: Eigenheiten einer Map aus maps.js; ohne Angaben entsteht der Schneeberg. power: Superkraft der Figur, für ihre Paradestrecken. */
   constructor(seed = 1, course = {}, power = null) {
@@ -58,6 +61,10 @@ export class World {
     this.nextMountX = 4200;
     this.nextDuckX = 0;
     this.nextGliderX = 9000;
+    if (course.free) {
+      this.nextMountX = this.nextDuckX = this.nextGliderX = Infinity; this.odd = 0;
+      this.nextCanyonX = 5000 + this.deckLuck() * 3000; this.nextTowerX = 12000 + this.deckLuck() * 4000; this.nextPlungeX = 24000 + this.deckLuck() * 9000;
+    }
     this.nextKind = this.rng() < 0.5 ? 'yeti' : 'snowmobile';
     this.intro = [...(course.intro ?? ['kicker', 'rocks', 'duck', 'rail', 'kicker', 'glider'])];
     this.emit(-START_X + FREE_START, START_SLOPE);
@@ -155,6 +162,12 @@ export class World {
     if (x > this.nextMountX) return 'mountSegment';
     if (x > this.nextGliderX) return 'gliderSegment';
     if (x > this.nextDuckX) return 'duckSegment';
+    if (this.course.free) { // Schanzen und Schienen im Wechsel, dazu die Eigenheit der Map
+      const own = this.course.weights ?? {}, list = [['parkSegment', 4], ['kickerSegment', 2.5], ['railSegment', 2.4], ['geyserSegment', own.geyserSegment ? 2 : 0], ['duneSegment', own.duneSegment ? 2 : 0]].filter(([k, v]) => v && k !== this.last);
+      let r = this.rng() * list.reduce((s, e) => s + e[1], 0);
+      for (const [k, v] of list) if ((r -= v) <= 0) return k;
+      return list[0][0];
+    }
     const own = this.course.weights ?? {};
     const w = [
       ['rollSegment', 2.4 - hard],
@@ -190,6 +203,23 @@ export class World {
     this.s = big ? 0.85 : 0.7;
     this.emit(big ? 420 : 300, 0.34);
     this.emit(180, 0.32);
+  }
+
+  /** Freeride: zwei bis drei Schanzen hintereinander, ein großer Tisch oder eine Schiene mit Schanze am Ende. */
+  parkSegment() {
+    const jump = (down, up, run) => {
+      this.emit(down, 0.62 + down / 2600); this.emit(up, -0.3 - up / 1500); this.emit(40, this.s);
+      this.coinArc(this.endX, this.h, this.s, 7, 540); this.lastLip = this.endX; this.s = 0.82; this.emit(run, 0.38); this.emit(220, 0.33);
+    };
+    const kind = this.rng();
+    if (kind < 0.45) for (let i = 0, n = 2 + Math.floor(this.rng() * 2); i < n; i++) jump(this.range(230, 290), this.range(190, 230), 520); // Linie aus Schanzen
+    else if (kind < 0.75) jump(420, 300, 980); // großer Tisch
+    else {
+      this.emit(200, 0.32);
+      const slope = this.s, x0 = this.endX + 40, len = 520, y0 = this.h + slope * 40 - 50;
+      this.rails.push({ x0, y0, x1: x0 + len, y1: y0 + slope * len }); for (let c = 80; c < len; c += 124) this.addCoin(x0 + c, y0 + slope * c - 30);
+      this.emit(40 + len, slope); this.emit(260, 0.34); jump(260, 210, 560);
+    }
   }
 
   /** Vulkan: ein Geysir wirft den Fahrer hoch, danach bleibt die Piste lange frei. */
@@ -523,9 +553,9 @@ export class World {
 
   warn(x) { this.decor.push({ x, y: this.groundAt(x), kind: 'warning', size: 1 }); }
 
-  addRock(x) { this.rocks.push({ x, y: this.groundAt(x), hit: false, size: this.range(0.85, 1.2) }); }
+  addRock(x) { if (!this.course.free) this.rocks.push({ x, y: this.groundAt(x), hit: false, size: this.range(0.85, 1.2) }); }
 
-  addCoin(x, y) { this.coins.push({ x, y, taken: false }); }
+  addCoin(x, y) { if (this.course.free && this.odd++ % 2) return; this.coins.push({ x, y, taken: false }); }
 
   coinLine(x, n) {
     for (let i = 0; i < n; i++) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet } from '../js/progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from '../js/progress.js';
 import { PETS } from '../js/pets.js';
 import { MAPS } from '../js/maps.js';
 import { WEAR, SLOTS, wearOf } from '../js/wear.js';
@@ -206,4 +206,11 @@ test('Begleiter kaufen, mitnehmen, zu Hause lassen; sie bleiben gespeichert', ()
   assert.equal(selectPet(s, 'pinguin').pet, null);
   writeSave(m, { ...s, pet: 'drache', pets: ['pinguin', 'katze'] }); assert.deepEqual([loadSave(m).pet, loadSave(m).pets], [null, ['pinguin']]);
   assert.equal(new Set(PETS.map(p => p.id)).size, PETS.length); assert.ok(unlockAll(s).pets.length === PETS.length);
+});
+
+test('Freeride: eigener Rekord nur auf Zeit, Aufgaben und normaler Rekord bleiben unberührt', () => {
+  const m = mem(), s = { ...loadSave(m), best: 900, bestFree: 500 }; let r = finishFree(s, stats({ distance: 5000, coins: 12, flips: 40 }), 800, true);
+  assert.ok(r.newBest); assert.deepEqual([r.save.bestFree, r.save.best, r.save.coins, r.save.missions, r.save.level], [800, 900, s.coins + 12, s.missions, s.level]);
+  writeSave(m, r.save); assert.equal(loadSave(m).bestFree, 800);
+  r = finishFree(s, stats({ coins: 5 }), 9999, false); assert.ok(!r.newBest && r.save.bestFree === 500);
 });
