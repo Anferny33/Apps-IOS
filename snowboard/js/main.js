@@ -1,6 +1,6 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
 import { Game, POWERS, powerAt } from './game.js';
-import { loadArt, sprite, cut, rider, head, tail, restTail, petSprite } from './art.js';
+import { loadArt, fetchItem, sprite, cut, rider, head, tail, restTail, petSprite } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
 import { SECRETS } from './secrets.js';
 import { TRICKS, trickOf, swipe } from './tricks.js';
@@ -10,7 +10,8 @@ import { Sound } from './audio.js';
 import { MAPS, PARK, mapOf } from './maps.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyItem, useItem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
+import { ITEMS, ITEM_MAX } from './items.js';
 import { PETS } from './pets.js';
 
 const $ = id => document.getElementById(id);
@@ -55,9 +56,10 @@ const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: ride ? TRICKS.map(t => t.id) : save.tricks, pet: save.pet, map: view.map.id, free: ride && { time: ride } });
+  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: ride ? TRICKS.map(t => t.id) : save.tricks, pet: save.pet, rescue: !ride && stockOf(save, 'rettung') > 0, map: view.map.id, free: ride && { time: ride } });
   document.body.classList.toggle('free', !!ride);
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
+  if (game.rescue) fetchItem('rettung'); renderKit();
   view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
 }
@@ -147,20 +149,31 @@ const face = b => { const body = heroPicture(dressed(b)); body.className = 'body
 const photo = b => { const im = new Image(); im.src = `assets/map-${b.id}.webp`; im.alt = ''; return [im]; };
 /** Die eigene Figur mitten im Trick, daneben die Wischrichtung. */
 function stuntPicture(t) {
-  const phase = { grab: 0.5, dreher: 0.08, schiene: 0.42, superman: 0.5, wirbel: 0.36 }[t.id], h = hero(), dir = document.createElement('span');
+  const phase = { grab: 0.45, dreher: 0.08, schiene: 0.42, superman: 0.5, wirbel: 0.36 }[t.id], h = hero(), dir = document.createElement('span');
   const cv = picture(150, 78, 82, 39, 75, c => {
     if (t.dir === 'rail') for (const [col, w] of [['#3a2130', 6], ['#cf3a50', 3.4]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-60, 5); c.lineTo(60, 5); c.stroke(); }
+    if (t.id === 'wirbel') { c.translate(0, -2); c.scale(0.5, 0.5); } else if (t.id === 'grab') { c.translate(0, -8); c.scale(0.5, 0.5); }
     rider(c, POSES[STUNT_POSE[t.id]], { ...h, board: save.board, stunt: { id: t.id, phase } });
   });
   cv.className = 'body'; cv.style.width = 'auto'; cv.style.height = '';
   dir.className = `dir to-${t.dir}`; dir.innerHTML = `<svg viewBox="0 0 24 24"><path d="${t.dir === 'rail' ? 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4' : 'M4 12h15M13 6l6 6-6 6'}" fill="none" stroke="#3a2130" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   return [cv, dir];
 }
+const itemPicture = i => { const im = new Image(); im.src = `assets/item-${i.id}.webp`; im.alt = ''; return im; };
+/** Items, die man in den ersten Sekunden des Laufs antippen kann. */
+function renderKit() {
+  $('kit').replaceChildren(...(ride ? [] : ITEMS.filter(i => !i.auto && stockOf(save, i.id))).map(i => {
+    const b = document.createElement('button'), n = document.createElement('b'); n.textContent = stockOf(save, i.id); b.append(itemPicture(i), n); b.setAttribute('aria-label', `${i.name} einsetzen`);
+    const go = () => { if (screen === 'run' && !b.disabled && game.startItem(i.id)) { b.disabled = true; persist(useItem(save, i.id)); b.remove(); } };
+    b.addEventListener('pointerdown', go); b.addEventListener('click', e => { if (e.detail === 0) go(); }); return b;
+  }));
+}
 const SHELVES = {
   heroes: { tab: 'tabHeroes', items: HEROES, own: 'heroes', on: 'hero', buy: buyHero, select: selectHero, look: 'hero', show: face },
   boards: { tab: 'tabBoards', items: BOARDS, own: 'owned', on: 'board', buy: buyBoard, select: selectBoard, look: '', show: b => [boardPicture(b.id, 160)] },
   maps: { tab: 'tabMaps', items: MAPS, own: 'maps', on: 'map', buy: buyMap, select: selectMap, look: 'map', show: photo },
   tricks: { tab: 'tabTricks', items: TRICKS, own: 'tricks', buy: buyTrick, look: 'trick', show: stuntPicture },
+  items: { tab: 'tabItems', items: ITEMS, buy: buyItem, look: 'item', show: i => [itemPicture(i)] },
   pets: { tab: 'tabPets', items: PETS, own: 'pets', on: 'pet', buy: buyPet, select: selectPet, look: 'pet', show: p => { const cv = picture(120, 46, 44, 23, 40, c => petSprite(c, p.id, 2)); cv.className = 'body'; cv.style.width = 'auto'; cv.style.height = ''; return [cv]; } },
 };
 let tab = 'heroes', gift = null; // gift: eben entdeckter Ort, sein Fundstück wird danach gemeldet
@@ -168,7 +181,7 @@ function renderShop() {
   const shelf = SHELVES[tab];
   for (const k in SHELVES) $(SHELVES[k].tab).setAttribute('aria-pressed', k === tab);
   $('boards').replaceChildren(...shelf.items.map(b => {
-    const own = save[shelf.own].includes(b.id), on = (tab === 'maps' ? shownMap() : save[shelf.on]) === b.id, el = document.createElement('div');
+    const own = !!shelf.own && save[shelf.own].includes(b.id), on = (tab === 'maps' ? shownMap() : save[shelf.on]) === b.id && !!shelf.own, el = document.createElement('div');
     el.className = `board capped ${shelf.look}${on ? ' on' : ''}`;
     const deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), btn = document.createElement('button');
     deck.className = 'deck'; deck.append(...shelf.show(b));
@@ -180,6 +193,7 @@ function renderShop() {
       const c = document.createElement('span'); c.className = 'coin'; btn.append(c, num(b.price)); btn.disabled = save.coins < b.price;
       btn.setAttribute('aria-label', `${b.name} für ${b.price} Münzen kaufen`);
     }
+    if (tab === 'items') { const n = stockOf(save, b.id), s = document.createElement('b'); s.className = 'stock'; s.textContent = `${n} dabei`; s.classList.toggle('none', !n); deck.append(s); if (n >= ITEM_MAX) { btn.textContent = 'Vorrat voll'; btn.disabled = true; } }
     btn.onclick = () => {
       if (tab === 'maps') missing = false;
       persist((own ? shelf.select : shelf.buy)(save, b.id));
@@ -263,6 +277,7 @@ const clock = t => `${Math.floor(Math.ceil(t) / 60)}:${String(Math.ceil(t) % 60)
 function updateHud(dt) {
   const s = game.stats, lead = Math.max(0, game.rider.x - game.avalanche.x);
   put('score', num(game.score)); put('meters', !ride ? `${num(s.distance)} m` : ride < Infinity ? clock(game.left) : 'Freeride'); $('meters').classList.toggle('hurry', !!ride && game.left < 10); put('coins', num(s.coins)); put('mult', `×${game.mult}`);
+  $('kit').classList.toggle('on', !ride && !game.over && game.time > 0.3 && game.time < 8);
   $('combo').classList.toggle('on', game.mult > 1);
   $('comboBar').style.setProperty('--p', `${game.comboTime / (game.comboMax || 1) * 100}%`);
   $('chase').style.width = `${Math.max(0, Math.min(1, 1 - lead / 1050)) * 100}%`;
@@ -331,7 +346,7 @@ $('quit').onclick = showResult; $('home').onclick = toMenu;
 $('toShop').onclick = $('tabBoards').onclick = () => openShop('boards');
 $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('toMaps').onclick = $('tabMaps').onclick = () => openShop('maps');
-$('tabTricks').onclick = () => openShop('tricks'); $('tabPets').onclick = () => openShop('pets');
+$('tabTricks').onclick = () => openShop('tricks'); $('tabPets').onclick = () => openShop('pets'); $('tabItems').onclick = () => openShop('items');
 $('back').onclick = toMenu;
 const fullMode = detect();
 const drawFull = () => { $('full').innerHTML = `<svg viewBox="0 0 24 24"><path d="${isFull() ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg>`; $('full').setAttribute('aria-label', isFull() ? 'Vollbild beenden' : 'Vollbild'); };
@@ -399,7 +414,7 @@ function frame(now) {
   if (screen === 'run') {
     acc += dt;
     while (acc >= DT) { acc -= DT; game.step(DT); }
-    for (const e of game.drainEvents()) { view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { toast(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } }
+    for (const e of game.drainEvents()) { if (e.type === 'rescue') persist(useItem(save, 'rettung')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { toast(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } }
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }

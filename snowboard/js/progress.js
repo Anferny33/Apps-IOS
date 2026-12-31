@@ -2,6 +2,7 @@
 import { MAPS } from './maps.js';
 import { WEAR, SLOTS, wearOf } from './wear.js';
 import { TRICKS } from './tricks.js';
+import { ITEMS, ITEM_MAX } from './items.js';
 import { PETS } from './pets.js';
 import { SECRETS } from './secrets.js';
 
@@ -68,6 +69,7 @@ const defaults = () => ({
   level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
   secrets: [], // entdeckte geheime Orte
   pets: [], pet: null, // gekaufte Begleiter und der, der mitfährt
+  items: {}, // Vorrat an Verbrauchs-Items
   tricks: [], landed: [], // gekaufte Tricks; schon einmal gestandene brauchen keinen Hinweis mehr
   levels: {}, wear: [], outfits: {}, // Stufe je Figur, gekaufte Kleidung, angelegte Kleidung je Figur
   missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
@@ -93,6 +95,7 @@ export function loadSave(storage, key = KEY) {
   for (const k of ['tricks', 'landed']) if (Array.isArray(raw[k])) s[k] = TRICKS.filter(t => raw[k].includes(t.id)).map(t => t.id);
   if (Array.isArray(raw.pets)) s.pets = PETS.filter(p => raw.pets.includes(p.id)).map(p => p.id);
   if (s.pets.includes(raw.pet)) s.pet = raw.pet;
+  for (const { id } of ITEMS) { const n = Math.min(ITEM_MAX, count(raw.items?.[id])); if (n) s.items[id] = n; }
   if (Array.isArray(raw.secrets)) s.secrets = Object.keys(SECRETS).filter(k => raw.secrets.includes(k));
   if (Array.isArray(raw.wear)) s.wear = WEAR.filter(w => raw.wear.includes(w.id)).map(w => w.id);
   for (const h of HEROES) {
@@ -187,6 +190,16 @@ export function buyPet(save, id) {
 /** Mitnehmen; noch einmal gewählt bleibt er zu Hause. */
 export function selectPet(save, id) {
   return save.pets.includes(id) ? { ...save, pet: save.pet === id ? null : id } : save;
+}
+
+export const stockOf = (save, id) => save.items[id] ?? 0;
+export function buyItem(save, id) {
+  const i = ITEMS.find(x => x.id === id);
+  if (!i || stockOf(save, id) >= ITEM_MAX || save.coins < i.price) return save;
+  return { ...save, coins: save.coins - i.price, items: { ...save.items, [id]: stockOf(save, id) + 1 } };
+}
+export function useItem(save, id) {
+  return stockOf(save, id) ? { ...save, items: { ...save.items, [id]: stockOf(save, id) - 1 } } : save;
 }
 
 export const levelOf = (save, hero) => save.levels[hero] ?? 1;

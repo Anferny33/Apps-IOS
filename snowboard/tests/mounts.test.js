@@ -30,7 +30,7 @@ test('Maps fahren sich verschieden: weite Sprünge in der Wüste, viel Hochbahn 
   const game = map => new Game({ seed: 1, map });
   assert.ok(game('wueste').gravity < game('berg').gravity);
   assert.ok(game('stadt').feel.rail > game('berg').feel.rail && game('vulkan').feel.pace > 1);
-  const count = (id, what) => { let n = 0; for (let s = 1; s <= 6; s++) { const w = new World(s, MAPS.find(m => m.id === id).course); w.ensure(120000); n += w[what].length; } return n; };
+  const count = (id, what) => { let n = 0; for (let s = 1; s <= 6; s++) { const w = new World(s, MAPS.find(m => m.id === id).course); w.ensure(120000); n += w[what].filter(o => !o.cloud).length; } return n; };
   assert.ok(count('stadt', 'towers') > 1.3 * count('wueste', 'towers')); assert.ok(count('vulkan', 'leaps') > 1.3 * count('stadt', 'leaps'));
   assert.ok(count('berg', 'decks') > 1.3 * count('stadt', 'decks'));
 });

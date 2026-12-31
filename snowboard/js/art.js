@@ -21,6 +21,9 @@ async function fetchImage(n) {
   return im;
 }
 
+/** Bild eines Items, wird erst beim ersten Lauf damit gebraucht. */
+export const fetchItem = id => images[id] ??= fetchImage(`item-${id}`).then(im => { images[id] = im; }).catch(() => { images[id] = null; });
+
 /** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
 export async function loadArt({ id, look }) {
   const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])], ride = MOUNT_ATLAS[id] ? [`mounts-${id}`] : [];
@@ -161,8 +164,23 @@ export function tail(c, id, pts, width = 9.4) {
 const REST = [[0, 0], [-5, 2.5], [-10, 6.5], [-14, 11.5], [-19, 15], [-24.5, 16.5], [-30, 15.5]];
 export const restTail = id => (c, n) => tail(c, id, REST.map(([x, y]) => ({ x: n.x + x, y: n.y + y })));
 
+/** Siegerlächeln: frontal in die Kamera, der Kopf springt kurz größer hervor, ein Zahn blitzt. cool läuft von 0 bis 1. */
+function grin(c, look, hat, cool) {
+  const pop = 1 + 0.42 * Math.min(1, cool * 9, (1 - cool) * 7) + 0.14 * Math.exp(-cool * 14) * Math.sin(cool * 60), fit = FIT[look];
+  c.save(); c.scale(pop, pop); c.rotate(-0.07 + Math.sin(cool * 11) * 0.05);
+  if (!hat) sprite(c, `${look}cool`);
+  else for (const n of [`${hat}-back`, 'face', hat]) {
+    if (n === 'face') { sprite(c, `${look}coolbare`); continue; } if (!cut(n)) continue;
+    const [x, y, s, a] = fit.rim, [dx, dy, ds, da] = TRIM[hat] ?? [0, 0, 1, 0]; c.save(); c.translate((x + dx) * 0.35 + 2.6, y + dy - 0.6); c.rotate((a + da) * 0.3 + 0.1); sprite(c, n, s * ds * 1.07); c.restore();
+  }
+  const g = Math.max(0, Math.sin((cool - 0.22) * 9)) * (cool < 0.57 ? 1 : 0);
+  if (g > 0) { c.translate(4, -4.5); c.rotate(cool * 5); c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i < 8; i++) { const r = (i % 2 ? 1.1 : 5) * g, a = i / 8 * TAU; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); }
+  c.restore();
+}
+
 /** Kopf mit Mütze und Brille. Ohne beides der gewohnte; sonst einer, dem fehlt, was ersetzt wird. */
-export function head(c, look, { hat, goggles } = {}, back = false) {
+export function head(c, look, { hat, goggles } = {}, back = false, cool = 0) {
+  if (cool > 0) return grin(c, look, hat, cool);
   if (!hat && (back || !goggles)) return sprite(c, `${look}${back ? 'rear' : 'head'}`);
   const fit = FIT[look], base = [hat ? goggles ? 'bare' : 'eyes' : 'plain', hat ? 'bare' : 'head'].map(k => look + k).find(n => cut(n));
   const put = (name, [x, y, s, a], [dx, dy, ds, da] = [0, 0, 1, 0]) => { if (!cut(name)) return; c.save(); c.translate(x + dx, y + dy); c.rotate(a + da); sprite(c, name, s * ds); c.restore(); };
@@ -193,6 +211,21 @@ function swoosh(c, angle, front, power) {
   }
 }
 
+/** Grab: drehende Lichtstrahlen und ein Ring hinter der Figur, vorn ein Funkeln an der Hand. */
+function flare(c, p1, front) {
+  const power = Math.min(1, p1 * 6, (1 - p1) * 4); if (power <= 0.01) return;
+  c.save(); c.translate(0, -32);
+  if (!front) {
+    const g = c.createRadialGradient(0, 0, 8, 0, 0, 96); g.addColorStop(0, `rgba(255,255,255,${0.95 * power})`); g.addColorStop(0.3, `rgba(255,226,106,${0.75 * power})`); g.addColorStop(1, 'rgba(255,190,40,0)');
+    c.save(); c.rotate(p1 * 1.6); c.fillStyle = g; for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, r = i % 2 ? 72 : 98; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a - 0.12) * r, Math.sin(a - 0.12) * r); c.lineTo(Math.cos(a + 0.12) * r, Math.sin(a + 0.12) * r); c.fill(); } c.restore();
+    c.strokeStyle = `rgba(141,240,255,${power * (1 - p1)})`; c.lineWidth = 7 * (1 - p1) + 1.5; c.beginPath(); c.arc(0, 0, 26 + p1 * 66, 0, TAU); c.stroke();
+  } else {
+    const s = (0.7 + 0.3 * Math.sin(p1 * 26)) * power; c.translate(-22, 21); c.rotate(p1 * 3); c.fillStyle = '#ffffff'; c.strokeStyle = '#ffc531'; c.lineWidth = 2; c.lineJoin = 'round';
+    c.beginPath(); for (let i = 0; i < 8; i++) { const r = (i % 2 ? 5 : 19) * s, a = i / 8 * TAU; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.stroke();
+  }
+  c.restore();
+}
+
 /** Feuer-Tornado: Flammenbänder, die sich nach oben weiten; die hintere Hälfte liegt hinter der Figur. */
 function tornado(c, turns, front, power) {
   if (power <= 0.01) return;
@@ -216,11 +249,12 @@ function tornado(c, turns, front, power) {
  * stunt: laufender Trick { id, phase von 0 bis 1 }.
  * scarf: Kennung des Schals; tail(c, hals): malt das lose Ende, es liegt hinter der Figur.
  */
-export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false, stunt = null, tail: loose = null } = {}) {
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false, stunt = null, cool = 0, tail: loose = null } = {}) {
   const p1 = stunt ? stunt.phase : 0, storm = stunt?.id === 'wirbel', turns = p1 * p1 * (3 - 2 * p1) * 3, w = storm ? whirl(p1 >= 1 ? 1 : turns % 1) : stunt && ['dreher', 'schiene'].includes(stunt.id) ? whirl(p1) : null, blaze = Math.sin(p1 * Math.PI) ** 0.5;
   // Beim Drehen verkürzen sich Board, Arme und Beine, Rumpf und Kopf bleiben rund und zeigen den Rücken
   const turned = (k, f) => { if (!w) return f(); c.save(); c.scale(k, 1); f(); c.restore(); }, limbs = f => turned(w && Math.sign(w.flat) * Math.max(0.56, Math.abs(w.flat)), f), body = f => { if (!w) return f(); c.save(); c.scale(w.face * w.wide, 1); f(); c.restore(); };
-  c.save(); if (storm) { const s = 1 + 0.22 * blaze; c.translate(0, -34); c.rotate(0.42 * Math.sin(p1 * TAU)); c.scale(s, s); c.translate(0, 34); tornado(c, turns, false, blaze); } else if (w) { c.rotate(-0.12 * Math.sin(p1 * Math.PI)); swoosh(c, w.angle, false, Math.sin(p1 * Math.PI)); }
+  c.save(); const grab = stunt?.id === 'grab'; if (grab) { const k = Math.sin(p1 * Math.PI) ** 0.6; flare(c, p1, false); c.translate(0, -30); c.rotate(-0.62 * k); c.scale(1 + 0.24 * k, 1 + 0.24 * k); c.translate(0, 30); }
+  if (storm) { const s = 1 + 0.22 * blaze; c.translate(0, -34); c.rotate(0.42 * Math.sin(p1 * TAU)); c.scale(s, s); c.translate(0, 34); tornado(c, turns, false, blaze); } else if (w) { c.rotate(-0.12 * Math.sin(p1 * Math.PI)); swoosh(c, w.angle, false, Math.sin(p1 * Math.PI)); }
   if (board) turned(w?.flat, () => {
     c.save();
     if (stunt?.id === 'superman') { const k = Math.sin(Math.min(1, p1 * 3, (1 - p1) * 4) * Math.PI / 2); c.translate(20 * k, -14 * k); c.rotate(-0.16 * k); }
@@ -244,12 +278,13 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
   body(() => part(c, coat + 'torso', hx, hy, p.torso));
   const wrap = () => { if (scarf) { c.save(); c.translate(nx, ny); c.rotate(p.torso + p.head * 0.5); sprite(c, `${scarf}-wrap`); c.restore(); } };
   if (!w?.back) body(wrap);
-  body(() => { c.save(); c.translate(nx + 0.4, ny + 0.4); c.rotate(p.torso * 0.35 + p.head); head(c, look, outfit, w?.back); c.restore(); });
+  body(() => { c.save(); c.translate(nx + 0.4, ny + 0.4); c.rotate(p.torso * 0.35 + p.head); head(c, look, outfit, w?.back, w ? 0 : cool); c.restore(); });
   if (w?.back) body(wrap); // von hinten liegt der Schal über dem Nacken
   if (launcher != null) { // auf der Schulter, die hintere Hand hält ihn
     c.save(); c.translate(...on([T.rear[0] + 5 - launcher * 5, T.rear[1] + 3.5])); c.rotate(p.torso * 0.4 - 0.06 - launcher * 0.12); sprite(c, 'launcher', rear ? -0.84 : 0.84, 0.84); c.restore();
   }
   limbs(() => arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', coat));
+  if (grab) flare(c, p1, true);
   if (storm) tornado(c, turns, true, blaze); else if (w) swoosh(c, w.angle, true, Math.sin(p1 * Math.PI));
   c.restore();
 }

@@ -1,6 +1,6 @@
 """Baut assets/wear.webp und js/wear-atlas.js: Kleidung und Köpfe ohne Mütze oder Brille.
 
-python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, k_hinten, k_hintenbar, hats, hats2, hats3, schal1, schal2, gogs, gogs2, jack, jack2 als .png
+python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, k_hinten, k_hintenbar, k_cool, k_coolbar, hats, hats2, hats3, schal1, schal2, gogs, gogs2, jack, jack2 als .png
 Köpfe: gleiches Raster wie die Vorlage (3 x 2 Zellen), Nullpunkt ist der Hals wie bei den Köpfen in build-art.py.
 Mützen: Nullpunkt ist die Mitte des vorderen Rands, `-back` liegt hinter dem Kopf. Brillen: Nullpunkt zwischen den Augen.
 Wie sie auf jedem Kopf sitzen, steht in FIT in js/wear.js.
@@ -46,14 +46,14 @@ for sheet, kind in (('k_bare', 'bare'), ('k_hat', 'plain'), ('k_gog', 'eyes')):
         if look == 'astro-': unit, neck = U / 1.2, (cx + 911 - 3.7 * U / 1.2, cy + 1304 - 1.3 * U / 1.2)  # ohne Helm so groß wie die anderen
         add(look + kind, a, box, unit, neck)
 
-# von hinten, für Drehungen: rear mit der eigenen Kopfbedeckung, rearbare ohne
-for sheet, kind in (('k_hinten', 'rear'), ('k_hintenbar', 'rearbare')):
+# von hinten, für Drehungen: rear mit der eigenen Kopfbedeckung, rearbare ohne; cool und coolbare grinsen in die Kamera
+for sheet, kind in (('k_hinten', 'rear'), ('k_hintenbar', 'rearbare'), ('k_cool', 'cool'), ('k_coolbar', 'coolbare')):
     a = load(sheet)
     for i, look in enumerate(LOOKS):
         cx, cy = i % 3 * 1664, i // 3 * 1664; cell = a[cy:cy + 1664, cx:cx + 1664]
         ys, xs = np.nonzero(cell[..., 3] > 40); box = (cx + xs.min(), cy + ys.min(), cx + xs.max(), cy + ys.max())
         unit, neck = U, (cx + 832, cy + 1331)
-        if look == 'astro-' and kind == 'rearbare': unit, neck = U / 1.2, (cx + 911 - 3.7 * U / 1.2, cy + 1304 - 1.3 * U / 1.2)
+        if look == 'astro-' and kind in ('rearbare', 'coolbare'): unit, neck = U / 1.2, (cx + 911 - 3.7 * U / 1.2, cy + 1304 - 1.3 * U / 1.2)
         add(look + kind, a, box, unit, neck)
 
 # ---- Mützen ----

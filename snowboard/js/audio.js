@@ -178,6 +178,9 @@ export class Sound {
         else if (e.kind === 'werfer') { this.tone('square', 220, 440, 0.12, 0.14); this.tone('square', 330, 660, 0.12, 0.14, 0.1); }
         else { this.tone('sawtooth', 210, 85, 1, 0.34); this.tone('square', 150, 62, 0.95, 0.16, 0.04); this.burst('lowpass', 700, 1.1, 0.7); }
         break;
+      case 'rescue': this.burst('lowpass', 500, 0.5, 1); this.sweep(200, 3200, 1.1, 0.9); [0, 1, 2, 3].forEach(i => this.tone('triangle', 180 * (1 + i * 0.5), 520 * (1 + i * 0.4), 0.18, 0.2, i * 0.07)); break;
+      case 'item': this.sweep(260, 2600, 1, 0.7); [0, 7, 12].forEach((n, i) => { const f = 660 * 2 ** (n / 12); this.tone('triangle', f, f, 0.16, 0.16, i * 0.07); }); break;
+      case 'cloudOn': this.burst('lowpass', 1100, 0.35, 0.45); this.tone('sine', 520, 780, 0.22, 0.1); break;
       case 'cushion': this.sweep(420, 1500, 0.26, 0.3); this.tone('sine', 260 + 160 * e.weak, 420 + 220 * e.weak, 0.16, 0.12); break;
       case 'gliderEnd': this.sweep(1800, 300, 0.6, 0.4); this.tone('triangle', 660, 330, 0.25, 0.14); break;
       case 'shot': this.sweep(900, 260, 0.3, 0.55); this.tone('square', 190, 70, 0.14, 0.16); break;

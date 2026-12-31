@@ -69,6 +69,7 @@ test('Kleidung passt auf jede Figur, und jedes Bild daraus wird gebraucht', () =
     for (const jacket of ids('jacket')) art.rider(c, POSES.ride, { look: h.look, outfit: { jacket } });
   }
   for (const h of HEROES) for (const hat of [undefined, ids('hat')[1]]) for (let q = 0; q <= 1; q += 0.1) art.rider(c, POSES.twist, { look: h.look, outfit: { hat }, stunt: { id: 'dreher', phase: q } });
+  for (const h of HEROES) for (const hat of ids('hat')) for (const cool of [0.05, 0.35, 0.9]) art.rider(c, POSES.cool, { look: h.look, outfit: { hat }, cool });
   for (const id of [...HEROES.map(h => h.scarf), ...ids('scarf').slice(1)]) art.rider(c, POSES.ride, { scarf: id, tail: art.restTail(id) });
   const hit = new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`));
   for (const [n, s] of Object.entries(WEAR_ATLAS)) if (n.endsWith('-tail')) { // in Scheiben gemalt: zusammen das ganze Bild, nie darüber hinaus

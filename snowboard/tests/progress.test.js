@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from '../js/progress.js';
+import { buyItem, useItem, stockOf, BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from '../js/progress.js';
 import { PETS } from '../js/pets.js';
 import { MAPS } from '../js/maps.js';
 import { WEAR, SLOTS, wearOf } from '../js/wear.js';
@@ -213,4 +213,12 @@ test('Freeride: eigener Rekord nur auf Zeit, Aufgaben und normaler Rekord bleibe
   assert.ok(r.newBest); assert.deepEqual([r.save.bestFree, r.save.best, r.save.coins, r.save.missions, r.save.level], [800, 900, s.coins + 12, s.missions, s.level]);
   writeSave(m, r.save); assert.equal(loadSave(m).bestFree, 800);
   r = finishFree(s, stats({ coins: 5 }), 9999, false); assert.ok(!r.newBest && r.save.bestFree === 500);
+});
+
+test('Items: kaufen auf Vorrat, begrenzt, verbrauchen und sicher speichern', () => {
+  const m = mem(); let s = { ...loadSave(m), coins: 1000 };
+  assert.equal(stockOf(s, 'rettung'), 0); s = buyItem(buyItem(s, 'rettung'), 'rettung'); assert.equal(stockOf(s, 'rettung'), 2); assert.equal(s.coins, 920);
+  writeSave(m, s); assert.equal(stockOf(loadSave(m), 'rettung'), 2); s = useItem(s, 'rettung'); assert.equal(stockOf(s, 'rettung'), 1);
+  for (let i = 0; i < 20; i++) s = buyItem(s, 'magnet'); assert.equal(stockOf(s, 'magnet'), 9);
+  assert.equal(buyItem({ ...s, coins: 5 }, 'startrakete').coins, 5); assert.equal(useItem(s, 'startrakete'), s); assert.equal(buyItem(s, 'gibtsnicht'), s);
 });

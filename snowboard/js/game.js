@@ -85,7 +85,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, free = null, map = free ? 'park' : 'berg' } = {}) {
+  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, rescue = false, free = null, map = free ? 'park' : 'berg' } = {}) {
     this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power);
     // Freeride: free = { time: Sekunden oder Infinity }. Keine Lawine, kein Aus; es zählen nur die Tricks.
     this.free = free; this.recent = [];
@@ -95,7 +95,7 @@ export class Game {
     this.time = 0;
     this.trickPoints = 0;
     this.mult = 1;
-    this.comboTime = 0;
+    this.comboTime = 0; this.rescue = rescue && !free; this.magnet = false; this.safeUntil = 0; // Items: Rettungssprung dabei, Magnet an, bis wann Abgründe nichts tun
     this.boost = 0;
     this.ability = power;
     this.strength = power && powerAt(power, level);
@@ -433,7 +433,7 @@ export class Game {
       let x = r.x, y = r.y, vy = -DROP;
       for (let i = 0; i < 900 && y < this.line(x).y; i++) { vy = Math.min(SKY.vmax, vy + SKY.g / 30); x += vx / 30; y += vy / 30; w.ensure(x + 1500); }
       const free = (list, a, b) => !(list ?? []).some(o => near(o, x - a, x + b));
-      if (free(w.gaps, 250, 1200) && free(w.rocks, 80, 650) && free(w.rails, 120, 420) && free(w.decks, 200, 900) && free(w.towers, 300, 700) && free(w.leaps, 500, 900) && free(w.huts, 250, 400) && free(w.plunges, r.x > x ? 0 : x - r.x, 1200)) return vx;
+      if (free(w.gaps, 250, 1200) && free(w.rocks, 80, 650) && free(w.rails, 120, 420) && free(w.decks, 200, 900) && free(w.towers, 300, 700) && free(w.banks, 300, 700) && free(w.leaps, 500, 900) && free(w.huts, 250, 400) && free(w.plunges, r.x > x ? 0 : x - r.x, 1200)) return vx;
     }
     return null;
   }
@@ -457,6 +457,28 @@ export class Game {
     }
     if (kind === 'mond' && r.state !== 'crash') this.moonJump();
     return true;
+  }
+
+  /** Am Start angetipptes Item. true, wenn es wirkt. */
+  startItem(id) {
+    if (this.over || this.free) return false;
+    if (id === 'magnet') { if (this.magnet) return false; this.magnet = true; }
+    else if (id === 'startrakete') {
+      if (this.active || this.rider.plunge) return false;
+      this.active = { kind: 'rakete', left: 4, time: 4, next: 0.15 }; this.slack = Math.max(this.slack, 1900);
+      if (this.rider.state === 'crash') this.rider.crashTime = 0;
+    } else return false;
+    this.emit('item', { id }); return true;
+  }
+
+  /** Rettungssprung: Die Lawine war schon da, jetzt geht es in hohem Bogen davon. */
+  leapFree() {
+    const r = this.rider;
+    this.rescue = false; if (r.state === 'grind') this.endGrind();
+    r.stunt = null; r.next = null; r.done = []; this.takeOff();
+    Object.assign(r, { floor: null, jumped: true, ghost: true, crashTime: 0, angle: 0, spin: 0, rot: 0, flips: 0, airTime: 0, invuln: 3, vx: 980, speed: 980, vy: this.line(r.x).k * 980 - 1150 });
+    this.safeUntil = this.time + 6; this.avalanche.x = r.x - 1900; this.slack = 2300; this.boost = Math.max(this.boost, 2);
+    this.emit('rescue');
   }
 
   moonJump() {
@@ -601,7 +623,7 @@ export class Game {
       const vy = r.y < l.y - 280 ? -LEAP.vy * 0.75 : -LEAP.vy; this.takeOff(); // wer schon hoch fliegt, braucht weniger
       if (r.state === 'air' && r.crashTime > 0) { r.crashTime = 0; r.angle = 0; r.invuln = Math.max(r.invuln, 1.2); }
       r.vy = Math.min(r.vy, vy * (this.free ? FREE.leap : 1)); r.vx = Math.max(r.vx, LEAP.vx); r.speed = Math.max(r.speed, r.vx); r.jumped = true; r.ghost = false;
-      this.emit('leap');
+      this.emit('leap', { cloud: !!l.cloud });
     }
   }
 
@@ -633,7 +655,7 @@ export class Game {
   jump() {
     const r = this.rider;
     if (r.state === 'grind') { r.leap = !!r.rail.secret && r.x > r.rail.x1 - 190; this.endGrind(); }
-    r.vy = Math.min(r.vy, 220) - JUMP * (this.free ? FREE.jump : 1) * this.mod('jump') * (this.active?.kind === 'mond' ? 1.1 : 1);
+    r.vy = Math.min(r.vy, 220) - JUMP * (r.floor?.tower.cloud ? (this.free ? 0.5 : 0.72) : this.free ? FREE.jump : 1) * this.mod('jump') * (this.active?.kind === 'mond' ? 1.1 : 1);
     this.takeOff();
     r.jumped = true;
     this.buffer = 0;
@@ -710,9 +732,18 @@ export class Game {
     return best;
   }
 
+  /** Eine Wolke trägt und gibt Schwung; über die letzte hinaus gibt es eine Belohnung. */
+  surf(f) {
+    const t = f.tower; this.rider.speed = Math.min(this.rider.speed, 720); this.boost = Math.max(this.boost, 0.7); this.emit('cloudOn');
+    if (!f.last || t.done) return;
+    t.done = true; this.stats.coins += 10; this.boost = Math.min(4, this.boost + 1); this.emit('boost', { flips: 0 });
+    this.trick('Wolken-Surfer', 250); this.emit('cloudDone', { coins: 10 });
+  }
+
   /** Hochweg: Ankommen, und Belohnung, wer bis zum Ende oben bleibt. */
   reach(f) {
     const t = f.tower;
+    if (t.cloud) return this.surf(f);
     if (!t.up) { t.up = true; this.emit('towerUp'); }
     if (f.top && !t.bonus) { t.bonus = true; this.emit('towerTop'); }
     if (!f.last || t.done) return;
@@ -724,6 +755,7 @@ export class Game {
   stepGround(dt) {
     const r = this.rider, w = this;
     const th = this.accelerate(w.slopeAt(r.x), dt);
+    if (r.floor?.tower.cloud && r.speed > 740) { r.speed = 740; r.vx = 740 * Math.cos(th); r.vy = 740 * Math.sin(th); } // weiche Wolken bremsen
     if ((r.speed < 650 || this.ability !== 'rakete') && !CARRIES.includes(this.active?.kind)) r.rocketed = false;
     if (!this.active) this.spent = false;
     r.angle += wrap(th - r.angle) * Math.min(1, dt * 22);
@@ -896,6 +928,7 @@ export class Game {
     this.settle();
     if (this.free && mix > 1) { this.stats.combos++; this.trick(`${mix}er-Kombi`, 150 * (mix - 1) + (clean ? 50 : 0), clean); }
     if (r.airTime > HEAVY) r.heavy = this.time + 0.45;
+    if (!onRail && (mix > 1 || flips > 1 || (r.airTime > 2.6 && mix > 0))) this.emit('cool');
     this.emit('land', { impact, clean, flips, onRail });
     r.angle = th + wrap(r.angle - th);
     r.rot = 0; r.flips = 0; r.spin = 0;
@@ -977,10 +1010,10 @@ export class Game {
     gap.counted = true; // auch mit Rettung nicht überquert
     if (gap.secret) { this.pending = 'berg'; return; }
     // Raketentempo trägt weiter, als man sehen kann. Dafür soll niemand verlieren.
-    const saved = !r.mount && !r.rocketed && this.pet === 'rentier' && !this.petSaved;
+    const saved = !r.mount && !r.rocketed && (this.time < this.safeUntil || (this.pet === 'rentier' && !this.petSaved));
     if (!r.mount && !r.rocketed && !saved && !this.free) return this.end('gap');
     if (this.free && !saved) { this.mult = 1; this.comboTime = 0; }
-    if (saved) { this.petSaved = true; this.emit('petHelp'); }
+    if (saved && this.time >= this.safeUntil) { this.petSaved = true; this.emit('petHelp'); }
     r.rocketed = false;
     const kind = r.mount, T = 1.1, tx = gap.x1 + 110;
     this.world.ensure(tx + 200);
@@ -1026,7 +1059,7 @@ export class Game {
   touchObjects(dt) {
     if (this.pet) this.stepPet(dt);
     const r = this.rider, w = this.world, cy = r.y - 26;
-    const pull = { rakete: 170, schirm: 260, mond: 110 }[this.active?.kind] ?? (r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
+    const pull = { rakete: 170, schirm: 260, mond: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {
       if (c.x > r.x + 300) break;
       if (c.taken) continue;
@@ -1078,11 +1111,11 @@ export class Game {
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
     a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
-    if (this.world.hangs?.some(h => r.x > h.x0 && r.x < h.x1)) a.speed = Math.min(a.speed, r.vx); // am Steilhang geht es eher hinab als voran: dort holt sie nicht auf
+    if ([...(this.world.hangs ?? []), ...(this.world.banks ?? [])].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
     a.x += a.speed * dt;
     if (r.plunge) a.x = Math.min(a.x, r.x - 700);
     if (this.above) a.x = Math.min(a.x, r.x - CAVE_LEAD);
-    if (r.x - a.x < 30) this.end('avalanche');
+    if (r.x - a.x < 30) { if (this.rescue) this.leapFree(); else this.end('avalanche'); }
   }
 
   end(reason) {

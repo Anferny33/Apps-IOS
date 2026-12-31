@@ -8,7 +8,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs'];
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
@@ -50,6 +50,7 @@ export class World {
     this.deckLuck = createRng(seed * 17 + 3);
     this.nextHutX = course.huts ? 12000 + this.deckLuck() * 6000 : Infinity;
     this.nextPlungeX = course.plunge ? 28000 + this.deckLuck() * 16000 : Infinity;
+    this.nextCloudX = course.hang || course.free ? 14000 + this.deckLuck() * 7000 : Infinity;
     this.nextTowerX = course.tower ? 7500 + this.deckLuck() * 2500 : Infinity;
     this.nextCanyonX = course.canyon ? 14000 + this.deckLuck() * 5000 : Infinity;
     this.nextDeckX = course.deck ? 10000 + this.deckLuck() * 3000 : Infinity;
@@ -160,7 +161,7 @@ export class World {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextSecretX && x - this.lastFlight > 6500) { this.nextSecretX = Infinity; return 'secretSegment'; }
     if (x > this.quiet && x - this.lastFlight > 6500) { // Besonderes: was am längsten überfällig ist; danach erst einmal normale Piste
-      const due = [['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1]).sort((a, b) => a[1] - b[1])[0];
+      const due = [['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1]).sort((a, b) => a[1] - b[1])[0];
       if (due) return `${due[0]}Segment`;
     }
     if (x > this.nextHangX && x - this.lastFlight > 6500) return 'hangSegment';
@@ -380,7 +381,7 @@ export class World {
     this.emit(300, 0.4); this.emit(260, 0.3);
     const x = this.endX, y = this.h; this.warn(x - 330);
     this.h = y + PLUNGE.depth; this.s = 0.34; // der nächste Punkt liegt schon unten
-    this.emit(5200, 0.34);
+    this.emit(6200, 0.34);
     const p = { x, y, foot: this.groundAt(x + 20), done: false }; this.plunges.push(p);
     for (let i = 0; i < 70; i++) { // Münzketten auf der Fallbahn, immer sechs mit einer Lücke
       const t = 0.35 + i * 0.062, cx = x + PLUNGE.vx * t, cy = y + plunged(t) - 26;
@@ -389,6 +390,25 @@ export class World {
     this.coins.sort((a, b) => a.x - b.x);
     this.lastLip = x + 3400;
     this.nextPlungeX = this.endX + (42000 + this.deckLuck() * 22000) * this.gap('plunge'); this.rest();
+  }
+
+  /** Wolken-Surfen: Die Rampe wirft jeden hinauf, dann geht es über weiche Wolken mit kurzen Sprüngen dazwischen. Darunter bleibt die Piste frei. */
+  cloudSegment() {
+    this.emit(420, 0.7); this.emit(250, -0.34); this.emit(40, this.s);
+    const x = this.endX, y = this.h, k = 0.3, bank = { x0: x, x1: 0, cloud: true, done: false, told: false };
+    this.leaps.push({ x: x - 12, y, done: false, cloud: true }); this.lastLip = x; this.s = 0.6; this.emit(320, 0.36);
+    const list = [], add = (x0, y0, len) => { const f = { x0, y0, x1: x0 + len, y1: y0 + k * len, tower: bank }; list.push(f); return f; };
+    let p = add(x + 400, y - 250, 1350);
+    for (const [gap, len] of [[190, 760], [200, 720], [200, 800]]) p = add(p.x1 + gap, p.y1 + k * gap + 30, len);
+    p.last = true; bank.x1 = p.x1;
+    while (this.endX < p.x1 + 200) { this.emit(this.range(260, 320), this.range(0.4, 0.46)); this.emit(this.range(220, 260), this.range(0.27, 0.32)); }
+    this.lastLip = p.x1 + 500; this.emit(1000, 0.36);
+    for (const f of list) { // Münzen in kleinen Bögen auf den Wolken und über den Lücken
+      for (let q = f.x0 + (f === list[0] ? 700 : 110), i = 0; q < f.x1 - 50; q += 52, i++) this.addCoin(q, f.y0 + k * (q - f.x0) - 30 - Math.abs(Math.sin(i * 0.52)) * 46);
+      if (!f.last) this.coinArc(f.x1 - 40, f.y1, k, 5, 540, 0.75);
+    }
+    this.floors.push(...list); this.floors.sort((a, c) => a.x0 - c.x0); this.banks.push(bank);
+    this.nextCloudX = this.endX + 24000 + this.deckLuck() * 9000; this.rest();
   }
 
   /** Steilhang: hinter einer Kuppe fällt die Piste lange steil ab. Wer an der Kuppe springt, segelt drei bis vier Sekunden mit dem Hang. */
@@ -403,7 +423,7 @@ export class World {
       for (let i = 0; i < 10; i++) this.addCoin(cx + Math.cos(i * Math.PI / 5) * 58, cy + Math.sin(i * Math.PI / 5) * 58);
     }
     for (let i = 0; i < 9; i++) this.addCoin(x1 - 1100 + i * 40, this.groundAt(x1 - 1100 + i * 40) - 26); // unten am Hang für alle anderen
-    this.nextHangX = x1 + this.range(8500, 12000); this.lastLip = x1; this.emit(700, 0.32); // unten ist man schnell: erst einmal freie Bahn
+    this.nextHangX = x1 + this.range(14000, 19000); this.lastLip = x1; this.emit(700, 0.32); // unten ist man schnell: erst einmal freie Bahn
   }
 
   /**
@@ -604,7 +624,7 @@ export class World {
     const added = [], wide = this.course.spacing ?? 1;
     for (let x = from + this.range(20, 120); x < this.endX - 10; x += this.range(50, 260) * wide) {
       const y = this.groundAt(x);
-      if (y == null || Math.abs(this.slopeAt(x)) > 0.6 || this.decks.some(d => (x > d.x0 - 60 && x < d.lake + 60) || Math.abs(x - d.x1) < 170) || this.huts.some(h => Math.abs(x - h.x) < 230) || this.plunges.some(p => Math.abs(x - p.x) < 200) || this.towers.some(t => x > t.x0 - 60 && x < t.x1 + 60) || this.leaps.some(l => x > l.x - 420 && x < l.x + 30)) continue;
+      if (y == null || Math.abs(this.slopeAt(x)) > 0.6 || this.decks.some(d => (x > d.x0 - 60 && x < d.lake + 60) || Math.abs(x - d.x1) < 170) || this.huts.some(h => Math.abs(x - h.x) < 230) || this.plunges.some(p => Math.abs(x - p.x) < 200) || [...this.towers, ...this.banks].some(t => x > t.x0 - 60 && x < t.x1 + 60) || this.leaps.some(l => x > l.x - 420 && x < l.x + 30)) continue;
       const near = o => Math.abs(o.x - x) < 90;
       if (this.mounts.some(near) || this.vents.some(near) || this.decor.some(d => d.kind === 'warning' && Math.abs(d.x - x) < 50)) continue;
       const r = this.rng();
