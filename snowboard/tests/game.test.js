@@ -10,7 +10,7 @@ const DT = 1 / 120;
 /** Gerader Hang ohne Hindernisse, in den Tests einzelne Dinge gesetzt werden. */
 function slopeWorld(extra = {}) {
   const w = {
-    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [], obelisks: [], decks: [], leaps: [],
+    rocks: [], rails: [], coins: [], mounts: [], gaps: [], decor: [], vents: [], shows: [], obelisks: [], decks: [], leaps: [], floors: [], towers: [],
     lakeAt() { return null; },
     ensure() {}, trim() {},
     gapAt(x) { return this.gaps.find(g => x > g.x0 && x < g.x1) ?? null; },
@@ -785,7 +785,8 @@ test('Zweite Ebene: Wer über die brüchige Stelle fährt, bricht ein und kommt 
     assert.ok(ev.findIndex(e => e.type === 'crack') < ev.findIndex(e => e.type === 'breakIn'), at);
     assert.equal(g.stats.caves, 1, at); assert.ok(!g.over && g.above === null, `${at}: ${g.overReason}`);
     assert.ok(Math.abs(g.rider.x - (o.lift || o.x1)) < 40, at);
-    run(g, 1.4); assert.ok(g.rider.y <= g.line(g.rider.x).y + 1 && !g.over, `${at}: im Boden`);
+    if (!o.lift) assert.ok(Math.abs(g.rider.y - g.world.groundAt(g.rider.x)) < 12 || g.rider.state === 'air', `${at}: springt am Ausgang`);
+    run(g, 0.9, y => { if (!y.rider.ghost) assert.ok(y.rider.y <= y.line(y.rider.x).y + 1 && y.line(y.rider.x).y - y.rider.y < (o.lift ? 700 : 190), `${at}: ${y.line(y.rider.x).y - y.rider.y}`); }); assert.ok(!g.over, at);
   }
 });
 
@@ -812,4 +813,22 @@ test('Große Schlucht: Die Rampe trägt jeden hinüber, langsam, schnell oder ge
     assert.ok(has(ev, 'leap') && !g.over && g.rider.x > gap.x1, `${id} ${seed} ${speed} ${state}`);
     assert.ok(g.time - from > 1.3, `${id}: nur ${(g.time - from).toFixed(2)} s in der Luft`);
   }
+});
+
+test('Hochweg: Mit Springen kommt man hinauf und bis ans Ende, ohne bleibt man auf der Piste', () => {
+  for (const { id } of MAPS) for (let seed = 1; seed <= 3; seed++) {
+    const { g, o } = before('towers', id, seed, 120), at = `${id} ${seed}`;
+    const ev = run(g, 14, y => { const r = y.rider, f = r.floor; if (r.state === 'ground' && ((!f && o.x0 > r.x && o.x0 - r.x < 25) || (f && f.x1 - r.x < 40))) { y.press(); y.release(); } return o.done; });
+    assert.ok(has(ev, 'towerUp') && has(ev, 'towerDone') && !has(ev, 'crash'), at); assert.equal(g.stats.towers, 1);
+    run(g, 2.5); assert.ok(g.rider.floor === null && !g.over, at);
+    const low = before('towers', id, seed, 120); const e2 = run(low.g, 3); assert.ok(!has(e2, 'towerUp') && low.g.rider.x > low.o.x0, at);
+  }
+});
+
+test('Hochweg: Wer danebentritt oder stürzt, landet auf der Piste und fährt weiter', () => {
+  const { g, o } = before('towers', 'berg', 2, 120);
+  run(g, 5, y => { if (y.rider.state === 'ground' && !y.rider.floor && o.x0 - y.rider.x > 0 && o.x0 - y.rider.x < 25) { y.press(); y.release(); } return y.rider.floor; });
+  assert.ok(g.rider.floor); run(g, 4, y => y.rider.state === 'ground' && !y.rider.floor); assert.ok(!g.rider.floor && !g.over && g.rider.y === g.world.groundAt(g.rider.x));
+  const h = before('towers', 'berg', 2, 120); run(h.g, 5, y => { if (y.rider.state === 'ground' && !y.rider.floor && h.o.x0 - y.rider.x > 0 && h.o.x0 - y.rider.x < 25) { y.press(); y.release(); } return y.rider.floor; });
+  h.g.bail(); run(h.g, 5, y => y.rider.state === 'ground'); assert.equal(h.g.rider.state, 'ground'); assert.ok(!h.g.over);
 });

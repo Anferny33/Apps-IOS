@@ -91,6 +91,9 @@ export class Renderer {
     if (e.type === 'secret') say(`${SECRETS[e.kind].name}!`, 'Geheimer Ort entdeckt', '#ffe066');
     if (e.type === 'showStart') { say('Paradestrecke!', e.used ? `${e.name} hält länger` : `${e.name} ist bereit`, '#ffe066'); this.turbo = Math.max(this.turbo, 0.6); for (let i = 0; i < 18; i++) this.add(e.x, e.y, Math.cos(i / 18 * TAU) * 260 + game.rider.vx * 0.7, Math.sin(i / 18 * TAU) * 260, 0.6, 3 + Math.random() * 2, i % 2 ? '#ffe066' : '#ffffff', 200); }
     if (e.type === 'deckAhead' && e.first) say(this.look.deck.warn, 'Drüberspringen oder einbrechen', '#8df0ff');
+    if (e.type === 'towerAhead' && e.first) say(this.look.tower + '!', 'An der Schanze springen führt hinauf', '#8df0ff');
+    if (e.type === 'towerTop') say('Ganz oben!', 'Bonusweg voller Münzen', '#ffe066');
+    if (e.type === 'towerDone') { say('Hochweg geschafft!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 20; i++) this.add(e.x, e.y - 40, (Math.random() - 0.3) * 420 + game.rider.vx * 0.6, -100 - Math.random() * 300, 0.8, 2.5 + Math.random() * 2.5, ['#ffd94f', '#ffffff', '#8df0ff'][i % 3], 460); }
     if (e.type === 'crack') { this.shake = Math.max(this.shake, 0.22); this.shards(e.x, e.y, 6, 160); }
     if (e.type === 'breakIn') { this.shake = 0.7; this.shards(e.x + 40, e.y + 20, 34, 420); say(this.look.deck.enter, 'Viele Münzen, aber eng', '#ffe066'); }
     if (e.type === 'climbOut') this.turbo = 1;
@@ -139,6 +142,7 @@ export class Renderer {
     this.terrain(w, pal, cx, viewW, cy, viewH);
     this.objects(w, pal, cx, viewW);
     this.ramps(w, cx, viewW);
+    this.high(w, cx, viewW);
     this.decks(w, pal, cx, viewW, cy, viewH);
     this.updateTrails(game, dt, board.colors);
     this.roar(r, dt);
@@ -203,6 +207,9 @@ export class Renderer {
     // Nahe einer Höhle weiter weg und tiefer schauen, damit beide Ebenen ins Bild passen
     const deck = !game.hidden && mode !== 'menu' && r.mount !== 'glider' && game.surface.decks.find(d => r.x > d.x0 - 450 && r.x < d.x1 - (d.lift ? 0 : 250));
     if (deck) wantH = game.above ? 560 : Math.max(wantH, 610);
+    // Vor dem Hochweg den Blick nach oben öffnen
+    const tower = !deck && !game.hidden && mode !== 'menu' && r.mount !== 'glider' && !r.floor && game.world.towers.find(t => r.x > t.x0 - 480 && r.x < t.x1 - 300);
+    if (tower) wantH = Math.max(wantH, 600);
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y, dip: 0 };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(high ? 5 : 2.6));
@@ -212,7 +219,7 @@ export class Renderer {
     cam.focus += (focus - cam.focus) * ease(11);
     cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.3);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
-    cam.dip = lerp(cam.dip, deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : 0, ease(3));
+    cam.dip = lerp(cam.dip, deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : 0, ease(3));
     cam.y = cam.focus - cam.viewH * ((mode === 'menu' ? 0.62 : 0.5) - cam.dip);
     if (cam.dip) cam.y = clamp(cam.y, r.y - cam.viewH * 0.84, r.y - cam.viewH * 0.2);
   }
@@ -424,7 +431,7 @@ export class Renderer {
   /** Absprungrampen: leuchtende Pfeile auf dem Schnee und zwei Fahnen am Rand. */
   ramps(w, cx, vw) {
     const c = this.c;
-    for (const l of w.leaps) {
+    for (const l of [...w.leaps, ...w.towers.map(t => ({ x: t.x0 }))]) {
       if (l.x < cx - 260 || l.x - 300 > cx + vw) continue;
       for (let i = 0; i < 4; i++) {
         const x = l.x - 30 - i * 58, y = w.groundAt(x); if (y == null) continue;
@@ -433,6 +440,23 @@ export class Renderer {
       }
       c.globalAlpha = 1;
     }
+  }
+
+  /** Hochweg: Stützen, dann die Plattformen mit ihren Münzen. */
+  high(w, cx, vw) {
+    const c = this.c, list = w.floors.filter(f => f.x1 > cx - 60 && f.x0 < cx + vw + 60), y = (f, x) => f.y0 + (f.y1 - f.y0) * (x - f.x0) / (f.x1 - f.x0);
+    for (const f of list) {
+      const n = Math.max(2, Math.round((f.x1 - f.x0) / 330));
+      for (let i = 0; i < n; i++) {
+        const x = f.x0 + 70 + (f.x1 - f.x0 - 140) * i / (n - 1), base = f.top ? w.floors.find(o => !o.top && x > o.x0 && x < o.x1) : null;
+        if (f.top && !base) continue; // über einer Lücke steht nichts
+        const foot = base ? y(base, x) + 4 : (w.groundAt(x) ?? y(f, x)) + 13;
+        this.at(x, y(f, x) + 14, () => art.post(c, foot - y(f, x) - 14));
+        if (!base) this.at(x, foot - 13, () => { c.fillStyle = this.look.edge[1]; c.beginPath(); c.moveTo(-40, 6); c.quadraticCurveTo(-20, -9, 0, -8); c.quadraticCurveTo(22, -9, 42, 6); c.lineTo(42, 19); c.lineTo(-40, 19); c.fill(); }, Math.atan(w.slopeAt(x)));
+      }
+    }
+    for (const f of list) this.at(f.x0, f.y0, () => art.beam(c, Math.hypot(f.x1 - f.x0, f.y1 - f.y0)), Math.atan((f.y1 - f.y0) / (f.x1 - f.x0)));
+    if (list.length) for (const o of w.coins) if (!o.taken && o.x > cx - 40 && o.x < cx + vw + 40) this.at(o.x, o.y, () => art.coin(c, this.t * 4 + o.x * 0.01));
   }
 
   /** Zweite Ebene: die Höhle unter der Piste, ihre Decke mit den brüchigen Stellen und alles, was darin liegt. */
@@ -517,7 +541,7 @@ export class Renderer {
   updateTrails(game, dt, colors) {
     const r = game.rider, tr = this.trail;
     const on = r.state === 'ground' || r.state === 'crash';
-    if (on && dt) tr.push({ x: r.x - 8, y: r.y - 3 }); else if (tr.length && tr[tr.length - 1]) tr.push(null);
+    if (on && dt && !r.floor) tr.push({ x: r.x - 8, y: r.y - 3 }); else if (tr.length && tr[tr.length - 1]) tr.push(null);
     while (tr.length > 260) tr.shift();
     if (on && dt && r.speed > 200 && Math.random() < r.speed / 900) {
       this.add(r.x - (r.mount === 'duck' ? 48 : 26), r.y - 2, r.vx * 0.35 - Math.random() * 90, r.vy * 0.3 - 40 - Math.random() * 110, 0.3 + Math.random() * 0.35, 2 + Math.random() * 5, 'snow', 420);
@@ -577,8 +601,8 @@ export class Renderer {
     this.recoil = Math.max(0, this.recoil - dt * 5);
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet
-    const ground = game.world.groundAt(r.x);
-    if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.world.slopeAt(r.x))); }
+    const ground = game.under(r.x, r.y);
+    if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
     if (r.invuln > 0 && !r.mount && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt);
     const pivot = big ? 40 : 28;

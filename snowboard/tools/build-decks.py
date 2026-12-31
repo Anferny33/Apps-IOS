@@ -23,3 +23,12 @@ for name, (slab, thin, spike) in PARTS.items():
     im.save(OUT / f'deck-{name}.webp', quality=84, method=6)
     Image.open(SRC / f'e_{name}.png').convert('RGB').resize((1500, 643), Image.LANCZOS).save(OUT / f'ebene-{name}.webp', quality=78, method=6)
     print(name, *[(OUT / f'{k}-{name}.webp').stat().st_size // 1024 for k in ('deck', 'ebene')], 'KB')
+
+# Hochweg: hoch-<map>.webp mit Balken (5 Bildpunkte je Einheit) und Stütze (4 je Einheit), Maße als HIGH in js/art.js
+if (SRC / 'hoch.png').exists():
+    high = Image.open(SRC / 'hoch.png').convert('RGBA')
+    for name, beam, post in (('berg', (206, 316, 2492, 822), (2610, 304, 3270, 3030)), ('vulkan', (206, 1088, 2492, 1594), (3340, 328, 3756, 3030)),
+                             ('wueste', (206, 1866, 2492, 2372), (3844, 332, 4324, 3030)), ('stadt', (206, 2636, 2492, 3142), (4420, 332, 4828, 3030))):
+        im = Image.new('RGBA', (1330, 1420)); im.paste(high.crop(beam).resize((950, 210), Image.LANCZOS), (0, 0))
+        part = high.crop(post); w = round(part.width * 1420 / part.height); im.paste(part.resize((w, 1420), Image.LANCZOS), (960 + (370 - w) // 2, 0))
+        im.save(OUT / f'hoch-{name}.webp', quality=84, method=6); print('hoch', name, (OUT / f'hoch-{name}.webp').stat().st_size // 1024, 'KB')

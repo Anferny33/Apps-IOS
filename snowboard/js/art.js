@@ -25,7 +25,7 @@ export async function loadArt({ id, look }) {
   const [sprites, wear, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), ...names.map(n => fetchImage(pre + n))]);
   return () => {
     for (const n of Object.keys(images)) delete images[n];
-    for (const [k, n] of [['ebene', `ebene-${id}`], ['deck', `deck-${id}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
+    for (const [k, n] of [['ebene', `ebene-${id}`], ['deck', `deck-${id}`], ['high', `hoch-${id}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     fetchImage(`secret-${id}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
     images.sprites = sprites; images.wear = wear; names.forEach((n, i) => { images[n] = loaded[i]; });
     useTheme(id, look);
@@ -48,6 +48,19 @@ export function sprite(c, name, sx = 1, sy = sx) {
 /** Teile der zweiten Ebene (tools/build-decks.py): Ausschnitt im Bild und Größe in Spieleinheiten. */
 export const DECK = { slab: [0, 0, 1080, 270], thin: [0, 290, 760, 280], spike: [1100, 0, 760, 640] };
 export function deckPart(c, name, x, y, w, h) { if (images.deck) c.drawImage(images.deck, ...DECK[name], x, y, w, h); }
+
+/** Teile des Hochwegs: Balken (190 x 42 Einheiten, wiederholbar) und Stütze (92 x 355). */
+export const HIGH = { beam: [0, 0, 950, 210], post: [960, 0, 370, 1420] };
+/** Plattform der Länge len ab dem Nullpunkt; die Oberkante liegt auf y = 0. */
+export function beam(c, len) {
+  const im = images.high; if (!im) return;
+  for (let x = 0; x < len; x += 190) { const w = Math.min(190, len - x); c.drawImage(im, 0, 0, w * 5, 210, x, -7, w + 0.6, 42); }
+}
+/** Stütze von der Plattform bis zum Boden, h Einheiten lang. */
+export function post(c, h) {
+  const im = images.high; if (!im) return;
+  const part = Math.min(1, h / 355), [x, y, w, H] = HIGH.post; c.drawImage(im, x, y, w, H * part, -46, 0, 92, h);
+}
 
 /** Weicher Schatten auf dem Schnee. */
 export function shadow(c, x, y, rx, a = 0.22) {

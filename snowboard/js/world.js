@@ -8,7 +8,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps'];
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers'];
 /** Absprungrampe vor einer großen Schlucht: Mindesttempo und Schwung nach oben. */
 export const LEAP = { vx: 660, vy: 960 };
 /** Zweite Ebene: Tiefe der Höhle unter der Piste, Dicke ihrer Decke. */
@@ -37,6 +37,7 @@ export class World {
     const luck = createRng(seed * 31 + 7);
     this.nextSecretX = course.secret && luck() < 0.7 ? 20000 + luck() * 20000 : Infinity;
     this.deckLuck = createRng(seed * 17 + 3);
+    this.nextTowerX = course.tower ? 7500 + this.deckLuck() * 2500 : Infinity;
     this.nextCanyonX = course.canyon ? 14000 + this.deckLuck() * 5000 : Infinity;
     this.nextDeckX = course.deck ? 10000 + this.deckLuck() * 3000 : Infinity;
     this.rng = createRng(seed);
@@ -142,6 +143,7 @@ export class World {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextSecretX && x - this.lastFlight > 6500) { this.nextSecretX = Infinity; return 'secretSegment'; }
     if (x > this.nextShowX && x - this.lastFlight > 6500) return 'showSegment';
+    if (x > this.nextTowerX && x - this.lastFlight > 6500) return 'towerSegment';
     if (x > this.nextCanyonX && x - this.lastFlight > 6500) return 'canyonSegment';
     if (x > this.nextDeckX && x - this.lastFlight > 6500) return 'deckSegment';
     if (x > this.nextMountX) return 'mountSegment';
@@ -293,7 +295,7 @@ export class World {
     if (lift) { this.emit(1700, 0.36); deck.lift = deck.x1; }
     deck.below = new Below(deck, this, hard);
     if (!lift) {
-      const y = deck.below.groundAt(deck.x1);
+      const y = deck.below.groundAt(deck.x1 + STEP) - 0.32 * STEP;
       this.coinArc(this.endX, this.h, 0.32, 9, 0, 0.85);
       this.h = y; this.s = 0.32; // die Klippe: der nächste Punkt liegt schon unten
       this.emit(900, 0.36);
@@ -302,6 +304,37 @@ export class World {
     this.decks.push(deck);
     this.nextDeckX = this.endX + 21000 + this.deckLuck() * 6000;
     for (const k of ['nextMountX', 'nextDuckX', 'nextShowX']) this[k] = Math.max(this[k], this.endX + 900);
+    this.nextGliderX = Math.max(this.nextGliderX, this.endX + 1500);
+  }
+
+  /**
+   * Hochweg: vier Plattformen über der Piste, erreichbar mit einem Sprung an der Schanze. Dazwischen Lücken;
+   * wer danebentritt, landet auf der Piste. Über der zweiten liegt ein kurzer Bonusweg (top).
+   */
+  towerSegment() {
+    this.emit(280, 0.55); this.emit(200, -0.22); this.emit(40, this.s);
+    const lip = this.endX, y = this.h, tower = { x0: lip, x1: 0, told: false, done: false };
+    this.lastLip = lip; this.s = 0.6; this.emit(320, 0.38);
+    const k = 0.31, floors = [];
+    const add = (x0, y0, len, more = {}) => { const f = { x0, y0, x1: x0 + len, y1: y0 + k * len, tower, ...more }; floors.push(f); return f; };
+    let p = add(lip + 190, y - 88, 760);
+    for (const [gap, len] of [[180, 900], [190, 800], [200, 760]]) p = add(p.x1 + gap, p.y1 + k * gap + 36, len);
+    p.last = true; tower.x1 = p.x1;
+    const b = floors[1]; add(b.x0 + 330, b.y0 + k * 330 - 88, 620, { top: true });
+    while (this.endX < p.x1 + 200) { this.emit(this.range(260, 320), this.range(0.42, 0.48)); this.emit(this.range(220, 260), this.range(0.26, 0.31)); }
+    this.lastLip = p.x1 + 500; this.emit(900, 0.36);
+    // Münzen: ein Bogen zeigt den Sprung hinauf, dann der Weg oben, der Bonusweg in zwei Reihen und der Schlusssprung
+    this.coinArc(lip, y, -0.2, 7, 540, 0.8);
+    for (const f of floors) {
+      const at = x => f.y0 + k * (x - f.x0);
+      for (let x = f.x0 + (f === floors[0] ? 330 : 120); x < f.x1 - 60; x += f.top ? 42 : 62) { this.addCoin(x, at(x) - 28); if (f.top) this.addCoin(x + 20, at(x) - 62); }
+      if (!f.top && !f.last) this.coinArc(f.x1 - 40, at(f.x1 - 40), k, 5, 540, 0.75);
+    }
+    this.coinArc(p.x1, p.y1, k, 10, 540, 1.25);
+    this.addRock(floors[2].x0 + 330);
+    floors.sort((a, c) => a.x0 - c.x0); this.floors.push(...floors); this.towers.push(tower);
+    this.nextTowerX = this.endX + 23000 + this.deckLuck() * 6000;
+    for (const n of ['nextMountX', 'nextDuckX', 'nextShowX', 'nextDeckX', 'nextCanyonX']) this[n] = Math.max(this[n], this.endX + 1500);
     this.nextGliderX = Math.max(this.nextGliderX, this.endX + 1500);
   }
 
@@ -474,7 +507,7 @@ export class World {
     const added = [], wide = this.course.spacing ?? 1;
     for (let x = from + this.range(20, 120); x < this.endX - 10; x += this.range(50, 260) * wide) {
       const y = this.groundAt(x);
-      if (y == null || Math.abs(this.slopeAt(x)) > 0.6 || this.decks.some(d => (x > d.x0 - 60 && x < d.lake + 60) || Math.abs(x - d.x1) < 170) || this.leaps.some(l => x > l.x - 420 && x < l.x + 30)) continue;
+      if (y == null || Math.abs(this.slopeAt(x)) > 0.6 || this.decks.some(d => (x > d.x0 - 60 && x < d.lake + 60) || Math.abs(x - d.x1) < 170) || this.towers.some(t => x > t.x0 - 60 && x < t.x1 + 60) || this.leaps.some(l => x > l.x - 420 && x < l.x + 30)) continue;
       const near = o => Math.abs(o.x - x) < 90;
       if (this.mounts.some(near) || this.vents.some(near) || this.decor.some(d => d.kind === 'warning' && Math.abs(d.x - x) < 50)) continue;
       const r = this.rng();
@@ -493,9 +526,9 @@ export class Below extends World {
     super(deck.x0, { intro: [] });
     for (const k of LISTS) this[k] = [];
     const { x0, x1 } = deck, from = x0 - 200, wide = 30, dice = createRng(x0 + 5);
-    this.top = top; this.deck = deck; this.spikes = []; this.end = deck.lift ? top.endX : x1;
+    this.top = top; this.deck = deck; this.spikes = []; this.end = deck.lift ? top.endX : x1 + STEP; // reicht über die Klippenkante, die obere Strecke fällt dort senkrecht ab
     // Der Boden folgt der Piste darüber, geglättet und mit eigenen Wellen
-    const n = Math.round((this.end - from) / STEP), up = i => top.groundAt(Math.max(from, Math.min(this.end, from + i * STEP)));
+    const n = Math.round((this.end - from) / STEP), up = i => top.groundAt(Math.max(from, Math.min(deck.lift ? this.end : x1, from + i * STEP)));
     const sums = [0]; for (let i = -wide; i <= n + wide; i++) sums.push(sums.at(-1) + (i < 0 ? up(0) + i * STEP * 0.3 : i > n ? up(n) + (i - n) * STEP * 0.32 : up(i)));
     this.base = from / STEP; this.heights = []; this.slopes = [];
     for (let i = 0; i <= n; i++) {

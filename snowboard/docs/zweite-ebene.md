@@ -18,3 +18,5 @@ Unten gibt es mehr Münzen und mehr Hindernisse. Die Lawine läuft oben weiter u
 **Große Schluchten:** alle 600 bis 900 m eine rund 35 bis 40 m breite Schlucht. Die Rampe davor katapultiert jeden sicher hinüber, knapp zwei Sekunden Flug mit Münzen.
 
 **Segler:** Jeder Tipp ist ein Flügelschlag nach oben, Halten steigt langsam, Loslassen sinkt. Hoch oben warten zusätzliche Münzbögen.
+
+**Hochweg (Ebene nach oben):** ungefähr alle 1,2 bis 1,5 km. An einer kleinen Schanze mit Pfeilen führt ein Sprung auf vier Plattformen über der Piste (Baumwipfelpfad, Basaltbrücken, Aquädukt, Hochbahn), dazwischen Lücken. Über der zweiten liegt ein Bonusweg mit doppelten Münzreihen. Wer danebentritt, fällt ohne Strafe auf die Piste. Wer das Ende erreicht, bekommt 15 Münzen, Punkte und Turbo. Bauweise: Plattformen wie Schienen, die man nur von oben trifft, darauf gilt das normale Fahren (`groundAt` in `game.js`).
