@@ -2,6 +2,7 @@
 import * as art from './art.js';
 import { SECRETS } from './secrets.js';
 import { STEP } from './world.js';
+import { petOf } from './pets.js';
 import { Puppet, trailPoint, STUNT_POSE } from './pose.js';
 
 const TAU = Math.PI * 2;
@@ -56,7 +57,7 @@ export class Renderer {
 
   reset() {
     this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
-    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.chute = 0; this.flash = 0;
+    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.steps = []; this.petJoy = 0; this.petAt = null; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.chute = 0; this.flash = 0;
   }
 
   resize() {
@@ -72,7 +73,7 @@ export class Renderer {
     if (e.type === 'land') { this.squash = clamp(e.impact / 600, 0.2, 1); this.puff(e.x, e.y, 6 + e.impact / 50, 130); }
     if (e.type === 'jump') this.puff(e.x, e.y, 7, 90);
     if (e.type === 'crash') { this.puff(e.x, e.y, 26, 260); this.shake = 0.5; say('Autsch!', 'Tippen zum Aufstehen', '#ffd9d9'); }
-    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
+    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ rentier: 'Rudi trägt dich hinüber', schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
     if (e.type === 'power') {
       say(e.name + '!', 'Superkraft', '#8df0ff'); this.shake = e.kind === 'bruell' ? 0.9 : 0.3; this.puff(e.x, e.y, 18, 260); this.turbo = 1;
       if (e.kind === 'bruell') this.waves = [0, -0.14, -0.28, -0.42, -0.9, -1.04, -1.18].map(age => ({ age }));
@@ -87,7 +88,7 @@ export class Renderer {
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
     if (e.type === 'stunt') { say(e.name + '!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 14; i++) this.add(e.x, e.y - 30, (Math.random() - 0.3) * 360 + game.rider.vx * 0.6, -80 - Math.random() * 260, 0.6, 2.5 + Math.random() * 2, i % 3 ? '#ffd94f' : '#fff6cf', 420); }
-    if (e.type === 'secret' || e.type === 'secretEnd') { this.flash = 1.15; this.cam = null; this.trail = []; this.ribbon = []; this.scarf = null; this.path = []; this.parts = []; this.turbo = 1; }
+    if (e.type === 'secret' || e.type === 'secretEnd') { this.flash = 1.15; this.cam = null; this.trail = []; this.ribbon = []; this.scarf = null; this.path = []; this.steps = []; this.parts = []; this.turbo = 1; }
     if (e.type === 'secret') say(`${SECRETS[e.kind].name}!`, 'Geheimer Ort entdeckt', '#ffe066');
     if (e.type === 'showStart') { say('Paradestrecke!', e.used ? `${e.name} hält länger` : `${e.name} ist bereit`, '#ffe066'); this.turbo = Math.max(this.turbo, 0.6); for (let i = 0; i < 18; i++) this.add(e.x, e.y, Math.cos(i / 18 * TAU) * 260 + game.rider.vx * 0.7, Math.sin(i / 18 * TAU) * 260, 0.6, 3 + Math.random() * 2, i % 2 ? '#ffe066' : '#ffffff', 200); }
     if (e.type === 'deckAhead' && e.first) say(this.look.deck.warn, 'Drüberspringen oder einbrechen', '#8df0ff');
@@ -98,6 +99,7 @@ export class Renderer {
     if (e.type === 'raceEnd') { this.lost = { kind: 'racer', x: e.x + 20, y: e.y, vx: 1500, vy: -520, a: -0.35, age: 0 }; say('Abgesprungen!', 'Der Schlitten fliegt weiter', '#8df0ff'); this.puff(e.x, e.y, 16, 240); }
     if (e.type === 'plunge') { say('Tiefer Fall!', 'Halten für viele Backflips', '#8df0ff'); this.turbo = 1; }
     if (e.type === 'plungeEnd') { this.shake = 0.9; this.puff(e.x, e.y, 60, 520); say(`${e.meters} m tief gefallen!`, 'Weich gelandet  Turbo!', '#ffe066'); }
+    if (e.type === 'petHelp') { this.petJoy = 0.6; if (e.tx && this.petAt) for (let i = 0; i < 26; i++) { const f = 0.35 + Math.random() * 0.25; this.add(this.petAt.x + 20, this.petAt.y, (e.tx - this.petAt.x) / f * (0.7 + Math.random() * 0.4) + game.rider.vx * 0.3, (e.ty - 20 - this.petAt.y) / f + (Math.random() - 0.5) * 90, f, 4 + Math.random() * 6, ['#ffd25a', '#ff8a24', '#e8480f'][i % 3], 0); } }
     if (e.type === 'crack') { this.shake = Math.max(this.shake, 0.22); this.shards(e.x, e.y, 6, 160); }
     if (e.type === 'breakIn') { this.shake = 0.7; this.shards(e.x + 40, e.y + 20, 34, 420); say(this.look.deck.enter, 'Viele Münzen, aber eng', '#ffe066'); }
     if (e.type === 'climbOut') this.turbo = 1;
@@ -628,7 +630,7 @@ export class Renderer {
     const ground = game.under(r.x, r.y);
     if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
     if (r.invuln > 0 && !r.mount && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
-    this.followers(r, dt);
+    this.followers(r, dt); this.buddy(game, dt);
     const pivot = big ? 40 : 28;
     this.chute = clamp(this.chute + (game.active?.kind === 'schirm' && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
     if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
@@ -674,6 +676,20 @@ export class Renderer {
       const q = trailPoint(p, want);
       if (q) this.at(q.x, q.y + 2, () => { c.scale(0.84 - i * 0.07, 0.84 - i * 0.07); art.duck(c, this.t * 5 + i * 1.7 + 1); }, q.a);
     });
+  }
+
+  /** Begleiter: folgt der Spur des Fahrers mit etwas Abstand, manche fliegen darüber. */
+  buddy(game, dt) {
+    const pet = petOf(game.pet), r = game.rider, p = this.steps, c = this.c;
+    if (!pet || r.state === 'dead') return;
+    if (dt) { p.unshift({ x: r.x, y: r.y, a: r.state === 'air' ? clamp(Math.atan2(r.vy, r.vx), -0.7, 0.7) : r.state === 'crash' ? 0 : r.angle }); if (p.length > 130) p.pop(); }
+    this.petJoy = Math.max(0, this.petJoy - dt);
+    const want = (r.herd ? 236 : ['yeti', 'snowmobile', 'racer'].includes(r.mount) ? 116 : 86) - Math.min(1, this.petJoy * 2) * 16, q = trailPoint(p, want) ?? (p.length ? { ...p.at(-1), x: r.x - want } : null);
+    if (!q) return;
+    const t = this.t, frame = this.petJoy > 0 ? 2 : Math.floor(t * (pet.fly ? 7 : 9)) & 1, bob = pet.fly ? Math.sin(t * 4) * 5 : pet.id === 'husky' ? -Math.abs(Math.sin(t * 14)) * 4 : 0;
+    if (pet.fly) { const g = game.under(q.x, q.y); if (g != null && g - q.y < 160) this.at(q.x, g + 1, () => art.shadow(c, 0, 0, 14, 0.16)); }
+    this.at(q.x, q.y + 2 - pet.fly + bob, () => { c.scale(1.28, 1.28); art.petSprite(c, pet.id, frame); }, q.a * (pet.fly ? 0.4 : 1));
+    this.petAt = { x: q.x, y: q.y - pet.fly - 18 };
   }
 
   /** Tempolinien nach einem gestandenen Backflip. */

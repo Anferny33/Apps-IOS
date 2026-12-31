@@ -856,3 +856,21 @@ test('Tiefer Fall: gut drei Sekunden abwärts, immer heil unten, mit jeder Kraft
     g.release(); run(g, 3); assert.ok(!g.over && g.stats.crashes === (how === 'crash' ? 0 : 0), `${id} ${how} danach`);
   }
 });
+
+test('Begleiter: jeder hilft auf seine Art, ohne ihn bleibt alles beim Alten', () => {
+  const withPet = (pet, extra, more = {}) => { const g = new Game({ seed: 1, world: slopeWorld(extra), pet, ...more }); g.avalanche.x = -1000; return g; };
+  // Pinguin: Münzen knapp über dem Kopf
+  const coins = () => ({ coins: Array.from({ length: 5 }, (_, i) => ({ x: 400 + i * 300, y: (400 + i * 300) * 0.32 - 130, taken: false })) });
+  let g = withPet(null, coins()); run(g, 5); const alone = g.stats.coins; g = withPet('pinguin', coins()); run(g, 5); assert.equal(alone, 0); assert.equal(g.stats.coins, 5);
+  // Eule: lädt schneller
+  const a = withPet(null, {}, { power: 'eis' }), b = withPet('eule', {}, { power: 'eis' }); a.charge = b.charge = 0; a.gain(200); b.gain(200); assert.ok(Math.abs(b.charge / a.charge - 1.25) < 0.001);
+  // Husky: schneller auf den Beinen
+  const down = pet => { const h = withPet(pet); run(h, 1); h.bail(); const t = h.time; run(h, 4, y => y.rider.state === 'ground'); return h.time - t; };
+  assert.ok(down('husky') < down(null) * 0.6);
+  // Drache: verbrennt den ersten Fels, der zweite kommt zu früh
+  const rocks = () => ({ rocks: [700, 1500].map(x => ({ x, y: x * 0.32, size: 1, hit: false })) });
+  g = withPet('drache', rocks()); const ev = run(g, 6); assert.ok(g.stats.smashed === 1 && has(ev, 'petHelp') && g.stats.crashes === 1);
+  // Rentier: rettet einmal
+  const gap = x => ({ x0: x, x1: x + 400, y0: x * 0.32, y1: (x + 400) * 0.32, counted: false });
+  g = withPet('rentier', { gaps: [gap(500), gap(3000)] }); const e2 = run(g, 12); assert.ok(has(e2, 'dismount') && g.petSaved && g.over && g.overReason === 'gap' && g.rider.x > 2900, `${g.rider.x}`);
+});

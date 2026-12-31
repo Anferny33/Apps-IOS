@@ -1,6 +1,6 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
 import { Game, POWERS, powerAt } from './game.js';
-import { loadArt, sprite, cut, rider, head, tail, restTail } from './art.js';
+import { loadArt, sprite, cut, rider, head, tail, restTail, petSprite } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
 import { SECRETS } from './secrets.js';
 import { TRICKS, trickOf, swipe } from './tricks.js';
@@ -10,7 +10,8 @@ import { Sound } from './audio.js';
 import { MAPS, mapOf } from './maps.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret } from './progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet } from './progress.js';
+import { PETS } from './pets.js';
 
 const $ = id => document.getElementById(id);
 const DT = 1 / 120;
@@ -51,7 +52,7 @@ const persist = s => { save = s; store(); };
 
 function newGame() {
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: save.tricks, map: view.map.id });
+  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: save.tricks, pet: save.pet, map: view.map.id });
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
   view.reset(); acc = 0; overTime = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
@@ -156,6 +157,7 @@ const SHELVES = {
   boards: { tab: 'tabBoards', items: BOARDS, own: 'owned', on: 'board', buy: buyBoard, select: selectBoard, look: '', show: b => [boardPicture(b.id, 160)] },
   maps: { tab: 'tabMaps', items: MAPS, own: 'maps', on: 'map', buy: buyMap, select: selectMap, look: 'map', show: photo },
   tricks: { tab: 'tabTricks', items: TRICKS, own: 'tricks', buy: buyTrick, look: 'trick', show: stuntPicture },
+  pets: { tab: 'tabPets', items: PETS, own: 'pets', on: 'pet', buy: buyPet, select: selectPet, look: 'pet', show: p => { const cv = picture(120, 46, 44, 23, 40, c => petSprite(c, p.id, 2)); cv.className = 'body'; cv.style.width = 'auto'; cv.style.height = ''; return [cv]; } },
 };
 let tab = 'heroes', gift = null; // gift: eben entdeckter Ort, sein Fundstück wird danach gemeldet
 function renderShop() {
@@ -169,7 +171,7 @@ function renderShop() {
     h.textContent = b.name; p.textContent = b.how ? `${b.how}. Bringt ${b.coins} Münzen und Boost.` : b.perk;
     if (tab === 'maps' && own) { const s = document.createElement('small'), known = save.secrets.includes(b.id); s.className = 'riddle'; s.textContent = `Geheimnis: ${known ? SECRETS[b.id].name : '???'}`; p.append(s); }
     if (own && tab === 'tricks') { btn.textContent = 'Gelernt'; btn.className = 'own'; btn.disabled = true; }
-    else if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; }
+    else if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; if (on && tab === 'pets') { btn.textContent = 'Fährt mit'; btn.disabled = false; btn.setAttribute('aria-label', `${b.name} zu Hause lassen`); } }
     else {
       const c = document.createElement('span'); c.className = 'coin'; btn.append(c, num(b.price)); btn.disabled = save.coins < b.price;
       btn.setAttribute('aria-label', `${b.name} für ${b.price} Münzen kaufen`);
@@ -308,7 +310,7 @@ $('quit').onclick = showResult; $('home').onclick = toMenu;
 $('toShop').onclick = $('tabBoards').onclick = () => openShop('boards');
 $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('toMaps').onclick = $('tabMaps').onclick = () => openShop('maps');
-$('tabTricks').onclick = () => openShop('tricks');
+$('tabTricks').onclick = () => openShop('tricks'); $('tabPets').onclick = () => openShop('pets');
 $('back').onclick = toMenu;
 const fullMode = detect();
 const drawFull = () => { $('full').innerHTML = `<svg viewBox="0 0 24 24"><path d="${isFull() ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg>`; $('full').setAttribute('aria-label', isFull() ? 'Vollbild beenden' : 'Vollbild'); };

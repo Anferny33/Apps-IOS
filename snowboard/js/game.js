@@ -3,6 +3,7 @@
 import { World, Cave, GEYSER, LEAP, STEP, PLUNGE } from './world.js';
 import { mapOf } from './maps.js';
 import { TRICKS, trickOf } from './tricks.js';
+import { HELP } from './pets.js';
 
 export const UNITS_PER_M = 25;
 const G = 1300;
@@ -70,7 +71,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], map = 'berg' } = {}) {
+  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, map = 'berg' } = {}) {
     this.world = world ?? new World(seed, mapOf(map).course, power);
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
@@ -85,6 +86,7 @@ export class Game {
     this.above = null; // { world, deck }, solange man auf der unteren Ebene fährt
     this.pending = null; // Eingang gefunden, gewechselt wird am Ende des Schritts
     this.tricks = tricks; // gekaufte Tricks
+    this.pet = pet; this.petWait = 0; this.petSaved = false; // Begleiter: Kennung, Pause bis zur nächsten Hilfe, Rettung verbraucht
     this.lastStunt = null;
     this.wait = 0; // Sprung von der Schiene, der noch ein Trick werden kann
     this.charge = power ? 0.5 : 0; // die erste Kraft kommt früh im Lauf
@@ -337,7 +339,7 @@ export class Game {
 
   gain(points) {
     if (!this.ability || this.active || this.spent || this.charge >= 1) return;
-    this.charge = Math.min(1, this.charge + points / this.strength.cost);
+    this.charge = Math.min(1, this.charge + points * (this.pet === 'eule' ? HELP.charge : 1) / this.strength.cost);
     if (this.charge === 1) this.emit('charged');
   }
 
@@ -845,7 +847,7 @@ export class Game {
       return;
     }
     this.armed = false;
-    r.state = 'crash'; r.crashTime = 1.3; r.speed *= 0.55;
+    r.state = 'crash'; r.crashTime = 1.3 * (this.pet === 'husky' ? HELP.crash : 1); r.speed *= 0.55;
     r.angle = wrap(r.angle); r.rot = 0; r.flips = 0; r.spin = 0;
     this.mult = 1; this.comboTime = 0; this.boost = 0;
     this.stats.crashes++;
@@ -857,7 +859,9 @@ export class Game {
     gap.counted = true; // auch mit Rettung nicht überquert
     if (gap.secret) { this.pending = 'berg'; return; }
     // Raketentempo trägt weiter, als man sehen kann. Dafür soll niemand verlieren.
-    if (!r.mount && !r.rocketed) return this.end('gap');
+    const saved = !r.mount && !r.rocketed && this.pet === 'rentier' && !this.petSaved;
+    if (!r.mount && !r.rocketed && !saved) return this.end('gap');
+    if (saved) { this.petSaved = true; this.emit('petHelp'); }
     r.rocketed = false;
     const kind = r.mount, T = 1.1, tx = gap.x1 + 110;
     this.world.ensure(tx + 200);
@@ -867,7 +871,7 @@ export class Game {
     r.vx = (tx - r.x) / T; r.vy = (ty - r.y) / T - this.gravity * T / 2;
     r.speed = 380; r.angle = 0; r.spin = 0; r.rot = 0; r.flips = 0;
     r.state = 'air'; r.airTime = 0; r.jumped = true;
-    this.emit('dismount', { kind, by: this.ability });
+    this.emit('dismount', { kind, by: saved ? 'rentier' : this.ability });
   }
 
   trick(name, points, clean = false) {
@@ -880,7 +884,24 @@ export class Game {
     this.comboTime = this.comboMax = COMBO_TIME * this.mods.combo;
   }
 
+  /** Hilfe des Begleiters, soweit sie nicht an Ort und Stelle eingerechnet ist. */
+  stepPet(dt) {
+    const r = this.rider, w = this.world; this.petWait -= dt;
+    if (this.petWait > 0 || r.state === 'dead') return;
+    if (this.pet === 'pinguin') {
+      const c = w.coins.find(c => !c.taken && !c.pulled && c.x > r.x - 150 && c.x < r.x - 45 && Math.abs(c.y - r.y + 26) < HELP.reach);
+      if (!c) return;
+      c.taken = true; this.stats.coins++; this.gain(COIN_CHARGE); this.petWait = HELP.fetch;
+      this.emit('coin', { x: c.x, y: c.y }); this.emit('petHelp');
+    } else if (this.pet === 'drache' && r.state === 'ground' && !r.mount && !r.floor) {
+      const k = w.rocks.find(k => !k.hit && k.x > r.x + 90 && k.x < r.x + 380);
+      if (!k) return;
+      this.petWait = HELP.fire; this.emit('petHelp', { tx: k.x, ty: k.y }); this.smash(k);
+    }
+  }
+
   touchObjects(dt) {
+    if (this.pet) this.stepPet(dt);
     const r = this.rider, w = this.world, cy = r.y - 26;
     const pull = { rakete: 170, schirm: 260, mond: 110 }[this.active?.kind] ?? (r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {

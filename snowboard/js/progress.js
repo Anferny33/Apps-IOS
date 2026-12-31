@@ -2,6 +2,7 @@
 import { MAPS } from './maps.js';
 import { WEAR, SLOTS, wearOf } from './wear.js';
 import { TRICKS } from './tricks.js';
+import { PETS } from './pets.js';
 import { SECRETS } from './secrets.js';
 
 const KEY = 'pulverjagd.v1';
@@ -65,6 +66,7 @@ function newMission(level, taken) {
 const defaults = () => ({
   coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
   secrets: [], // entdeckte geheime Orte
+  pets: [], pet: null, // gekaufte Begleiter und der, der mitfährt
   tricks: [], landed: [], // gekaufte Tricks; schon einmal gestandene brauchen keinen Hinweis mehr
   levels: {}, wear: [], outfits: {}, // Stufe je Figur, gekaufte Kleidung, angelegte Kleidung je Figur
   missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
@@ -88,6 +90,8 @@ export function loadSave(storage, key = KEY) {
   if (s.maps.includes(raw.map)) s.map = raw.map;
   s.powerSeen = raw.powerSeen === true;
   for (const k of ['tricks', 'landed']) if (Array.isArray(raw[k])) s[k] = TRICKS.filter(t => raw[k].includes(t.id)).map(t => t.id);
+  if (Array.isArray(raw.pets)) s.pets = PETS.filter(p => raw.pets.includes(p.id)).map(p => p.id);
+  if (s.pets.includes(raw.pet)) s.pet = raw.pet;
   if (Array.isArray(raw.secrets)) s.secrets = Object.keys(SECRETS).filter(k => raw.secrets.includes(k));
   if (Array.isArray(raw.wear)) s.wear = WEAR.filter(w => raw.wear.includes(w.id)).map(w => w.id);
   for (const h of HEROES) {
@@ -167,6 +171,17 @@ export function buyTrick(save, id) {
   return { ...save, coins: save.coins - t.price, tricks: [...save.tricks, id] };
 }
 
+export function buyPet(save, id) {
+  const p = PETS.find(x => x.id === id);
+  if (!p || save.pets.includes(id) || save.coins < p.price) return save;
+  return { ...save, coins: save.coins - p.price, pets: [...save.pets, id], pet: id };
+}
+
+/** Mitnehmen; noch einmal gewählt bleibt er zu Hause. */
+export function selectPet(save, id) {
+  return save.pets.includes(id) ? { ...save, pet: save.pet === id ? null : id } : save;
+}
+
 export const levelOf = (save, hero) => save.levels[hero] ?? 1;
 /** Preis der nächsten Stufe, null bei der höchsten. */
 export const levelPrice = (save, hero) => LEVELS[levelOf(save, hero) - 1] ?? null;
@@ -195,5 +210,5 @@ export function buyWear(save, hero, id) {
 
 /** Testmodus: alles, was man freischalten kann. Neue Inhalte aus den Listen sind automatisch dabei. */
 export function unlockAll(save) {
-  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id), wear: WEAR.map(w => w.id), tricks: TRICKS.map(t => t.id) };
+  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id), wear: WEAR.map(w => w.id), tricks: TRICKS.map(t => t.id), pets: PETS.map(p => p.id) };
 }

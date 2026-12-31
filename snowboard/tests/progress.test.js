@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { POWERS } from '../js/game.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret } from '../js/progress.js';
+import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet } from '../js/progress.js';
+import { PETS } from '../js/pets.js';
 import { MAPS } from '../js/maps.js';
 import { WEAR, SLOTS, wearOf } from '../js/wear.js';
 import { SECRETS } from '../js/secrets.js';
@@ -195,4 +196,14 @@ test('Geheime Orte: beim ersten Mal ein Kleidungsstück, das man nicht kaufen ka
     s = findSecret(s, kind); assert.deepEqual([s.secrets, s.wear], [[kind], [wear]]); assert.equal(findSecret(s, kind), s);
     const m = mem(); writeSave(m, s); assert.deepEqual([loadSave(m).secrets, loadSave(m).wear], [[kind], [wear]]);
   }
+});
+
+test('Begleiter kaufen, mitnehmen, zu Hause lassen; sie bleiben gespeichert', () => {
+  const m = mem(); let s = { ...loadSave(m), coins: 400 };
+  assert.equal(s.pet, null); assert.equal(selectPet(s, 'eule'), s); assert.equal(buyPet(s, 'rentier'), s, 'zu teuer');
+  s = buyPet(s, 'pinguin'); s = buyPet(s, 'eule'); assert.deepEqual([s.coins, s.pet, s.pets], [0, 'eule', ['pinguin', 'eule']]);
+  s = selectPet(s, 'pinguin'); assert.equal(s.pet, 'pinguin'); writeSave(m, s); assert.deepEqual(loadSave(m), s);
+  assert.equal(selectPet(s, 'pinguin').pet, null);
+  writeSave(m, { ...s, pet: 'drache', pets: ['pinguin', 'katze'] }); assert.deepEqual([loadSave(m).pet, loadSave(m).pets], [null, ['pinguin']]);
+  assert.equal(new Set(PETS.map(p => p.id)).size, PETS.length); assert.ok(unlockAll(s).pets.length === PETS.length);
 });

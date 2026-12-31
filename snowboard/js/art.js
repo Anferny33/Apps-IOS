@@ -22,12 +22,12 @@ async function fetchImage(n) {
 /** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
 export async function loadArt({ id, look }) {
   const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])];
-  const [sprites, wear, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), ...names.map(n => fetchImage(pre + n))]);
+  const [sprites, wear, pets, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), images.pets ?? fetchImage('pets'), ...names.map(n => fetchImage(pre + n))]);
   return () => {
     for (const n of Object.keys(images)) delete images[n];
     for (const [k, n] of [['ebene', `ebene-${id}`], ['deck', `deck-${id}`], ['high', `hoch-${id}`], ['race', `huette-${id}`]]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     fetchImage(`secret-${id}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
-    images.sprites = sprites; images.wear = wear; names.forEach((n, i) => { images[n] = loaded[i]; });
+    images.sprites = sprites; images.wear = wear; images.pets = pets; names.forEach((n, i) => { images[n] = loaded[i]; });
     useTheme(id, look);
     // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
     if (!pre) for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
@@ -73,6 +73,10 @@ export function racer(c, t, burn = true) {
   if (im) c.drawImage(im, 0, 604, 600, 212, -56, -41.5, 120, 42.4);
   c.restore();
 }
+
+/** Begleiter: Bild 0 und 1 wechseln beim Laufen oder Fliegen, 2 zeigt Freude und Hilfe. Zelle 48 x 48 Einheiten, Füße unten. */
+const PET_ROW = ['pinguin', 'eule', 'husky', 'drache', 'rentier'];
+export function petSprite(c, id, frame) { const im = images.pets; if (im) c.drawImage(im, PET_ROW.indexOf(id) * 240, frame * 240, 240, 240, -24, -44, 48, 48); }
 
 /** Weicher Schatten auf dem Schnee. */
 export function shadow(c, x, y, rx, a = 0.22) {
