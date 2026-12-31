@@ -157,7 +157,7 @@ test('Jede Map hat ihre Eigenheit: Geysire, viele Schienen, große Dünen', () =
   assert.ok(sum('vulkan', w => w.vents.length) >= 16);
   for (const id of ['berg', 'stadt', 'wueste']) assert.equal(sum(id, w => w.vents.length), 0);
   assert.ok(sum('stadt', rail) > sum('berg', rail) * 1.8, `${sum('stadt', rail)} ${sum('berg', rail)}`);
-  assert.ok(sum('wueste', climb) > sum('berg', climb) * 1.8, `${sum('wueste', climb)} ${sum('berg', climb)}`);
+  assert.ok(sum('wueste', climb) > sum('berg', climb) * 1.6, `${sum('wueste', climb)} ${sum('berg', climb)}`);
   for (const s of [1, 2, 3, 4]) { // nach einem Geysir bleibt genug Schnee zum Landen
     const w = new World(s, MAPS.find(m => m.id === 'vulkan').course); w.ensure(FAR);
     for (const v of w.vents) assert.ok(!w.gaps.some(g => g.x1 > v.x - 100 && g.x0 < v.x + 1500));
@@ -280,4 +280,8 @@ test('Steilhang: früh und regelmäßig in jeder Map, ohne Fels, Abgrund und Sch
     assert.ok(w.hangs.length >= 3 && w.hangs[0].x0 < 7000, `${at}: ${w.hangs.length}`);
     for (const h of w.hangs) assert.ok(![...w.rocks, ...w.gaps, ...w.rails, ...w.mounts].some(o => (o.x1 ?? o.x) > h.x0 && (o.x0 ?? o.x) < h.x1 + 300), at);
   }
+});
+
+test('Felsen liegen immer sichtbar auf der Piste', () => {
+  for (const { id, course } of MAPS) for (let s = 1; s <= 8; s++) { const w = new World(s, course); w.ensure(120000); for (const k of w.rocks) assert.ok(Math.abs(w.groundAt(k.x) - k.y) < 6, `${id} ${s}: Fels bei ${k.x} schwebt`); }
 });

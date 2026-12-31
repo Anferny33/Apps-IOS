@@ -10,7 +10,7 @@ export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
 const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
-export const PLUNGE = { depth: 4200, vx: 520, vmax: 1500, g: 1300 };
+export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
 export const plunged = t => { const t1 = PLUNGE.vmax / PLUNGE.g; return t < t1 ? PLUNGE.g * t * t / 2 : PLUNGE.vmax * (t - t1 / 2); };
 /** Absprungrampe vor einer großen Schlucht: Mindesttempo und Schwung nach oben. */
@@ -33,7 +33,7 @@ const smooth = t => t * t * (3 - 2 * t);
 
 /** Schanzen im Freeride: Tempo beim Abheben und Neigung, auf die die Flugzeit gerechnet ist. */
 export const KICK = { min: 640, max: 780, slope: 0.42 };
-const FREE_LAND = 1.02;
+const FREE_LAND = 1.1;
 
 /** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */
 export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, often: { ...course.often, tower: 1.7, plunge: 1.3 }, intro: ['park', 'hang', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
@@ -368,7 +368,7 @@ export class World {
     for (let i = 0; i < 6; i++) {
       this.emit(this.range(340, 400), this.range(0.44, 0.52)); const from = this.endX - 300;
       for (let c = 0; c < 8; c++) this.addCoin(from + c * 58, (this.groundAt(from + c * 58) ?? this.h) - 28);
-      if (i % 2) { this.addRock(this.endX + 20); this.emit(90, this.s); this.addRock(this.endX); } // zum Zertrümmern
+      if (i % 2) { this.emit(20, this.s); this.addRock(this.endX); this.emit(70, this.s); this.addRock(this.endX); } // zum Zertrümmern
       this.emit(this.range(360, 440), this.range(0.2, 0.28));
     }
     this.emit(1500, 0.34);
@@ -382,7 +382,7 @@ export class World {
     this.h = y + PLUNGE.depth; this.s = 0.34; // der nächste Punkt liegt schon unten
     this.emit(5200, 0.34);
     const p = { x, y, foot: this.groundAt(x + 20), done: false }; this.plunges.push(p);
-    for (let i = 0; i < 44; i++) { // Münzketten auf der Fallbahn, immer sechs mit einer Lücke
+    for (let i = 0; i < 70; i++) { // Münzketten auf der Fallbahn, immer sechs mit einer Lücke
       const t = 0.35 + i * 0.062, cx = x + PLUNGE.vx * t, cy = y + plunged(t) - 26;
       if (i % 8 < 6 && cy < this.groundAt(cx) - 160) this.addCoin(cx, cy);
     }
@@ -559,7 +559,7 @@ export class World {
 
   /** Ein Glider wartet in der Luft, gerade so hoch, dass ein normaler Sprung hineinführt. */
   gliderSegment() {
-    this.emit(300, 0.3);
+    this.emit(Math.max(300, 1500 - (this.endX - this.lastLip)), 0.3); // nach einer Schanze erst landen lassen
     this.mounts.push({ x: this.endX, y: this.h - 135, kind: 'glider', taken: false });
     for (let i = 1; i < 5; i++) this.addCoin(this.endX - 40 - i * 34, this.groundAt(this.endX - 40 - i * 34) - 120 + i * 22);
     this.nextGliderX = this.endX + this.range(17000, 24000); this.lastFlight = this.endX;

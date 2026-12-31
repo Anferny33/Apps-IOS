@@ -193,6 +193,22 @@ function swoosh(c, angle, front, power) {
   }
 }
 
+/** Feuer-Tornado: Flammenbänder, die sich nach oben weiten; die hintere Hälfte liegt hinter der Figur. */
+function tornado(c, turns, front, power) {
+  if (power <= 0.01) return;
+  if (!front) { const g = c.createRadialGradient(0, -42, 6, 0, -42, 92); g.addColorStop(0, `rgba(255,214,90,${0.7 * power})`); g.addColorStop(0.5, `rgba(255,120,30,${0.38 * power})`); g.addColorStop(1, 'rgba(255,80,20,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, -42, 92, 0, TAU); c.fill(); }
+  c.lineCap = 'round';
+  for (let j = 0; j < 6; j++) {
+    const y = 6 - j * 20, rx = (26 + j * 9) * (0.6 + 0.4 * power), start = turns * TAU * (1.25 - j * 0.05) + j * 1.25;
+    for (const [col, lw, dy] of [['#d8301a', 12, 0], ['#ff8a1f', 7.5, -1], ['#ffe26a', 3.2, -2]]) for (let i = 0; i < 15; i++) {
+      const a = start - i * 0.2, b = a - 0.23; if ((Math.sin(a) > 0) !== front) continue;
+      const f = 1 - i / 15; c.globalAlpha = power * Math.min(1, f * 1.5); c.strokeStyle = col; c.lineWidth = lw * f + 0.6;
+      c.beginPath(); c.moveTo(Math.cos(a) * rx, y + dy + Math.sin(a) * rx * 0.26 + i * 0.8); c.lineTo(Math.cos(b) * rx, y + dy + Math.sin(b) * rx * 0.26 + i * 0.8 + 0.8); c.stroke();
+    }
+  }
+  c.globalAlpha = 1;
+}
+
 /**
  * p: Gelenkwerte aus pose.js; board: Kennung des Boards oder null; seated: beide Schuhe zeigen nach vorn.
  * look und scarf kommen aus HEROES; rocket: Zeit für die flackernde Flamme oder null;
@@ -201,13 +217,12 @@ function swoosh(c, angle, front, power) {
  * scarf: Kennung des Schals; tail(c, hals): malt das lose Ende, es liegt hinter der Figur.
  */
 export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false, stunt = null, tail: loose = null } = {}) {
-  const p1 = stunt ? stunt.phase : 0, w = stunt && ['dreher', 'schiene'].includes(stunt.id) ? whirl(p1) : null;
+  const p1 = stunt ? stunt.phase : 0, storm = stunt?.id === 'wirbel', turns = p1 * p1 * (3 - 2 * p1) * 3, w = storm ? whirl(p1 >= 1 ? 1 : turns % 1) : stunt && ['dreher', 'schiene'].includes(stunt.id) ? whirl(p1) : null, blaze = Math.sin(p1 * Math.PI) ** 0.5;
   // Beim Drehen verkürzen sich Board, Arme und Beine, Rumpf und Kopf bleiben rund und zeigen den Rücken
   const turned = (k, f) => { if (!w) return f(); c.save(); c.scale(k, 1); f(); c.restore(); }, limbs = f => turned(w && Math.sign(w.flat) * Math.max(0.56, Math.abs(w.flat)), f), body = f => { if (!w) return f(); c.save(); c.scale(w.face * w.wide, 1); f(); c.restore(); };
-  c.save(); if (w) { c.rotate(-0.12 * Math.sin(p1 * Math.PI)); swoosh(c, w.angle, false, Math.sin(p1 * Math.PI)); }
+  c.save(); if (storm) { const s = 1 + 0.22 * blaze; c.translate(0, -34); c.rotate(0.42 * Math.sin(p1 * TAU)); c.scale(s, s); c.translate(0, 34); tornado(c, turns, false, blaze); } else if (w) { c.rotate(-0.12 * Math.sin(p1 * Math.PI)); swoosh(c, w.angle, false, Math.sin(p1 * Math.PI)); }
   if (board) turned(w?.flat, () => {
     c.save();
-    if (stunt?.id === 'wirbel') { const k = Math.cos(p1 * TAU * 2); c.translate(0, -4); c.rotate(Math.sin(p1 * Math.PI) * 0.12); c.scale(1, Math.sign(k || 1) * Math.max(0.22, Math.abs(k))); c.translate(0, 4); }
     if (stunt?.id === 'superman') { const k = Math.sin(Math.min(1, p1 * 3, (1 - p1) * 4) * Math.PI / 2); c.translate(20 * k, -14 * k); c.rotate(-0.16 * k); }
     sprite(c, `board-${board}`); c.restore();
   });
@@ -235,7 +250,7 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
     c.save(); c.translate(...on([T.rear[0] + 5 - launcher * 5, T.rear[1] + 3.5])); c.rotate(p.torso * 0.4 - 0.06 - launcher * 0.12); sprite(c, 'launcher', rear ? -0.84 : 0.84, 0.84); c.restore();
   }
   limbs(() => arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', coat));
-  if (w) swoosh(c, w.angle, true, Math.sin(p1 * Math.PI));
+  if (storm) tornado(c, turns, true, blaze); else if (w) swoosh(c, w.angle, true, Math.sin(p1 * Math.PI));
   c.restore();
 }
 

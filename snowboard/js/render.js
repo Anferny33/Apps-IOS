@@ -80,13 +80,17 @@ export class Renderer {
     }
     if (e.type === 'shot') { this.recoil = 1; this.aimBack = e.back; for (let i = 0; i < 6; i++) this.add(e.x - (e.back ? -20 : 20), e.y - 42, (e.back ? 1 : -1) * (80 + Math.random() * 200) + game.rider.vx * 0.6, (Math.random() - 0.5) * 120, 0.5, 3 + Math.random() * 5, 'snow', 0); }
     if (e.type === 'blast') { this.booms.push({ x: e.x, y: e.y, age: 0 }); this.shake = Math.max(this.shake, 0.28); this.puff(e.x, e.y + 10, 12, 320); }
-    if (e.type === 'gliderEnd') { say('Absprung!', 'Halten für einen Backflip', '#8df0ff'); this.leave = { x: e.x, y: e.y - 60, age: 0 }; }
+    if (e.type === 'skyUp') { say('Über die Wolken!', 'Tippen trägt dich noch höher', '#8df0ff'); this.turbo = 1; }
+    if (e.type === 'cushion') { this.cushionAge = 0; for (let i = 0; i < 9; i++) this.add(e.x + (Math.random() - 0.5) * 70, e.y + 6, (Math.random() - 0.5) * 260 + game.rider.vx * 0.7, 60 + Math.random() * 120, 0.4 + Math.random() * 0.3, 3 + Math.random() * 5, 'snow', -120); }
+    if (e.type === 'mount' && e.kind === 'duck' && (this.duckTold = (this.duckTold ?? 0) + 1) <= 3) say('Luftkissen!', 'In der Luft immer wieder tippen', '#8df0ff');
+    if (e.type === 'gliderEnd') { say(e.sky ? 'Himmelssturz!' : 'Absprung!', e.sky ? 'Halten für viele Backflips' : 'Halten für einen Backflip', '#8df0ff'); this.leave = { x: e.x, y: e.y - 60, age: 0 }; }
     if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); say('Tippen, tippen!', 'Jeder Tipp bringt dich höher', '#8df0ff'); }
     if (e.type === 'stomp') { this.puff(e.x, e.y, 30, 330); this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 70 + 200, -120 - Math.random() * 220, 0.7, 2 + Math.random() * 3, i % 2 ? '#ffe9a8' : '#b9a6ff', 500); }
     if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
     if (e.type === 'geyser') { say('Geysir!', 'Halten für Backflips', '#ffd25a'); this.shake = 0.3; this.turbo = 1; for (let i = 0; i < 26; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10, (Math.random() - 0.3) * 260, -200 - Math.random() * 620, 0.6 + Math.random() * 0.5, 3 + Math.random() * 5, ['#ffd25a', '#ff8a24', 'snow'][i % 3], 700); }
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
+    if (e.type === 'stuntEnd' && e.id === 'wirbel') { this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.shake = Math.max(this.shake, 0.25); for (let i = 0; i < 26; i++) { const a = Math.random() * TAU, v = 160 + Math.random() * 300; this.add(e.x, e.y - 40, Math.cos(a) * v + game.rider.vx * 0.8, Math.sin(a) * v + game.rider.vy * 0.6, 0.45 + Math.random() * 0.4, 2.5 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 200); } }
     if (e.type === 'stunt') { say(e.name + '!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 14; i++) this.add(e.x, e.y - 30, (Math.random() - 0.3) * 360 + game.rider.vx * 0.6, -80 - Math.random() * 260, 0.6, 2.5 + Math.random() * 2, i % 3 ? '#ffd94f' : '#fff6cf', 420); }
     if (e.type === 'secret' || e.type === 'secretEnd') { this.flash = 1.15; this.cam = null; this.trail = []; this.ribbon = []; this.scarf = null; this.path = []; this.steps = []; this.parts = []; this.turbo = 1; }
     if (e.type === 'secret') say(`${SECRETS[e.kind].name}!`, 'Geheimer Ort entdeckt', '#ffe066');
@@ -153,11 +157,11 @@ export class Renderer {
     this.decks(w, pal, cx, viewW, cy, viewH);
     this.updateTrails(game, dt, board.colors);
     this.roar(r, dt);
-    if (r.plunge) this.clouds(r, false); this.hangClouds(w, cx, viewW);
+    if (r.plunge && !r.plunge.sky) this.clouds(r, false); this.skyClouds(w, cx, cy, viewW, viewH, false); this.hangClouds(w, cx, viewW);
     this.player(game, dt, board.id, mode, hero);
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
     this.particles(pal, dt);
-    if (r.plunge) this.clouds(r, true);
+    if (r.plunge && !r.plunge.sky) this.clouds(r, true); this.skyClouds(w, cx, cy, viewW, viewH, true);
     if (!game.hidden && !game.free) this.avalanche(game, cx, cy, viewH, dt);
 
     const world = c.getTransform();
@@ -206,11 +210,11 @@ export class Renderer {
   updateCamera(game, dt, mode) {
     const r = game.rider, w = game.world;
     const gap = w.gapAt(r.x); let ground = w.groundAt(r.x) ?? (gap ? lerp(gap.y0, gap.y1, (r.x - gap.x0) / (gap.x1 - gap.x0)) : r.y);
-    if (r.plunge) ground = Math.min(ground, r.y + 260); // beim tiefen Fall nicht bis zum Boden herauszoomen
+    if (r.plunge || (r.mount === 'glider' && r.rise > 0)) ground = Math.min(ground, r.y + 260); // beim tiefen Fall nicht bis zum Boden herauszoomen
     const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
     let wantH = mode === 'menu' ? 370 : 440 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
     if (r.mount === 'glider') wantH = Math.max(wantH, 560);
-    if (r.plunge) wantH = 660; else if (r.mount === 'racer') wantH = Math.max(wantH, 590);
+    if (r.plunge) wantH = r.plunge.sky ? 760 : 660; else if (r.rise > 0) wantH = 760; else if (r.mount === 'racer') wantH = Math.max(wantH, 590);
     if (gap?.big) wantH = Math.max(wantH, alt * 1.3 + 260); // Schlucht und Landung sollen zu sehen sein
     if (this.moon > 0) wantH = Math.max(wantH, alt * 1.38 + 90); // beim Mondsprung bleibt die Piste im Bild
     // Bei sehr hohen Flügen schon beim Abheben so weit herauszoomen, dass die Piste im Bild bleibt.
@@ -224,7 +228,9 @@ export class Renderer {
     if (tower) wantH = Math.max(wantH, 600);
     // Langer Flug: langsam und stetig aufziehen, bis der Fahrer etwa halb so groß ist; mehr nicht, dann darf die Piste kurz aus dem Bild
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
-    if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge ? 660 : 900);
+    if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge && !r.plunge.sky ? 660 : 900);
+    // Wie hoch über der Piste: Berge und Wald sinken weg
+    const over = game.hidden || mode === 'menu' ? 0 : clamp(((game.world.groundAt(r.x) ?? r.y) - r.y - 900) / 2400, 0, 1); this.sink = over * over * (3 - 2 * over);
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y, dip: 0 };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(r.soar ? 2 : high ? 4 : 1.7));
@@ -308,11 +314,13 @@ export class Renderer {
 
   mountains(pal, cx) {
     const { h } = this, lift = -clamp((this.cam.viewH - 425) * 0.05, -4, 40);
-    this.layer(pal, 'far', cx * 0.035, h * 0.2 - lift * 0.4, h * 0.62);
-    this.haze(pal, h * 0.36, h * 0.7, 0.75 - pal.night * 0.3);
-    if (this.look.gondola) this.gondola(pal, cx);
-    this.layer(pal, 'forest', cx * 0.12 + 300, h * 0.55 - lift, h * 0.5);
-    this.haze(pal, h * 0.52, h * 0.95, 0.6 - pal.night * 0.3);
+    if (this.sink > 0.98) return;
+    const down = (this.sink ?? 0) * h;
+    this.layer(pal, 'far', cx * 0.035, h * 0.2 - lift * 0.4 + down * 0.85, h * 0.62);
+    this.haze(pal, h * 0.36 + down, h * 0.7 + down, 0.75 - pal.night * 0.3);
+    if (this.look.gondola && down < h * 0.02) this.gondola(pal, cx);
+    this.layer(pal, 'forest', cx * 0.12 + 300, h * 0.55 - lift + down, h * 0.5);
+    this.haze(pal, h * 0.52 + down, h * 0.95 + down, 0.6 - pal.night * 0.3);
   }
 
   gondola(pal, cx) {
@@ -458,6 +466,33 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
+  /** Hoher Flug: Wolkenschichten weit über der Piste, einige ziehen vor dem Fahrer vorbei. */
+  skyClouds(w, cx, cy, vw, vh, front) {
+    if (!(this.sink > 0)) return;
+    const c = this.c, gx = front ? 900 : 430, gy = front ? 820 : 270;
+    for (let j = Math.floor((cy - 200) / gy); j * gy < cy + vh + 200; j++) for (let i = Math.floor((cx - 350) / gx); i * gx < cx + vw + 350; i++) {
+      const n = hash(i * 7.3 + j * 131.7 + (front ? 9 : 0)); if (n > (front ? 0.5 : 0.62)) continue;
+      const x = (i + hash(n * 91 + 1)) * gx, y = (j + hash(n * 57 + 2)) * gy, high = (w.groundAt(x) ?? cy + vh) - y;
+      const a = clamp((high - 600) / 700, 0, 1); if (!a) continue;
+      c.globalAlpha = a * (front ? 0.45 : 0.9) * (this.look.clouds ?? 1); this.at(x, y, () => art.sprite(c, `cloud${Math.floor(n * 97) % 4}`, (front ? 0.62 : 0.3) + n * 0.45));
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Luftkissen unter dem Board: pralle Luftringe, die sich beim Tippen aufblähen. */
+  airbag(r, dt) {
+    this.puffed = clamp((this.puffed ?? 0) + (r.puff > 0 && r.state === 'air' ? dt * 9 : -dt * 5), 0, 1); this.cushionAge = (this.cushionAge ?? 9) + dt;
+    if (this.puffed <= 0) return;
+    const c = this.c, pop = 1 + 0.35 * Math.exp(-this.cushionAge * 9), s = this.puffed;
+    this.at(r.x, r.y + 9, () => {
+      const g = c.createRadialGradient(0, -3, 4, 0, 0, 54); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.55, 'rgba(190,240,255,.7)'); g.addColorStop(1, 'rgba(141,240,255,0)');
+      c.save(); c.scale(s * pop, s * (0.34 + 0.05 * Math.sin(this.t * 22)) / Math.sqrt(pop)); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 54, 0, TAU); c.fill(); c.restore();
+      c.lineCap = 'round'; c.strokeStyle = '#ffffff';
+      for (let i = 0; i < 3; i++) { const f = (this.t * 2.4 + i / 3) % 1; c.globalAlpha = s * (1 - f) * 0.8; c.lineWidth = 3.2 * (1 - f) + 0.8; c.beginPath(); c.ellipse(0, 6 + f * 26, 30 + f * 26, 6 + f * 5, 0, 0, TAU); c.stroke(); }
+      c.globalAlpha = 1;
+    }, clamp(r.vy / 2200, -0.2, 0.3));
+  }
+
   /** Wolken über einem Steilhang, zwischen denen man hindurchsegelt. */
   hangClouds(w, cx, vw) {
     const c = this.c;
@@ -601,6 +636,7 @@ export class Renderer {
       this.add(r.x - (r.mount === 'duck' ? 48 : 26), r.y - 2, r.vx * 0.35 - Math.random() * 90, r.vy * 0.3 - 40 - Math.random() * 110, 0.3 + Math.random() * 0.35, 2 + Math.random() * 5, 'snow', 420);
     }
     if (r.state === 'grind' && dt) for (let i = 0; i < 2; i++) this.add(r.x - 14, r.y, -Math.random() * 160 + r.vx * 0.4, -60 - Math.random() * 160, 0.25 + Math.random() * 0.2, 2, Math.random() < 0.5 ? '#ffe066' : '#ff9d3c', 700);
+    if (r.stunt?.id === 'wirbel' && dt) for (let i = 0; i < 3; i++) this.add(r.x + (Math.random() - 0.5) * 80, r.y - Math.random() * 90, r.vx * 0.55 + (Math.random() - 0.5) * 120, r.vy * 0.4 - 60 - Math.random() * 160, 0.35 + Math.random() * 0.35, 2 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i], -120);
     const kind = game.active?.kind;
     if (kind === 'rakete') { colors = ['#ff7a2f', '#ffd94f']; if (dt) for (let i = 0; i < 2; i++) this.add(r.x - 34, r.y - 22, r.vx * 0.3 - 120 - Math.random() * 160, 60 + Math.random() * 90, 0.35 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe066', '#ff9d3c', 'snow'][i + (Math.random() < 0.3 ? 1 : 0)], -120); }
     if (kind === 'eis') { colors = ['#7fe0ee', '#e4fbff']; if (dt && Math.random() < 0.7) this.add(r.x - 20, r.y - 4, r.vx * 0.4, -60 - Math.random() * 120, 0.5, 2 + Math.random() * 2.5, Math.random() < 0.5 ? '#c9f7ff' : '#7fe0ee', 380); }
@@ -657,9 +693,9 @@ export class Renderer {
     // Schatten am Boden zeigt, wo man landet
     const ground = game.under(r.x, r.y);
     if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
-    if (r.invuln > 0 && !r.mount && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
+    if (r.invuln > 0 && !r.mount && !r.plunge && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt); this.buddy(game, dt);
-    const pivot = big ? 40 : 28;
+    const pivot = big ? 40 : 28; this.airbag(r, dt);
     this.chute = clamp(this.chute + (game.active?.kind === 'schirm' && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
     if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
     c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);
@@ -680,7 +716,7 @@ export class Renderer {
     } else if (r.mount === 'duck') {
       const back = art.duck(c, this.t * 5); c.translate(-5, back); figure({});
     } else if (fly) { // an der Stange unter dem Glider; gegen Ende stottert der Antrieb
-      const low = r.fly < 1.6 && Math.sin(t * 26) > 0.2;
+      const low = r.fly < 1.6 && !(r.rise > 0) && Math.sin(t * 26) > 0.2;
       c.save(); c.translate(2, -58); art.glider(c, t * (game.holding ? 2.6 : 1.3), low ? 0.25 : game.holding ? 1.2 : 0.75); c.restore();
       figure({ board });
     } else { figure({ board }); }

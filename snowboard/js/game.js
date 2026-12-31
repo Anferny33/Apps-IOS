@@ -38,7 +38,7 @@ export const MOUNT_NAMES = {
 };
 // Glider: Flugzeit in Sekunden, höchste und tiefste Flughöhe über der Piste, Steig- und Sinktempo
 // flap: Schwung und Dauer eines Flügelschlags beim Tippen
-const FLY = { time: 7, speed: 720, top: 620, low: 70, climb: 300, sink: 230, flap: 560, beat: 0.24 };
+const FLY = { time: 6, speed: 720, top: 620, low: 70, climb: 300, sink: 230, flap: 560, beat: 0.24 };
 /** Superkräfte der Figuren; time = Wirkdauer in Sekunden, cost = Trickpunkte (ohne Multiplikator) bis zur vollen Anzeige. */
 export const POWERS = {
   rakete: { name: 'Raketenschub', time: 3.5, cost: 1000 },
@@ -70,8 +70,12 @@ const HEAD = 58;          // Platz für den Kopf unter der Höhlendecke
 const CAVE_LEAD = 700;    // näher kommt die Lawine oben nicht, solange man unten ist
 const TOWER = { coins: 15, points: 200, boost: 1.2 }; // Lohn für den Hochweg bis zum Ende
 const RACE = { time: 5, speed: 1050 }; // Raketenschlitten: Sekunden und Tempo
-const FREE = { jump: 1.12, push: 70, air: 0.5, tap: 1.12, leap: 0.72 }; // Freeride: mehr Grundtempo, halbe Schwerkraft in der Luft; tap: so viel länger fliegt, wer auf der Schanze tippt
+const FREE = { jump: 1.12, push: 70, air: 0.5, tap: 1.12, leap: 0.72, sink: 560 }; // Freeride: mehr Grundtempo, halbe Schwerkraft in der Luft; tap: so viel länger fliegt, wer auf der Schanze tippt
 const SOAR = 0.6;         // Anteil der Schwerkraft, solange man über einen Steilhang segelt
+const FALL = { pull: 0.7, max: 480 }; // sanfter Fall: weniger Zug nach unten und höchstens so schnell auf die Piste zu
+const HEAVY = 1.2;        // ab dieser Flugzeit zertrümmert die Landung Felsen
+const PUFF = { time: 0.42, lift: 130, sink: 50, taps: 9 }; // Luftkissen mit den Enten: so lange trägt ein Tipp, so viele gibt es je Flug
+const SKY = { rise: 2.1, more: 0.09, extra: 0.9, climb: 2500, vmax: 720, g: 700, vx: [500, 540, 460, 580, 420, 620] }; // hoher Flug: Steigen in Sekunden, je Tipp etwas länger, dann der lange Fall
 const REPEAT = [1.25, 0.7, 0.45, 0.3]; // Freeride: Wert eines Tricks, je nachdem, wie oft er unter den letzten fünf war
 const OVERTIME = 4;       // so lange darf der letzte Sprung noch zu Ende gehen
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -124,7 +128,7 @@ export class Game {
     this.rider = {
       x: 0, y: this.world.groundAt(0), vx: 0, vy: 0, speed: 260, angle: Math.atan(slope),
       spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
-      rail: null, floor: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0, flap: 0, race: 0, plunge: null,
+      rail: null, floor: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0, flap: 0, rise: 0, more: 0, puff: 0, puffs: 0, heavy: 0, race: 0, plunge: null,
       blue: false, over: null, leap: false, // Spuren der geheimen Eingänge
       stunt: null, done: [], // laufender Trick { id, left, time } und geschaffte, die auf die Landung warten
     };
@@ -145,6 +149,7 @@ export class Game {
     this.holding = true;
     this.holdTime = 0;
     const r = this.rider; r.next = null;
+    if (r.mount === 'glider' && r.rise > 0) { const more = Math.min(SKY.more, SKY.extra - r.more); r.rise += more; r.more += more; r.flap = FLY.beat; this.emit('flap'); return; } // im Steigflug: jeder Tipp trägt höher
     if (r.mount === 'glider') { // Flügelschlag; nahe der größten Höhe trägt er immer weniger
       const l = this.line(r.x), up = clamp((FLY.top - (l.y - r.y)) * 4, 0, FLY.flap);
       r.flap = FLY.beat; r.vy = Math.min(r.vy, l.k * r.vx - up); this.emit('flap'); return;
@@ -154,8 +159,20 @@ export class Game {
     else if (r.state === 'ground' && this.onKicker()) this.onKicker().tap = true; // die Schanze wirft selbst, nie zu früh
     else if (r.state === 'ground' || r.state === 'grind') this.jump();
     else if (r.state === 'crash') r.crashTime -= 0.22;
-    else if (!r.jumped && r.airTime < COYOTE) this.jump();
-    else { this.holdTime = HOLD_DELAY; this.armed = true; this.buffer = BUFFER; }
+    else if (!r.jumped && (r.airTime < COYOTE || this.skims)) this.jump();
+    else { this.holdTime = this.cushion() ? 0 : HOLD_DELAY; this.armed = true; this.buffer = BUFFER; }
+  }
+
+  /** Hebt der Fahrer nur knapp über einer Bodenwelle ab? Dann kann er trotzdem noch springen. */
+  get skims() { const r = this.rider; return r.state === 'air' && !r.jumped && r.airTime < 0.8 && this.line(r.x).y - r.y < 34; }
+
+  /** Luftkissen: Mit den Enten trägt jeder Tipp in der Luft ein Stück weiter, gegen Ende immer schwächer. */
+  cushion() {
+    const r = this.rider;
+    if (r.state !== 'air' || r.plunge || r.airTime < 0.12 || !(r.mount === 'duck' || r.herd) || r.puffs >= PUFF.taps || r.stunt) return false;
+    const weak = 1 - r.puffs / PUFF.taps, k = this.line(r.x).k; r.puffs++; r.puff = PUFF.time;
+    r.vy = Math.min(r.vy, k * r.vx - PUFF.lift * weak); this.emit('cushion', { weak });
+    return true;
   }
 
   release() {
@@ -316,7 +333,7 @@ export class Game {
     if (this.wait > 0 && (this.wait -= dt) <= 0) this.leap();
     if (r.state !== 'air' && r.state !== 'grind') { r.stunt = null; if (r.state === 'crash') r.done = []; return; }
     if (!r.stunt || (r.stunt.left -= dt) > 0) return;
-    r.done.push(r.stunt.id); r.stunt = null;
+    r.done.push(r.stunt.id); this.emit('stuntEnd', { id: r.stunt.id }); r.stunt = null;
     if (r.state === 'grind') return this.settle();
     const next = r.next; r.next = null;
     if (next && this.clear(TRICKS.find(t => t.dir === next).time)) this.stunt(next);
@@ -379,6 +396,14 @@ export class Game {
     return { y: g.y0 + k * (x - g.x0), k };
   }
 
+  /** Senkrechtes Tempo nach dt in der Luft: hinauf mit voller Schwerkraft, hinunter sanfter und nie schneller als FALL.max auf die Piste zu. */
+  falling(vy, vx, k, dt) {
+    if (this.active?.kind === 'mond') return vy + this.gravity * dt;
+    const along = clamp(k, 0.2, 1.4) * vx, max = along + (this.rider.puff > 0 ? PUFF.sink : this.free ? FREE.sink : FALL.max);
+    if (vy > max) return toward(vy, max, 1800 * dt);
+    return Math.min(max, vy + this.gravity * (vy > along && !this.free && (this.rider.jumped || this.rider.airTime > 0.35) ? FALL.pull : 1) * dt);
+  }
+
   /** Liegt da, wo man beim Loslassen gleich herunterkommt, überall Schnee? */
   get safeBelow() {
     const r = this.rider;
@@ -390,9 +415,27 @@ export class Game {
   get safeDrop() {
     const r = this.rider, w = this.world;
     let x = r.x, y = r.y, vy = Math.min(r.vy, 0) - DROP;
-    for (let i = 0; i < 90 && y < this.line(x).y; i++) { vy += this.gravity / 30; x += r.vx / 30; y += vy / 30; w.ensure(x + 600); }
+    for (let i = 0; i < 150 && y < this.line(x).y; i++) { vy = this.falling(vy, r.vx, this.line(x).k, 1 / 30); x += r.vx / 30; y += vy / 30; w.ensure(x + 600); }
     for (let d = -0.2; d <= 0.35; d += 0.05) if (w.gapAt(x + r.vx * d)) return false;
     return true;
+  }
+
+  /** Ist der Weg vor dem Glider frei von Klippen, sodass er hoch über die Wolken steigen kann? */
+  get openSky() {
+    const x = this.rider.x, w = this.world; w.ensure(x + 9500);
+    return !(w.plunges ?? []).some(p => p.x > x && p.x < x + 9500);
+  }
+
+  /** Langer Fall: sucht ein Tempo nach vorn, mit dem man auf freier Piste landet; null, wenn es gerade keines gibt. */
+  skyPath() {
+    const r = this.rider, w = this.world, near = (o, a, b) => (o.x1 ?? o.x) > a && (o.x0 ?? o.x) < b;
+    for (const vx of SKY.vx) {
+      let x = r.x, y = r.y, vy = -DROP;
+      for (let i = 0; i < 900 && y < this.line(x).y; i++) { vy = Math.min(SKY.vmax, vy + SKY.g / 30); x += vx / 30; y += vy / 30; w.ensure(x + 1500); }
+      const free = (list, a, b) => !(list ?? []).some(o => near(o, x - a, x + b));
+      if (free(w.gaps, 250, 1200) && free(w.rocks, 80, 650) && free(w.rails, 120, 420) && free(w.decks, 200, 900) && free(w.towers, 300, 700) && free(w.leaps, 500, 900) && free(w.huts, 250, 400) && free(w.plunges, r.x > x ? 0 : x - r.x, 1200)) return vx;
+    }
+    return null;
   }
 
   /** Superkraft auslösen; true, wenn sie bereit war. */
@@ -543,7 +586,7 @@ export class Game {
     }
     if (!r.plunge) return;
     r.invuln = Math.max(r.invuln, 0.5); // unten geht es immer weiter
-    if (r.state !== 'air') { const p = r.plunge; r.plunge = null; r.speed = Math.max(r.speed, 480); this.avalanche.x = r.x - 1000; this.boost = Math.min(4, this.boost + 1.2); this.emit('plungeEnd', { meters: Math.round((r.y - p.y) / UNITS_PER_M) }); }
+    if (r.state !== 'air') { const p = r.plunge; r.puffs = 0; r.plunge = null; r.speed = Math.max(r.speed, 480); this.avalanche.x = r.x - 1000; this.boost = Math.min(4, this.boost + 1.2); this.emit('plungeEnd', { meters: Math.round((r.y - p.y) / UNITS_PER_M) }); }
   }
 
   /** Absprungrampe einer großen Schlucht: trägt jeden sicher hinüber, egal wie schnell er ankommt. */
@@ -553,6 +596,7 @@ export class Game {
       if (l.x > r.x) break;
       if (l.done) continue;
       l.done = true;
+      if (r.plunge) continue; // hoch darüber hinweg
       if (r.mount === 'glider' || this.active?.kind === 'schirm') continue;
       const vy = r.y < l.y - 280 ? -LEAP.vy * 0.75 : -LEAP.vy; this.takeOff(); // wer schon hoch fliegt, braucht weniger
       if (r.state === 'air' && r.crashTime > 0) { r.crashTime = 0; r.angle = 0; r.invuln = Math.max(r.invuln, 1.2); }
@@ -599,7 +643,7 @@ export class Game {
 
   takeOff() {
     const r = this.rider;
-    if (r.state !== 'air') { r.airTime = 0; r.rot = 0; r.spin = 0; }
+    if (r.state !== 'air') { r.airTime = 0; r.rot = 0; r.spin = 0; r.puffs = 0; r.puff = 0; }
     r.state = 'air';
     r.jumped = false;
   }
@@ -701,7 +745,9 @@ export class Game {
     if (r.mount === 'glider') return this.stepGlider(dt);
     const glide = this.active?.kind === 'schirm' && !r.plunge && this.line(r.x);
     if (glide) r.vy = toward(r.vy, glide.k * r.vx + clamp((glide.y - GLIDE.height - r.y) * 4, -620, 260), 3000 * dt);
-    else r.vy = r.plunge ? Math.min(PLUNGE.vmax, r.vy + G * dt) : r.vy + this.gravity * dt;
+    else if (r.plunge) { const p = r.plunge.sky ? SKY : PLUNGE; r.vy = Math.min(p.vmax, r.vy + p.g * dt); }
+    else r.vy = this.falling(r.vy, r.vx, this.line(r.x).k, dt);
+    r.puff = Math.max(0, r.puff - dt);
     if (this.active?.kind === 'mond' && !r.plunge) { // nicht höher, als die Piste im Bild bleibt
       const l = this.line(r.x), climb = l.k * r.vx, over = l.y - r.y - MOON_TOP;
       if (over > 0 && r.vy < climb) r.vy = toward(r.vy, climb, (1500 + over * 25) * dt);
@@ -758,6 +804,18 @@ export class Game {
   /** Im Glider: Halten steigt, Loslassen sinkt. */
   stepGlider(dt) {
     const r = this.rider, l = this.line(r.x), alt = l.y - r.y;
+    if (r.rise > 0) { // Steigflug über die Wolken, danach der lange Fall
+      r.rise -= dt; r.flap = Math.max(0, r.flap - dt); r.vx = toward(r.vx, 600, 500 * dt); r.speed = r.vx;
+      r.vy = toward(r.vy, r.rise > 0.25 ? -SKY.climb : 0, 5200 * dt); r.x += r.vx * dt; r.y += r.vy * dt;
+      r.angle += wrap(clamp(Math.atan2(r.vy, r.vx), -0.75, 0.3) - r.angle) * Math.min(1, dt * 6); r.invuln = Math.max(r.invuln, 0.3);
+      if (r.rise > 0) return;
+      const vx = this.skyPath(); if (vx == null) { r.rise = 0.05; return; }
+      Object.assign(r, { mount: null, herd: false, rocketed: true, rise: 0, vx, speed: vx, vy: -DROP, airTime: 0, rot: 0, spin: 0, flips: 0, jumped: true, ghost: false, plunge: { sky: true, x: r.x, y: r.y, vx, done: true } });
+      this.armed = false; this.emit('gliderEnd', { sky: true });
+      const w = this.world; let y = r.y, vy = r.vy; // Münzketten auf der Fallbahn, immer sechs mit einer Lücke
+      for (let i = 0, x = r.x; i < 170; i++) { vy = Math.min(SKY.vmax, vy + SKY.g * 0.062); y += vy * 0.062; x += vx * 0.062; if (i > 14 && i % 10 < 6 && y < this.line(x).y - 200) w.coins.push({ x: x + Math.sin(i * 0.11) * 26, y: y - 26, taken: false }); }
+      w.coins.sort((a, b) => a.x - b.x); return;
+    }
     const lift = clamp((r.flap = Math.max(0, r.flap - dt)) > 0 ? -FLY.flap : this.holding ? -FLY.climb : FLY.sink, (alt - FLY.top) * 4, (alt - FLY.low) * 4);
     r.vy = toward(r.vy, l.k * r.vx + lift, 2400 * dt);
     r.vx = toward(r.vx, Math.max(FLY.speed, this.airSpeed), 700 * dt);
@@ -766,7 +824,9 @@ export class Game {
     r.y = Math.min(r.y, this.line(r.x).y - 30);
     r.angle += wrap(Math.atan2(r.vy, r.vx) * 0.6 - r.angle) * Math.min(1, dt * 8);
     r.invuln = Math.max(r.invuln, 0.3);
-    if ((r.fly -= dt) > 0 || !this.safeDrop) return;
+    if ((r.fly -= dt) > 0) return;
+    if (r.fly > -1.5 && this.openSky) { r.rise = SKY.rise; r.more = 0; this.emit('skyUp'); return; }
+    if (!this.safeDrop) return;
     r.mount = null; r.herd = false; r.rocketed = true; r.invuln = 1.2;
     r.vy = Math.min(r.vy, 0) - DROP; r.airTime = 0; r.rot = 0; r.spin = 0; r.flips = 0;
     this.armed = false; // ein noch gehaltener Finger dreht nicht gleich los
@@ -779,7 +839,7 @@ export class Game {
     r.stunt = null; this.settle();
     if (r.state === 'grind') this.endGrind();
     r.state = 'air'; r.floor = null; r.jumped = true; r.ghost = false; r.airTime = 0; r.rot = 0; r.spin = 0; r.flips = 0;
-    r.angle = wrap(r.angle); r.fly = FLY.time; r.flap = 0;
+    r.angle = wrap(r.angle); r.fly = FLY.time; r.flap = 0; r.rise = 0;
     this.slack = Math.max(this.slack, 1600);
     // Eine Münzspur zeigt den Weg am Himmel
     const w = this.world, end = r.x + FLY.time * Math.max(FLY.speed, this.airSpeed) * 0.9;
@@ -813,7 +873,7 @@ export class Game {
     this.stats.bestFlip = Math.max(this.stats.bestFlip, flips);
     this.boost = Math.min(4, this.boost + 0.9 * flips + (clean ? 0.4 : 0));
     this.emit('boost', { flips });
-    this.trick(FLIP_NAMES[n], FLIP_POINTS[n] + (clean ? 50 : 0), clean);
+    this.trick(flips > 4 ? `${flips}-fach-Backflip` : FLIP_NAMES[n], FLIP_POINTS[n] + Math.max(0, flips - 4) * 300 + (clean ? 50 : 0), clean);
   }
 
   land(th, onRail) {
@@ -835,6 +895,7 @@ export class Game {
     if (r.soar && r.airTime > 2.8) this.trick('Langflug', 200, clean);
     this.settle();
     if (this.free && mix > 1) { this.stats.combos++; this.trick(`${mix}er-Kombi`, 150 * (mix - 1) + (clean ? 50 : 0), clean); }
+    if (r.airTime > HEAVY) r.heavy = this.time + 0.45;
     this.emit('land', { impact, clean, flips, onRail });
     r.angle = th + wrap(r.angle - th);
     r.rot = 0; r.flips = 0; r.spin = 0;
@@ -985,7 +1046,8 @@ export class Game {
     if (r.state === 'crash') return;
     for (const m of w.mounts) {
       if (m.taken || r.mount === 'glider') continue;
-      if (m.kind === 'glider' ? Math.abs(m.x - r.x) > 62 || Math.abs(cy - m.y) > 84 : Math.abs(m.x - r.x) > 42 || r.y < m.y - 130) continue;
+      if (m.kind === 'glider' ? Math.abs(m.x - r.x) > 62 || cy - m.y > 84 || m.y - cy > (r.airTime > 0.9 ? 1000 : 84) : // wer im weiten Flug darüber ist, wird abgeholt
+        Math.abs(m.x - r.x) > 42 || r.y < m.y - 130) continue;
       m.taken = true; this.stats[{ duck: 'ducks', glider: 'flights' }[m.kind] ?? 'mounts']++;
       const join = m.kind === 'duck' && !!r.mount; // wer schon reitet, bekommt sie als Gefolge: Punkte, aber kein Extratempo
       if (!join) this.boost = Math.min(4, this.boost + 0.8);
@@ -1000,7 +1062,7 @@ export class Game {
     for (const k of w.rocks) {
       if (k.x > r.x + 60) break;
       if (k.hit || Math.abs(k.x - r.x) > 20 * k.size || r.y < k.y - 28 * k.size) continue;
-      if ((r.mount && r.mount !== 'duck') || (this.active && this.active.kind !== 'bruell')) this.smash(k);
+      if ((r.mount && r.mount !== 'duck') || (this.active && this.active.kind !== 'bruell') || this.time < r.heavy || (r.state === 'air' && r.jumped && r.airTime > HEAVY && r.vy > 0)) this.smash(k); // nach einem weiten Flug sieht man den Felsen nicht kommen
       else if (r.invuln <= 0) { k.hit = true; this.emit('hit', { x: k.x, y: k.y }); this.bail(); return; }
     }
   }

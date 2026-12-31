@@ -537,7 +537,7 @@ test('Der Glider trägt über Abgründe und Felsen, zieht der Lawine davon und s
   g.stats.distance = 3000; g.avalanche.x = x - 500;
   g.world.rocks = [{ x: x + 900, y: (x + 900) * 0.32, size: 1, hit: false }];
   g.world.gaps = [{ x0: x + 1500, x1: x + 1800, y0: (x + 1500) * 0.32, y1: (x + 1800) * 0.32, counted: false }, { x0: x + 5000, x1: x + 5400, y0: (x + 5000) * 0.32, y1: (x + 5400) * 0.32, counted: false }];
-  const ev = run(g, 14, y => !y.rider.mount && y.rider.state === 'ground');
+  const ev = run(g, 26, y => !y.rider.mount && y.rider.state === 'ground');
   assert.ok(has(ev, 'gliderEnd') && !has(ev, 'crash') && !g.over);
   assert.ok(g.rider.x - g.avalanche.x > 700, `${g.rider.x - g.avalanche.x}`);
 });
@@ -610,10 +610,10 @@ test('Ein Salto direkt in den Glider zählt', () => {
 });
 
 test('Nach dem Absprung vom Glider wartet kein Abgrund', () => {
-  for (let at = 5200; at < 7600; at += 200) {
+  for (let at = 5200; at < 11000; at += 400) {
     const g = inGlider(), x = g.rider.x;
     g.world.gaps = [{ x0: x + at, x1: x + at + 400, y0: (x + at) * 0.32, y1: (x + at + 400) * 0.32, counted: false }];
-    const ev = run(g, 14, y => !y.rider.mount && y.rider.state === 'ground');
+    const ev = run(g, 26, y => !y.rider.mount && y.rider.state === 'ground');
     assert.ok(has(ev, 'gliderEnd') && !has(ev, 'dismount'), `Abgrund bei ${at}`);
   }
 });
@@ -843,7 +843,7 @@ test('Raketenhütte: Durchfahren setzt einen für fünf Sekunden in den Raketens
   }
 });
 
-test('Tiefer Fall: gut drei Sekunden abwärts, immer heil unten, mit jeder Kraft und jedem Reittier', () => {
+test('Tiefer Fall: rund fünf Sekunden abwärts, immer heil unten, mit jeder Kraft und jedem Reittier', () => {
   for (const { id } of MAPS) for (const how of ['ground', 'crash', 'flip', 'yeti', 'schirm', 'mond', 'jump']) {
     const { g, o } = before('plunges', id, 3, 100); const r = g.rider;
     if (how === 'crash') { r.state = 'crash'; r.crashTime = 1.2; }
@@ -851,7 +851,7 @@ test('Tiefer Fall: gut drei Sekunden abwärts, immer heil unten, mit jeder Kraft
     if (['schirm', 'mond'].includes(how)) { g.ability = how; g.strength = powerAt(how); g.charge = 1; g.usePower(); }
     if (how === 'jump') { g.press(); g.release(); }
     run(g, 4, y => y.rider.plunge); assert.ok(g.rider.plunge, `${id} ${how}`); const t = g.time; if (how === 'flip') g.press();
-    const ev = run(g, 8, y => !y.rider.plunge); assert.ok(g.time - t > 3 && g.time - t < 4.6, `${id} ${how}: ${g.time - t}`);
+    const ev = run(g, 10, y => !y.rider.plunge); assert.ok(g.time - t > 4 && g.time - t < 7.6, `${id} ${how}: ${g.time - t}`);
     assert.ok(has(ev, 'plungeEnd') && !g.over && g.rider.y - o.y > 4000, `${id} ${how}`);
     g.release(); run(g, 3); assert.ok(!g.over && g.stats.crashes === (how === 'crash' ? 0 : 0), `${id} ${how} danach`);
   }
@@ -928,4 +928,39 @@ test('Steilhang: ein Sprung an der Kuppe trägt rund drei Sekunden, danach gilt 
     let t = 0; while (r.state === 'air' && t < 9) { g.step(DT); t += DT; }
     assert.ok(t > 2.4 && t < 4.6, `${map}: ${t}`); g.step(DT); assert.ok(!r.soar && g.gravity === normal);
   }
+});
+
+test('Hoher Flug: der Glider steigt über die Wolken, danach fällt man rund zehn Sekunden und landet heil', () => {
+  const ride = taps => {
+    const g = inGlider(); let top = 0, up = 0; const ev = [];
+    for (let i = 0; i < 26 * 120 && !ev.some(e => e.type === 'plungeEnd'); i++) {
+      if (taps && g.rider.rise > 0 && i % 12 === 0) { g.press(); g.release(); }
+      if (g.rider.mount === null && g.rider.plunge && !up) up = g.time; g.step(DT); ev.push(...g.drainEvents()); top = Math.max(top, g.line(g.rider.x).y - g.rider.y);
+    }
+    assert.ok(has(ev, 'skyUp') && has(ev, 'plungeEnd') && !g.over && g.stats.crashes === 0 && g.rider.x - g.avalanche.x > 700);
+    return { top, fall: g.time - up };
+  };
+  const idle = ride(false), tap = ride(true);
+  assert.ok(idle.fall > 8 && idle.fall < 14, `${idle.fall}`); assert.ok(tap.top > idle.top + 800 && tap.fall > idle.fall + 1, `${tap.top} ${idle.top}`);
+});
+
+test('Luftkissen: mit den Enten trägt wiederholtes Tippen in der Luft, aber nicht für immer; ohne sie nicht', () => {
+  const air = (mount, herd, taps) => {
+    const g = make(); run(g, 1); Object.assign(g.rider, { mount, herd }); launch(g, -600); const from = g.time;
+    for (let i = 0; i < 12 * 120 && g.rider.state === 'air'; i++) { if (taps && i % 36 === 20) g.press(); if (taps && i % 36 === 28) g.release(); g.step(DT); g.drainEvents(); }
+    assert.equal(g.stats.crashes, 0); return g.time - from;
+  };
+  const plain = air('duck', true, false), duck = air('duck', true, true), alone = air(null, false, false);
+  assert.ok(duck > plain * 1.8 && duck < 7, `${duck} ${plain}`); assert.ok(air('yeti', true, true) > plain * 1.8); assert.ok(Math.abs(plain - alone) < 0.3);
+});
+
+test('Sanfter Fall: hinunter langsamer als hinauf und nie zu schnell auf die Piste zu', () => {
+  const g = make(); run(g, 1); launch(g, -1000); let most = 0; run(g, 8, y => { most = Math.max(most, y.rider.vy - 0.32 * y.rider.vx); return y.rider.state === 'ground'; });
+  assert.ok(most < 500, `${most}`);
+});
+
+test('Landung nach einem weiten Flug zertrümmert Felsen, nach einem kurzen Hüpfer nicht', () => {
+  const drop = vy => { const g = make(); run(g, 1); launch(g, vy); run(g, 9, y => y.rider.vy > 0 && y.line(y.rider.x).y - y.rider.y < 30 && y.rider.airTime > 0.3); const x = g.rider.x + 60; g.world.rocks = [{ x, y: x * 0.32, size: 1, hit: false }]; run(g, 0.6); return g.stats; };
+  const far = drop(-900), hop = drop(-120);
+  assert.ok(far.smashed === 1 && far.crashes === 0, JSON.stringify(far)); assert.ok(hop.smashed === 0 && hop.crashes === 1, JSON.stringify(hop));
 });

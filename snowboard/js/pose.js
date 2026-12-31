@@ -18,10 +18,11 @@ export const POSES = {
   reach: { ...base, hx: -5, hy: -13.5, torso: 0.85, head: -0.45, ru: 2.5, rl: 2.9, fu: -0.15, fl: 0.2, rx: -10, fx: 10 },
   twist: { ...base, hx: 0, hy: -21, torso: 0.02, ru: 0.5, rl: -0.9, fu: -0.5, fl: 0.9, rx: -8, fx: 8 },
   super: { ...base, hx: -6, hy: -24, torso: 1.36, head: -1.1, ru: -0.75, rl: -1.45, fu: -1.0, fl: -1.5, rx: -31, ry: -21, ra: 1.4, fx: -30, fy: -27, fa: 1.4 },
+  tornado: { ...base, hx: 0, hy: -22, torso: 0.02, ru: 2.6, rl: 2.95, fu: -2.6, fl: -2.95, rx: -6, ry: -3, fx: 6, fy: -3 },
   hop: { ...base, hx: 0, hy: -27, torso: 0.2, ru: 2.0, rl: 2.3, fu: -2.0, fl: -2.3, rx: -9, ry: -10, fx: 9, fy: -10 },
 };
 /** Haltung zu jedem Trick aus tricks.js. */
-export const STUNT_POSE = { grab: 'reach', dreher: 'twist', schiene: 'twist', superman: 'super', wirbel: 'hop' };
+export const STUNT_POSE = { grab: 'reach', dreher: 'twist', schiene: 'twist', superman: 'super', wirbel: 'tornado' };
 const KEYS = Object.keys(base);
 
 export class Puppet {

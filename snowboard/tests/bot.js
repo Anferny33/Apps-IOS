@@ -6,7 +6,7 @@ export function botControl(game, { flips = true } = {}) {
     if (game.active?.kind === 'schirm') return game.active.left + 0.5;
     let y = r.y, x = r.x, vy = vy0, t = 0;
     while (t < 3) {
-      t += 0.02; vy += game.gravity * 0.02; y += vy * 0.02; x += r.vx * 0.02;
+      t += 0.02; vy = r.plunge ? vy + game.gravity * 0.02 : game.falling(vy, r.vx, w.slopeAt(x) ?? 0.3, 0.02); y += vy * 0.02; x += r.vx * 0.02;
       w.ensure(x);
       const g = w.groundAt(x);
       if (g != null && y >= g) return t;
@@ -28,6 +28,7 @@ export function botControl(game, { flips = true } = {}) {
     if (rock || (gap && r.state === 'ground') || (rail && r.state === 'ground')) { game.press(); if (!flips) game.release(); }
     return;
   }
+  if (game.skims && !game.holding && !r.mount && w.rocks.some(o => !o.hit && o.x > r.x && o.x - r.x < r.vx * 0.26)) { game.press(); return game.release(); }
   if (r.state === 'air' && flips) {
     const left = airLeft(r.vy), need = (Math.PI * 2 - (r.rot % (Math.PI * 2))) / 7;
     if (!game.holding && left > need + 0.12 && r.rot % (Math.PI * 2) < 0.6) game.press();

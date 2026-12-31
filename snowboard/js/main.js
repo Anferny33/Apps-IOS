@@ -147,7 +147,7 @@ const face = b => { const body = heroPicture(dressed(b)); body.className = 'body
 const photo = b => { const im = new Image(); im.src = `assets/map-${b.id}.webp`; im.alt = ''; return [im]; };
 /** Die eigene Figur mitten im Trick, daneben die Wischrichtung. */
 function stuntPicture(t) {
-  const phase = { grab: 0.5, dreher: 0.08, schiene: 0.42, superman: 0.5, wirbel: 0.2 }[t.id], h = hero(), dir = document.createElement('span');
+  const phase = { grab: 0.5, dreher: 0.08, schiene: 0.42, superman: 0.5, wirbel: 0.36 }[t.id], h = hero(), dir = document.createElement('span');
   const cv = picture(150, 78, 82, 39, 75, c => {
     if (t.dir === 'rail') for (const [col, w] of [['#3a2130', 6], ['#cf3a50', 3.4]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-60, 5); c.lineTo(60, 5); c.stroke(); }
     rider(c, POSES[STUNT_POSE[t.id]], { ...h, board: save.board, stunt: { id: t.id, phase } });
