@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../js/game.js';
 import { World, HALF, LIMIT } from '../js/world.js';
+import { Course } from '../js/course.js';
 import { slopeWorld } from './slope.js';
 
 const DT = 1 / 120;
@@ -43,11 +44,16 @@ test('Ein kurzer Ausflug in den Tiefschnee kostet, aber nicht den halben Vorspru
   const lost = a.rider.x - b.rider.x; assert.ok(b.rider.z < HALF && lost > 80 && lost < 560, `${lost}`);
 });
 
-test('In der Kurve trägt es nach außen, mit etwas Gegenlenken bleibt man in der Mitte', () => {
-  const right = { curve: () => 8e-4 }, a = make({}, { course: right }); run(a, 4);
-  assert.ok(a.rider.z < -60 && a.rider.z > -HALF, `${a.rider.z}`);
-  const b = make({}, { course: right }); for (let i = 0; i < 4 / DT; i++) { b.steer = b.rider.z < 0 ? 0.3 : 0; b.step(DT); }
-  assert.ok(Math.abs(b.rider.z) < 25, `${b.rider.z}`);
+test('Kurven der Piste fährt man von selbst mit, ohne nach außen zu rutschen', () => {
+  const a = make({}, { course: new Course(3) }); run(a, 8); assert.ok(a.rider.x > 3000 && Math.abs(a.rider.z) < 1, `${a.rider.z}`);
+});
+
+test('Auch im Sprung geht es zur Stelle unter dem Finger, und dort hält der Fahrer an', () => {
+  const g = make(); run(g, 2); g.press(); g.release(); g.drag(60); run(g, 0.7); assert.ok(g.rider.z > 40, `${g.rider.z}`); run(g, 1.5); assert.ok(Math.abs(g.rider.z - 60) < 5, `${g.rider.z}`);
+});
+
+test('Nach dem Loslassen geht es nur noch ein Stück zur Seite', () => {
+  const g = make(); run(g, 1); g.drag(240); run(g, 0.2); const z = g.rider.z; g.settle(); run(g, 2); assert.ok(g.rider.z > z + 60 && g.rider.z < z + 100, `${g.rider.z - z}`);
 });
 
 test('Im Flug bleibt der seitliche Schwung, Lenken wirkt nur sanft', () => {

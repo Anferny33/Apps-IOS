@@ -4,6 +4,7 @@ import { Game, UNITS_PER_M } from '../js/game.js';
 import { Course } from '../js/course.js';
 import { World } from '../js/world.js';
 import { botControl, runBot } from './bot.js';
+import { runHuman } from './mensch.js';
 import { slopeWorld } from './slope.js';
 
 const DT = 1 / 120;
@@ -140,6 +141,24 @@ test('Die Lawine holt einen untätigen Fahrer ein', () => {
     for (let i = 0; i < 180 * 120 && !g.over; i++) g.step(DT);
     assert.equal(g.over, true, `Seed ${seed}`);
   }
+});
+
+test('Am Anfang lässt die Lawine Zeit, mit der Strecke wird sie schneller', () => {
+  const g = make(); run(g, 10); assert.ok(g.rider.x - g.avalanche.x > 1200, `${g.rider.x - g.avalanche.x}`);
+  const speed = m => { const h = make(); h.time = 60; h.stats.distance = m; return h.rolling; };
+  assert.ok(speed(0) < 400 && speed(1000) < 480, `${speed(1000)}`); assert.ok(speed(2000) > speed(1000) + 50 && speed(12000) > 780, `${speed(12000)}`);
+});
+
+test('Nach einem Sturz lässt sich die Lawine Zeit, dicht hinter dem Fahrer auch etwas', () => {
+  const g = make(); run(g, 5); g.time = 60; g.stats.distance = 2000; g.avalanche.x = g.rider.x - 700; run(g, 0.1); const v = g.avalanche.speed;
+  g.bail(); run(g, 0.1); assert.ok(g.avalanche.speed < v * 0.5); run(g, 1); assert.ok(g.avalanche.speed < v * 0.5); run(g, 2); assert.ok(g.avalanche.speed > v * 0.95);
+  g.avalanche.x = g.rider.x - 200; run(g, 0.05); assert.ok(g.avalanche.speed < v * 0.9 && g.avalanche.speed > v * 0.8);
+});
+
+test('Auch wer spät reagiert und ungenau lenkt, kommt weit; irgendwann ist trotzdem Schluss', () => {
+  const ride = o => { const t = []; for (let seed = 1; seed <= 11; seed++) { const g = new Game({ seed, course: new Course(seed) }); runHuman(g, 400, { seed, ...o }); t.push(g.time); } return t.sort((a, b) => a - b); };
+  const slow = ride({ delay: 0.6, aimError: 50, slip: 0.35 }), good = ride({ delay: 0.25 });
+  assert.ok(slow[1] > 70 && slow[5] > 100, `${slow.map(Math.round)}`); assert.ok(good[5] > slow[5] * 0.95 && good[9] < 400, `${good.map(Math.round)}`);
 });
 
 test('Nach dem Ende ändert sich das Ergebnis nicht mehr', () => {
@@ -466,7 +485,7 @@ test('Flips aus der Superkraft selbst laden die nächste nicht gleich wieder auf
 test('Erkämpfter Vorsprung hält nach der Superkraft eine Weile, aber nicht ewig', () => {
   const lead = (use, s) => { const g = hero('rakete'); g.stats.distance = 2000; run(g, 1); if (use) g.usePower(); g.active = null; g.rider.x = g.avalanche.x + 1700; const v = g.rider; run(g, s); return v.x - g.avalanche.x; };
   assert.ok(lead(true, 3) > lead(false, 3) + 300, `${lead(true, 3)} ${lead(false, 3)}`);
-  const g = hero('rakete'); run(g, 1); g.usePower(); run(g, 40); assert.equal(g.slack, 1000);
+  const g = hero('rakete'); run(g, 1); g.usePower(); run(g, 40); assert.equal(g.slack, 1300);
 });
 
 test('Gleitschirm und Mondsprung sind schneller als die Lawine', () => {

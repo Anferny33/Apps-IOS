@@ -48,8 +48,8 @@ nav, .row { display: flex; gap: 12px; align-items: center; }
 .chase i::after { content: ""; position: absolute; right: -11px; top: -7px; width: 22px; height: 22px; border-radius: 50%; background: inherit; }
 .chase b { position: absolute; right: -4px; top: -5px; width: 5px; height: 18px; background: var(--red); border-radius: 2px; }
 .trick, .hint { position: absolute; left: 50%; translate: -50% 0; font-weight: 800; text-align: center; opacity: 0; transition: opacity .2s; white-space: nowrap; pointer-events: none; }
-.trick { top: 23%; font-size: 30px; font-style: italic; font-weight: 900; color: var(--sun); } .trick.on, .hint.on { opacity: 1; }
-.hint { bottom: calc(var(--b) + 26px); background: var(--ink); color: #fff; padding: 9px 18px; border-radius: 8px; font-size: 20px; text-shadow: none; }
+.trick { top: max(23%, calc(var(--t) + 84px)); font-size: 30px; font-style: italic; font-weight: 900; color: var(--sun); } .trick.on, .hint.on { opacity: 1; }
+.hint { top: calc(var(--t) + 38px); background: var(--ink); color: #fff; padding: 9px 18px; border-radius: 8px; font-size: 20px; text-shadow: none; }
 
 /* Superkraft: der Ring füllt sich beim Aufladen und läuft leer, solange sie wirkt */
 .power { position: absolute; left: var(--l); bottom: calc(var(--b) + 2px); width: 76px; height: 76px; border-radius: 50%; display: none; place-items: center; touch-action: none; background: conic-gradient(var(--sun) var(--p, 0%), rgba(58, 33, 48, .6) 0); transition: transform .15s; }
@@ -61,7 +61,7 @@ nav, .row { display: flex; gap: 12px; align-items: center; }
 @keyframes bereit { from { box-shadow: 0 0 0 0 rgba(255, 197, 49, 0); } to { box-shadow: 0 0 0 7px rgba(255, 197, 49, .55), 0 0 22px 6px rgba(255, 197, 49, .6); } }
 
 /* Zeigt, wohin der Finger lenkt */
-#stick { position: absolute; left: 0; top: 0; width: 124px; height: 40px; margin: -20px 0 0 -62px; border-radius: 20px; background: rgba(58, 33, 48, .22); border: 2px solid rgba(255, 255, 255, .5); opacity: 0; transition: opacity .15s; pointer-events: none; }
+#stick { position: absolute; left: 0; top: 0; width: var(--w, 200px); height: 14px; margin: -7px 0 0 calc(var(--w, 200px) / -2); border-radius: 7px; background: rgba(58, 33, 48, .22); border: 2px solid rgba(255, 255, 255, .5); opacity: 0; transition: opacity .15s; pointer-events: none; }
 #stick.on { opacity: 1; } #stick i { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: rgba(255, 255, 255, .85); }
 
 .sheet { align-items: center; justify-content: center; background: rgba(44, 28, 62, .45); }

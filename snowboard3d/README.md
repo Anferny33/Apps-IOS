@@ -8,7 +8,7 @@ Third-Person-Version von Pulverjagd: frei lenken auf einer gewundenen, endlosen 
 
 ```sh
 npx serve .     # oder jeder andere kleine Webserver
-npm test        # Regeln, Strecke, Steuerung
+npm test        # Regeln, Strecke, Steuerung; tests/bot.js fährt fehlerlos, tests/mensch.js wie ein Anfänger mit dem Daumen
 ```
 
 `?seed=7` legt die Strecke fest, `?test` stellt für Prüfskripte `window.__spiel` bereit.
@@ -17,8 +17,8 @@ npm test        # Regeln, Strecke, Steuerung
 
 | | Finger | Tastatur |
 |---|---|---|
-| Lenken | ziehen | ← → |
-| Springen | kurz tippen, oder zweiter Finger | Leertaste |
+| Lenken | ziehen: Der Finger bestimmt die Stelle auf der Piste, stillhalten hält die Spur | ← → |
+| Springen | kurz tippen, hochwischen oder zweiter Finger | Leertaste |
 | Backflip | in der Luft neu drücken und halten | Leertaste halten |
 | Superkraft | Symbol unten links | E oder Umschalt |
 

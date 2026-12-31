@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../js/game.js';
 import { Touch } from '../js/input.js';
+import { HALF } from '../js/world.js';
 import { slopeWorld } from './slope.js';
 
 const DT = 1 / 120;
@@ -20,8 +21,32 @@ function play(acts, seconds, prep) {
 const up = g => { g.rider.state = 'air'; g.rider.vy = -900; g.rider.airTime = 1; g.rider.jumped = true; };
 
 test('Ziehen lenkt, ohne zu springen', () => {
-  const r = play([[0.5, 'down', 1, 200, 200], [0.6, 'move', 1, 260, 200], [1.4, 'up', 1]], 1.6);
-  assert.ok(r.at(1.3).z > 60 && r.at(1.3).steer > 0.7); assert.ok(!r.has('jump')); assert.equal(r.at(1.5).steer, 0);
+  const r = play([[0.5, 'down', 1, 200, 200], [0.6, 'move', 1, 240, 200], [2, 'up', 1]], 3);
+  assert.ok(r.at(0.7).steer > 0.7 && r.at(1).z > 40); assert.ok(!r.has('jump'));
+  for (const t of [1.9, 2.9]) assert.ok(Math.abs(r.at(t).z - 120) < 4 && Math.abs(r.at(t).steer) < 0.1, `${t}: ${r.at(t).z}`); // 40 Punkte mal 3
+});
+
+test('Der Fahrer landet dort, wo der Finger hinzeigt, ohne darüber hinauszuschießen', () => {
+  for (const [dx, speed] of [[30, 300], [30, 1000], [60, 600], [-70, 900]]) {
+    const r = play([[0.3, 'down', 1, 300, 200], [0.35, 'move', 1, 300 + dx, 200]], 2.6, g => { const s = g.step; g.step = dt => { g.rider.speed = speed; s.call(g, dt); }; });
+    const far = Math.max(...r.log.map(l => l.z * Math.sign(dx))); assert.ok(far < Math.abs(dx) * 3 + 9, `${dx}: ${far}`); assert.ok(Math.abs(r.at(2.5).z - dx * 3) < 4, `${dx}: ${r.at(2.5).z}`);
+  }
+});
+
+test('Der Finger führt nie in den Tiefschnee, und zurück geht es sofort', () => {
+  const r = play([[0.3, 'down', 1, 200, 200], [0.4, 'move', 1, 700, 200], [3, 'move', 1, 690, 200], [3.01, 'move', 1, 680, 200]], 3.6);
+  assert.ok(Math.max(...r.log.map(l => l.z)) < HALF); assert.ok(r.at(2.9).z > HALF - 25); assert.ok(r.at(3.08).steer < -0.5 && r.at(3.6).z < r.at(2.9).z - 45, `${r.at(3.6).z}`);
+});
+
+test('Hochwischen springt, ohne dass der Finger abgesetzt wird, und er lenkt danach weiter', () => {
+  const up = (dy, dx = 0, n = 6) => Array.from({ length: n }, (_, i) => [1 + i / 60, 'move', 1, 240 + dx * (i + 1) / n, 200 - dy * (i + 1) / n]);
+  const start = [[0.4, 'down', 1, 200, 200], [0.5, 'move', 1, 240, 200]];
+  let r = play([...start, ...up(50), [2.4, 'move', 1, 210, 150]], 3.4);
+  assert.equal(r.log.flatMap(l => l.ev).filter(e => e === 'jump').length, 1); assert.ok(Math.abs(r.log.at(-1).z - 30) < 5, `${r.log.at(-1).z}`); assert.ok(!r.has('crash'));
+  assert.ok(!play([...start, ...up(30, 70)], 1.6).has('jump'), 'schräg ziehen lenkt nur');
+  assert.ok(!play([...start, ...up(60, 0, 60)], 2.4).has('jump'), 'langsam nach oben rutschen springt nicht');
+  assert.ok(play([[0.4, 'down', 1, 200, 200], [0.44, 'move', 1, 201, 175], [0.47, 'move', 1, 202, 150], [0.5, 'up', 1]], 0.8).log.flatMap(l => l.ev).filter(e => e === 'jump').length === 1, 'schnell gewischt: genau ein Sprung');
+  const h = play([[0.4, 'down', 1, 200, 200], [0.6, 'down', 2, 600, 200], [0.7, 'move', 1, 200, 140]], 1.1); assert.ok(h.g.holding && h.at(1.05).rot > 1, 'ein laufender Flip wird nicht gestört');
 });
 
 test('Kurzes Tippen springt, auch mit leichtem Wackeln', () => {
@@ -56,7 +81,7 @@ test('Daumen in der Luft neu aufsetzen und ziehen lenkt: kein Sprung, kein Flip,
     Object.assign(g.rider, { state: 'air', jumped: true, airTime: 0.5, vy: 300 }); g.rider.y = g.world.groundAt(g.rider.x) - (300 - g.rider.vx * 0.32 + 5.4 * before) * before / 120; g.drainEvents();
     t.down(1, 300, 200, 0); const ev = [];
     for (let i = 1; i < 110; i++) { if (i <= 12) t.move(1, 300 + i * 5, 200); t.update(); g.step(DT); ev.push(...g.drainEvents().map(e => e.type)); }
-    assert.ok(!ev.includes('jump') && !ev.includes('crash'), `${before}: ${ev}`); assert.ok(g.steer > 0.8 && !g.holding, `${before}: ${g.steer}`);
+    assert.ok(!ev.includes('jump') && !ev.includes('crash'), `${before}: ${ev}`); assert.ok(g.target === 180 && g.rider.z > 100 && !g.holding, `${before}: ${g.rider.z}`);
   }
 });
 
@@ -75,8 +100,8 @@ test('Wer rechtzeitig vor dem Abgrund drückt, springt auch, wenn der Tipp erst 
 });
 
 test('Richtungswechsel wirkt sofort, auch nach weitem Ziehen', () => {
-  const r = play([[0.5, 'down', 1, 200, 200], [0.6, 'move', 1, 600, 200], [0.9, 'move', 1, 520, 200]], 1.2);
-  assert.ok(r.at(0.8).steer === 1 && r.at(1).steer < 0, `${r.at(1).steer}`);
+  const r = play([[0.5, 'down', 1, 200, 200], [0.6, 'move', 1, 600, 200], ...[1, 2, 3, 4].map(i => [0.9 + i / 60, 'move', 1, 600 - i * 9, 200])], 1.2);
+  assert.ok(r.at(0.8).steer === 1 && r.at(1.05).steer < 0, `${r.at(1.05).steer}`);
 });
 
 test('Ein lenkender Finger dreht in der Luft keinen Flip, ein neuer Druck schon', () => {
@@ -88,7 +113,7 @@ test('Ein lenkender Finger dreht in der Luft keinen Flip, ein neuer Druck schon'
 
 test('Der zweite Finger springt sofort, ohne das Lenken zu unterbrechen, und Halten dreht', () => {
   const r = play([[0.3, 'down', 1, 200, 200], [0.4, 'move', 1, 260, 200], [0.8, 'down', 2, 700, 200]], 1.3);
-  assert.equal(r.at(0.82).state, 'air'); assert.ok(r.at(1.2).steer > 0.7); assert.ok(r.at(1.2).rot > 0.8, `${r.at(1.2).rot}`);
+  assert.equal(r.at(0.82).state, 'air'); assert.ok(r.at(1.2).z > r.at(0.8).z + 20); assert.ok(r.at(1.2).rot > 0.8, `${r.at(1.2).rot}`);
 });
 
 test('Wer beim Landen den Finger liegen lässt, lenkt damit weiter, statt zu springen', () => {

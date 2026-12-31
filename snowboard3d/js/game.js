@@ -16,9 +16,11 @@ const BUFFER = 0.14;       // Sprung kurz vor der Landung
 const COMBO_TIME = 5;
 const CARVE = 0.82;        // größter Winkel des Boards zur Falllinie
 const TURN = 7.5;          // wie schnell es einlenkt
-const EDGE = 0.045;        // Tempo, das Einlenken kostet
-const DRIFT = 0.24;        // wie stark es in Kurven nach außen trägt
-const AIR_STEER = 230;     // seitliches Tempo, das man im Flug erreichen kann
+const EDGE = 0.02;         // Tempo, das Einlenken kostet
+const AIR_STEER = 260;     // seitliches Tempo, das man im Flug erreichen kann
+export const SHORE = HALF - 14;   // weiter nach außen führt der Finger nicht, der Tiefschnee bleibt den Tasten
+const BACK = 40;           // so weit zurückziehen, bis ein noch nicht gefahrener Weg vergessen ist
+const COAST = 90;          // höchstens so weit gleitet man nach dem Loslassen noch zur Seite
 const POWDER = 330;        // Bremskraft im Tiefschnee
 const KICK = 190;          // Extraschwung an der Kante einer Rampe
 const RAIL_REACH = 46;     // so weit neben der Schiene darf man landen
@@ -56,6 +58,10 @@ const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const RELOAD = 0.4;       // Rocket Launcher: Sekunden zwischen zwei Schüssen
 const KNOCK = 110;        // so weit wirft ein Treffer die Lawine zurück
 const ROAR = 950;         // Abstand, auf den der Brüller die Lawine mindestens zurückwirft
+// Lawine: Tempo am Start, Zuwachs je Meter bis zu einer Grenze, danach nur noch langsam
+const SNOW = { start: 370, grow: 0.07, most: 170, late: 0.022, lead: 1300 };
+const BREATH = 0.86;      // dicht hinter dem Fahrer wird sie etwas langsamer, damit man knapp entkommen kann
+const PITY = 0.4;         // Tempo der Lawine, solange man liegt und wieder in Fahrt kommt
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
 
 const wrap = a => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
@@ -67,6 +73,7 @@ export class Game {
     this.world = world ?? new World(seed);
     this.course = course; // Verlauf der Kurven, siehe course.js
     this.steer = 0; // -1 links bis 1 rechts
+    this.target = null; // Stelle quer zur Piste, die der Finger vorgibt; null: `steer` gilt unmittelbar
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
     this.time = 0;
@@ -78,7 +85,8 @@ export class Game {
     this.charge = power ? 0.5 : 0; // die erste Kraft kommt früh im Lauf
     this.active = null; // { kind, left }
     this.spent = false;
-    this.slack = 1000; // weiter bleibt die Lawine nicht zurück
+    this.slack = SNOW.lead; // weiter bleibt die Lawine nicht zurück
+    this.pity = 0; // Sekunden, die sie nach einem Sturz noch langsam bleibt
     this.over = false;
     this.overReason = null;
     this.holding = false;
@@ -87,7 +95,7 @@ export class Game {
     this.buffer = 0;
     this.events = [];
     this.shots = []; // fliegende Raketen des Rocket Launchers
-    this.avalanche = { x: -850, speed: 0 };
+    this.avalanche = { x: -1000, speed: 0 };
     this.stats = {
       distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0,
@@ -123,6 +131,19 @@ export class Game {
 
   release() { this.holding = false; }
 
+  /** Finger verschoben: Das Ziel quer zur Piste wandert mit, der Fahrer fährt von selbst hin und hält dort die Spur. */
+  drag(dz) {
+    const z = this.rider.z; let ahead = (this.target ?? z) - z;
+    if (ahead * dz < 0) ahead *= Math.max(0, 1 - Math.abs(dz) / BACK); // Zurückziehen wirkt sofort
+    this.target = clamp(z + ahead + dz, -SHORE, SHORE);
+  }
+
+  /** Finger weg: nur noch ein Stück zu Ende fahren, dann geradeaus. */
+  settle() { if (this.target != null) this.target = this.rider.z + clamp(this.target - this.rider.z, -COAST, COAST); }
+
+  /** Lenkeinschlag, der zum Ziel führt und rechtzeitig wieder gerade stellt. */
+  follow() { if (this.target != null) this.steer = clamp((this.target - this.rider.z - this.rider.vz * 0.1) / 50, -1, 1); }
+
   /** Doch kein Sprung und kein Flip: Der Finger will lenken. */
   cancel() { this.holding = false; this.armed = false; this.buffer = 0; }
 
@@ -145,7 +166,7 @@ export class Game {
   /** Reisetempo der Lawine, ohne das Aufholen bei großem Vorsprung: rollt langsam an, wird mit der Strecke schneller. */
   get rolling() {
     const m = this.stats.distance;
-    return (430 + Math.min(300, m * 0.12) + m * 0.012) * Math.min(1, 0.55 + this.time * 0.09);
+    return (SNOW.start + Math.min(SNOW.most, m * SNOW.grow) + m * SNOW.late) * Math.min(1, 0.4 + this.time * 0.05);
   }
 
   /** Tempo, auf das Superkräfte in der Luft beschleunigen: immer etwas schneller als die Lawine. */
@@ -308,6 +329,7 @@ export class Game {
     this.buffer = Math.max(0, this.buffer - dt);
     this.boost = Math.max(0, this.boost - dt);
     r.invuln = Math.max(0, r.invuln - dt);
+    this.follow();
     this.stepPower(dt);
     this.stepShots(dt);
 
@@ -345,10 +367,9 @@ export class Game {
     r.vx = down * Math.cos(th); r.vy = down * Math.sin(th); r.vz = r.speed * Math.sin(r.head);
   }
 
-  /** Board auf der Kante: dreht zur Lenkrichtung, in Kurven trägt es etwas nach außen. */
+  /** Board auf der Kante: dreht zur Lenkrichtung. Kurven der Piste fährt es von selbst mit. */
   carve(dt) {
-    const r = this.rider, k = this.course?.curve(r.x) ?? 0, before = r.head;
-    const want = clamp(this.steer, -1, 1) * CARVE - clamp(k * r.speed * DRIFT, -0.3, 0.3);
+    const r = this.rider, before = r.head, want = clamp(this.steer, -1, 1) * CARVE;
     r.head += (want - r.head) * (1 - Math.exp(-TURN * dt));
     r.speed -= Math.abs(r.head - before) * r.speed * EDGE;
     const deep = Math.abs(r.z) - HALF;
@@ -410,7 +431,7 @@ export class Game {
       if (py <= y0 + 3 && r.y >= y1 && !r.ghost) {
         r.y = y1;
         if (this.land(Math.atan(k), true)) {
-          r.state = 'grind'; r.rail = rail; r.grindStart = r.x;
+          r.state = 'grind'; r.rail = rail; r.grindStart = r.x; if (this.target != null) this.target = rail.z;
           this.emit('grindStart');
         }
         return;
@@ -436,7 +457,8 @@ export class Game {
   /** Im Flug: seitlicher Schwung bleibt, Lenken ändert ihn nur langsam. */
   drift(dt, top = AIR_STEER, force = 480) {
     const r = this.rider, want = clamp(this.steer, -1, 1) * top;
-    if (this.steer && (Math.abs(want) > Math.abs(r.vz) || want * r.vz < 0)) r.vz = toward(r.vz, want, force * dt);
+    if (this.target != null) r.vz = toward(r.vz, want, force * 2 * dt); // zum Ziel gehört auch, dort anzuhalten
+    else if (this.steer && (Math.abs(want) > Math.abs(r.vz) || want * r.vz < 0)) r.vz = toward(r.vz, want, force * dt);
     r.z = clamp(r.z + r.vz * dt, -LIMIT, LIMIT);
     if (Math.abs(r.z) === LIMIT) r.vz = 0;
     r.head = Math.atan2(r.vz, Math.max(r.vx, 120));
@@ -585,7 +607,7 @@ export class Game {
     r.state = 'crash'; r.crashTime = 1.3; r.speed *= 0.55;
     r.angle = wrap(r.angle); r.rot = 0; r.flips = 0; r.spin = 0;
     this.mult = 1; this.comboTime = 0; this.boost = 0;
-    this.stats.crashes++;
+    this.stats.crashes++; this.pity = 1.5;
     this.emit('crash');
   }
 
@@ -661,8 +683,10 @@ export class Game {
   stepAvalanche(dt) {
     const a = this.avalanche, r = this.rider, d = r.x - a.x;
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
-    a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
-    if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
+    a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : 1) * (d < 300 ? BREATH : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
+    if (r.state !== 'crash') this.pity = Math.max(0, this.pity - dt);
+    if (this.pity) a.speed *= PITY;
+    if (!this.active) this.slack = Math.max(SNOW.lead, this.slack - 45 * dt);
     a.x += a.speed * dt;
     if (r.x - a.x < 30) this.end('avalanche');
   }

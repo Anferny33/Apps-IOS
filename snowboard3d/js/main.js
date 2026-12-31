@@ -1,4 +1,4 @@
-import { Game, POWERS } from './game.js';
+import { Game, POWERS, SHORE } from './game.js';
 import { World } from './world.js';
 import { Course } from './course.js';
 import { Touch } from './input.js';
@@ -7,7 +7,7 @@ import { Pace } from './pace.js';
 import { HEROES, read, owns, hero, pick, buy, book } from './heroes.js';
 
 const $ = id => document.getElementById(id), DT = 1 / 120, KEY = 'pulverjagd3d';
-const FEEL = [['Lenkung: sanft', 92], ['Lenkung: normal', 62], ['Lenkung: direkt', 42]];
+const FEEL = [['Lenkung: sanft', 2.2], ['Lenkung: normal', 3], ['Lenkung: direkt', 4.2]]; // Einheiten auf der Piste je Punkt Fingerweg
 const ORDER = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer']; // Reihenfolge in assets/kraefte.webp
 let save = read(null);
 try { save = read(JSON.parse(localStorage.getItem(KEY))); } catch { /* ohne Speicher läuft alles weiter */ }
@@ -65,7 +65,7 @@ async function choose(step) {
 
 function labels() {
   const h = shown, mine = owns(save, h.id), ready = view?.rider.hero === h, record = save.test ? save.testBest : save.best, go = $('start'), missing = h.price - save.coins;
-  $('feel').textContent = FEEL[save.feel][0]; touch.reach = FEEL[save.feel][1]; $('wallet').textContent = save.coins.toLocaleString('de'); $('best').textContent = record ? `${save.test ? 'Testrekord' : 'Rekord'} ${record.toLocaleString('de')}` : '';
+  $('feel').textContent = FEEL[save.feel][0]; touch.scale = FEEL[save.feel][1]; $('wallet').textContent = save.coins.toLocaleString('de'); $('best').textContent = record ? `${save.test ? 'Testrekord' : 'Rekord'} ${record.toLocaleString('de')}` : '';
   $('test').textContent = save.test ? 'Test: alles frei' : 'Test: aus'; $('test').setAttribute('aria-pressed', String(save.test));
   text('heroName', h.name); text('heroPower', `${POWERS[h.power].name}:`); text('heroPerk', failed ? 'lädt gerade nicht. Bist du online?' : h.perk); $('emblem').style.setProperty('--k', ORDER.indexOf(h.power)); $('emblem').parentElement.classList.toggle('locked', !mine);
   go.disabled = failed ? false : mine ? !ready : missing > 0;
@@ -76,10 +76,10 @@ function labels() {
 // ---- Eingabe ----
 
 const surface = $('view');
-/** Steuerknüppel unter dem Finger zeichnen. */
+/** Leiste unter dem Finger: Sie ist so breit wie die Piste, der Knopf zeigt, wohin man fährt. */
 function stick() {
   const s = touch.steer, on = !!s && !s.tap && screen === 'run', el = $('stick'); el.classList.toggle('on', on);
-  if (on) { el.style.transform = `translate(${s.x0}px, ${s.sy}px)`; el.firstElementChild.style.transform = `translateX(${(s.x - s.x0) / touch.reach * 42}px)`; }
+  if (on) { const at = (game.target ?? 0) / touch.scale; el.style.setProperty('--w', `${SHORE * 2 / touch.scale + 34}px`); el.style.transform = `translate(${s.x - at}px, ${s.y}px)`; el.firstElementChild.style.transform = `translateX(${at}px)`; }
 }
 surface.addEventListener('pointerdown', e => { if (screen !== 'run' || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault(); sound.unlock(); try { surface.setPointerCapture(e.pointerId); } catch { /* Finger schon weg */ } touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp); stick(); });
 surface.addEventListener('pointermove', e => { if (screen === 'run') { touch.move(e.pointerId, e.clientX, e.clientY); stick(); } });
@@ -87,7 +87,7 @@ for (const t of ['pointerup', 'pointercancel']) surface.addEventListener(t, e =>
 for (const t of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, e => { if (!e.target.closest?.('button, .card')) e.preventDefault(); }, { passive: false });
 
 const LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'], JUMP = ['Space', 'ArrowUp', 'KeyW'], POWER = ['KeyE', 'ShiftLeft', 'ShiftRight'];
-const steerKeys = () => { if (!touch.steer) game.steer = (RIGHT.some(k => keys.has(k)) ? 1 : 0) - (LEFT.some(k => keys.has(k)) ? 1 : 0); };
+const steerKeys = () => { if (!touch.steer) game.target = null, game.steer = (RIGHT.some(k => keys.has(k)) ? 1 : 0) - (LEFT.some(k => keys.has(k)) ? 1 : 0); };
 function usePower() {
   if (screen !== 'run') return false;
   sound.unlock(); const ok = game.usePower(); if (ok && !save.powered) { save.powered = true; store(); }
@@ -109,7 +109,7 @@ $('start').onclick = () => failed ? choose(0) : start(); $('prev').onclick = () 
 $('power').onpointerdown = e => {
   e.preventDefault(); if (usePower() || screen !== 'run' || touch.steer || !['ground', 'grind'].includes(game.rider.state)) return;
   try { surface.setPointerCapture(e.pointerId); } catch { return; }
-  touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp); touch.steer.tap = false; stick();
+  touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp); touch.steer.far = Infinity; stick(); // hier lenkt er nur, ein Tipp springt nicht
 };
 $('power').onclick = e => { if (e.detail === 0) usePower(); };
 $('test').onclick = () => { save = pick({ ...save, test: !save.test }, shown.id); store(); equip(); choose(0); }; // die gezeigte Figur bleibt stehen
@@ -125,7 +125,7 @@ addEventListener('blur', pause);
 
 const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 function hud(dt) {
-  const s = game.stats, r = game.rider, near = 1 - Math.min(1, Math.max(0, r.x - game.avalanche.x) / 1000);
+  const s = game.stats, r = game.rider, near = 1 - Math.min(1, Math.max(0, r.x - game.avalanche.x) / 1300);
   text('score', game.score.toLocaleString('de')); text('meters', `${Math.floor(s.distance)} m`); text('coins', String(s.coins)); text('mult', `×${game.mult}`);
   $('combo').classList.toggle('on', game.mult > 1); $('comboBar').style.setProperty('--p', `${game.comboTime / 5 * 100}%`);
   $('chase').style.width = `${near * 100}%`; $('chase').parentElement.classList.toggle('near', near > 0.6);
@@ -133,7 +133,7 @@ function hud(dt) {
   const a = game.active, full = !a && game.charge >= 1, b = $('power'); b.style.setProperty('--p', `${(a ? Math.max(0, a.left / POWERS[a.kind].time) : game.charge) * 100}%`);
   b.classList.toggle('live', !!a); b.classList.toggle('ready', full); b.classList.toggle('now', full && game.goodMoment);
   let hint = '';
-  if (!save.turned) hint = 'Finger ziehen: lenken'; else if (!save.jumped) hint = 'Kurz tippen: springen'; else if (!save.flipped && r.state === 'air' && r.airTime > 0.12) hint = 'Neu drücken und halten: Backflip';
+  if (!save.turned) hint = 'Finger ziehen: lenken'; else if (!save.jumped) hint = 'Tippen oder hochwischen: springen'; else if (!save.flipped && r.state === 'air' && r.airTime > 0.12) hint = 'Neu drücken und halten: Backflip';
   else if (!save.powered && full) hint = `${POWERS[game.ability].name} bereit: Symbol links antippen`;
   if (hint) text('hint', hint); $('hint').classList.toggle('on', !!hint);
   if (!save.turned && Math.abs(game.steer) > 0.4 && game.time > 1) { save.turned = true; store(); }
@@ -167,6 +167,7 @@ function frame(now) {
   if (running) {
     acc += dt;
     while (acc >= DT) { prev = snap(); touch.update(); game.step(DT); acc -= DT; }
+    stick();
     for (const e of game.drainEvents()) react(e);
     if (game.over && (endTime += dt) > 1) finish();
     hud(dt); if (screen === 'run') sound.update(game);

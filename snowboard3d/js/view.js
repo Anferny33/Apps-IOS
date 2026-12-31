@@ -9,7 +9,7 @@ import { Powers } from './powers.js';
 import { coin, pole, sign, snowman } from './props.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
-const NEAR = 470, MID = 1100, FRONT = 84; // Entfernung, ab der Bäume einfacher werden; Wolken in der Lawine
+const NEAR = 470, MID = 1040, FRONT = 84; // Entfernung, ab der Bäume einfacher werden; Wolken in der Lawine
 const LEVELS = [[2, 2048], [1.75, 2048], [1.5, 1024], [1.25, 1024], [1, 1024], [1, 0]]; // Bildpunkte je Punkt, Feinheit der Schatten
 const COLD = hue('#a9e4ff'), WHITE = hue('#ffffff');
 const hash = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
@@ -171,15 +171,15 @@ export class View {
     c.z += (p.z - c.z) * k(4.5); c.look += (p.head - c.look) * k(3.2);
     // Höhe: folgt dem Fahrer, im Flug etwas träger, damit man den Sprung spürt
     c.y += (p.y - c.y) * k(r.state === 'air' ? 7 : 13);
-    const phi = Math.PI * f, s = p.x - D * Math.cos(phi), z = c.z + D * 0.8 * Math.sin(phi) - c.look * 50 * (1 - f);
+    const phi = Math.PI * f, s = p.x - D * Math.cos(phi), z = c.z + D * 0.8 * Math.sin(phi) - c.look * 18 * (1 - f);
     const g0 = w.groundAt(s, clamp(z, -900, 900)) ?? Infinity;
     const y = Math.min(c.y - mix(mix(92, 22, wing), 40, f) - c.slope * D * Math.cos(phi), g0 - 40);
-    const [cx, cz] = this.course.place(s, z), ahead = mix(300, 0, f), lz = mix(c.z, p.z, 0.45) + c.look * 90 * (1 - f) + f * 50, [lx, ly] = this.course.place(p.x + ahead, lz);
+    const [cx, cz] = this.course.place(s, z), ahead = mix(300, 0, f), lz = mix(c.z, p.z, 0.45) + c.look * 40 * (1 - f) + f * 50, [lx, ly] = this.course.place(p.x + ahead, lz);
     c.lookY += (mix(p.y + c.slope * ahead, base, 0.3) - c.lookY) * k(10);
     this.cam.position.set(cx * S, -y * S, cz * S); this.cam.up.set(0, 1, 0);
     this.cam.lookAt(lx * S, -(mix(c.lookY - 14 - wing * 40, p.y - 34, f)) * S, ly * S);
     const near = running ? clamp(1 - (r.x - g.avalanche.x - 60) / 420, 0, 1) : 0; this.shake = Math.max(near * 0.22, this.shake - dt * 1.6);
-    c.roll += (-g.steer * 0.05 * (1 - f) - c.roll) * k(4);
+    c.roll += (-g.steer * 0.025 * (1 - f) - c.roll) * k(4);
     this.cam.rotateZ(c.roll + this.shake * 0.03 * Math.sin(this.t * 41)); this.cam.position.y += this.shake * 0.12 * Math.sin(this.t * 53); this.cam.position.x += this.shake * 0.1 * Math.sin(this.t * 47);
     c.fov += (mix(54, 68, fast) + (g.boost > 0 ? 5 : 0) + this.powers.push * 9 + wing * 4 - f * 8 - c.fov) * k(3); this.cam.fov = c.fov; this.cam.updateProjectionMatrix(); this.cam.updateMatrixWorld();
     this.dome.position.copy(this.cam.position);
