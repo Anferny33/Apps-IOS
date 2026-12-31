@@ -89,4 +89,20 @@ export const MAPS = [
   },
 ];
 
-export const mapOf = id => MAPS.find(m => m.id === id) ?? MAPS[0];
+/** Eigene Strecke für Freeride, nicht im Shop. base: nicht vorhandene Bilder kommen vom Schneeberg. */
+export const PARK = {
+  id: 'park', name: 'Snowpark', caught: '', fell: '', gap: 'Schlucht!',
+  course: { decor: [['pine', 0.46], ['flags', 0.17], ['cannon', 0.08], ['flood', 0.08], ['pylon', 0.07], ['stand', 0.06], ['cabin', 0.04], ['snowman', 0.04]], spacing: 1.25 },
+  look: {
+    ...MAPS[0].look, base: 'berg', tower: 'Hochweg', aurora: true, gondola: false,
+    times: [
+      { top: '#2f95ea', low: '#dff5ff', sun: '#fffbe0', tint: '#ffffff', night: 0 },
+      { top: '#6a7fd0', low: '#ffc6a0', sun: '#fff0b8', tint: '#ffe3d2', night: 0.2 },
+      { top: '#151a5e', low: '#6a5fc8', sun: '#e8f0ff', tint: '#a9b2f0', night: 1 },
+      { top: '#58a4e4', low: '#ffe0d8', sun: '#ffeed0', tint: '#fff0f0', night: 0.05 },
+    ],
+    rail: { post: ['#22304a', '#7d9ac0', 7], beam: [['#1d2740', 11, 4], ['#18b6c4', 8.4, 4], ['#0d7f94', 2.6, 6.6], ['#d6fbff', 2, 1.8]] },
+  },
+};
+
+export const mapOf = id => id === PARK.id ? PARK : MAPS.find(m => m.id === id) ?? MAPS[0];

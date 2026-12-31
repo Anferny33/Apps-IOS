@@ -68,6 +68,7 @@ test('Kleidung passt auf jede Figur, und jedes Bild daraus wird gebraucht', () =
     for (const hat of ids('hat')) for (const goggles of ids('goggles')) art.rider(c, POSES.ride, { look: h.look, outfit: { hat, goggles } });
     for (const jacket of ids('jacket')) art.rider(c, POSES.ride, { look: h.look, outfit: { jacket } });
   }
+  for (const h of HEROES) for (const hat of [undefined, ids('hat')[1]]) for (let q = 0; q <= 1; q += 0.1) art.rider(c, POSES.twist, { look: h.look, outfit: { hat }, stunt: { id: 'dreher', phase: q } });
   for (const id of [...HEROES.map(h => h.scarf), ...ids('scarf').slice(1)]) art.rider(c, POSES.ride, { scarf: id, tail: art.restTail(id) });
   const hit = new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`));
   for (const [n, s] of Object.entries(WEAR_ATLAS)) if (n.endsWith('-tail')) { // in Scheiben gemalt: zusammen das ganze Bild, nie darüber hinaus
@@ -96,4 +97,11 @@ test('Gespiegelte Bilder werden wirklich gespiegelt', () => {
   art.sprite(c, 'launcher', -0.5, 0.5);
   assert.deepEqual(calls.find(x => x[0] === 'scale'), ['scale', -1, 1]);
   assert.ok(calls.find(x => x[0] === 'drawImage').at(-2) > 0, 'keine negative Breite');
+});
+
+test('Drehung: beginnt und endet von vorn, zeigt dazwischen den Rücken und wird nie zur Linie', () => {
+  for (const q of [0, 1]) { const w = art.whirl(q); assert.deepEqual([w.face, w.back, Math.round(w.flat)], [1, false, 1]); }
+  assert.ok(art.whirl(0.5).back); const seen = new Set();
+  for (let q = 0; q <= 1; q += 0.01) { const w = art.whirl(q); assert.ok(Math.abs(w.flat) >= 0.28 && w.wide >= 0.83); seen.add(`${w.face}${w.back}`); }
+  assert.equal(seen.size, 4);
 });

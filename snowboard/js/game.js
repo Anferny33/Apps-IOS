@@ -64,6 +64,7 @@ const HEAD = 58;          // Platz für den Kopf unter der Höhlendecke
 const CAVE_LEAD = 450;    // näher kommt die Lawine oben nicht, solange man unten ist
 const TOWER = { coins: 15, points: 200, boost: 1.2 }; // Lohn für den Hochweg bis zum Ende
 const RACE = { time: 5, speed: 1050 }; // Raketenschlitten: Sekunden und Tempo
+const FREE = { jump: 1.12, push: 70 }; // Freeride: höhere Sprünge und mehr Grundtempo
 const REPEAT = [1.25, 0.7, 0.45, 0.3]; // Freeride: Wert eines Tricks, je nachdem, wie oft er unter den letzten fünf war
 const OVERTIME = 4;       // so lange darf der letzte Sprung noch zu Ende gehen
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -73,7 +74,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max(target, v - d);
 
 export class Game {
-  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, map = 'berg', free = null } = {}) {
+  constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, free = null, map = free ? 'park' : 'berg' } = {}) {
     this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power);
     // Freeride: free = { time: Sekunden oder Infinity }. Keine Lawine, kein Aus; es zählen nur die Tricks.
     this.free = free; this.recent = [];
@@ -542,7 +543,7 @@ export class Game {
   jump() {
     const r = this.rider;
     if (r.state === 'grind') { r.leap = !!r.rail.secret && r.x > r.rail.x1 - 190; this.endGrind(); }
-    r.vy = Math.min(r.vy, 220) - JUMP * this.mod('jump') * (this.active?.kind === 'mond' ? 1.1 : 1);
+    r.vy = Math.min(r.vy, 220) - JUMP * (this.free ? FREE.jump : 1) * this.mod('jump') * (this.active?.kind === 'mond' ? 1.1 : 1);
     this.takeOff();
     r.jumped = true;
     this.buffer = 0;
@@ -600,6 +601,7 @@ export class Game {
     if (this.boost > 0) a += 280;
     if (this.active?.kind === 'eis') a += 80; // auf Eis gleitet es sich leichter
     if (r.speed < 260) a += 420;
+    if (this.free) a += FREE.push;
     if (r.mount === 'racer') a = (RACE.speed - r.speed) * 6;
     r.speed = clamp(r.speed + a * dt, 120, MAX_SPEED);
     r.vx = r.speed * Math.cos(th);

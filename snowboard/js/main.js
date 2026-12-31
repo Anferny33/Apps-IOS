@@ -7,7 +7,7 @@ import { TRICKS, trickOf, swipe } from './tricks.js';
 import { POSES, STUNT_POSE } from './pose.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
-import { MAPS, mapOf } from './maps.js';
+import { MAPS, PARK, mapOf } from './maps.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
 import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
@@ -308,11 +308,23 @@ function showResult() {
 
 function start() { sound.unlock(); sound.play({ type: 'ui' }); newGame(); settled = false; show('run'); }
 function pause() { if (screen === 'run' && !game.over) { show('pause'); refresh(); store(); } }
-function toMenu() { if (updated) return location.reload(); ride = null; newGame(); refresh(); show('menu'); retry(); }
+function toMenu() { if (updated) return location.reload(); const back = view.map === PARK; ride = null; newGame(); refresh(); show('menu'); if (back) travel(); else retry(); }
 
 $('start').onclick = () => { ride = null; start(); }; $('again').onclick = start;
-$('toFree').onclick = () => { sound.play({ type: 'ui' }); $('freeBest').textContent = save.bestFree ? `Rekord ${num(save.bestFree)}` : 'Hol den ersten Rekord'; show('free'); };
-$('freeTimed').onclick = () => { ride = 120; start(); }; $('freeEndless').onclick = () => { ride = Infinity; start(); }; $('freeBack').onclick = () => { sound.play({ type: 'ui' }); show('menu'); };
+$('toFree').onclick = () => { sound.play({ type: 'ui' }); $('freeBest').textContent = save.bestFree ? `Rekord ${num(save.bestFree)}` : 'Hol den ersten Rekord'; fetchPark().catch(() => {}); show('free'); };
+// Der Snowpark lädt, sobald man die Auswahl öffnet; der Lauf beginnt, wenn seine Bilder da sind
+let park = null;
+const fetchPark = () => park ??= loadArt(PARK).catch(e => { park = null; throw e; });
+async function startFree(time, btn) {
+  sound.unlock(); if (btn.disabled) return;
+  const text = btn.lastElementChild.textContent; $('freeTimed').disabled = $('freeEndless').disabled = true; btn.lastElementChild.textContent = 'Lädt …'; trip++;
+  try {
+    const swap = await Promise.race([fetchPark(), new Promise((_, no) => setTimeout(no, 10000))]);
+    if (screen === 'free') { swap(); view.setMap(PARK); ride = time; start(); }
+  } catch { btn.lastElementChild.textContent = 'Keine Verbindung, bitte noch einmal'; setTimeout(() => { btn.lastElementChild.textContent = text; }, 2500); $('freeTimed').disabled = $('freeEndless').disabled = false; return; }
+  btn.lastElementChild.textContent = text; $('freeTimed').disabled = $('freeEndless').disabled = false;
+}
+$('freeTimed').onclick = e => startFree(120, e.currentTarget); $('freeEndless').onclick = e => startFree(Infinity, e.currentTarget); $('freeBack').onclick = () => { sound.play({ type: 'ui' }); show('menu'); };
 $('resume').onclick = () => { sound.unlock(); last = 0; show('run'); };
 $('pause').onclick = pause;
 $('quit').onclick = showResult; $('home').onclick = toMenu;

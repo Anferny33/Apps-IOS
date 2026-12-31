@@ -691,8 +691,8 @@ test('Mitten im Trick gelandet heißt gestürzt, ohne Belohnung', () => {
 });
 
 test('Mehrere Tricks in einem Sprung; derselbe zweimal hintereinander bringt nur halbe Münzen', () => {
-  const g = make(); g.tricks = ALL; run(g, 1); launch(g, -900); const coins = g.stats.coins;
-  for (const d of ['down', 'down', 'right']) { assert.ok(g.stunt(d)); run(g, 0.52); }
+  const g = make(); g.tricks = ALL; run(g, 1); launch(g, -1150); const coins = g.stats.coins;
+  for (const d of ['down', 'down', 'right']) { assert.ok(g.stunt(d)); run(g, 0.62); }
   run(g, 3, x => x.rider.state === 'ground');
   assert.equal(g.stats.coins - coins, 3 + 2 + 5); assert.equal(g.stats.stunts, 3);
 });
@@ -706,7 +706,7 @@ test('Wischen nimmt die von der Berührung begonnene Drehung zurück', () => {
 
 test('Schiene: Wischen dreht, Tippen springt weiterhin, auch beim Halten', () => {
   let g = onRail(ALL), coins = g.stats.coins; g.press(); run(g, 0.05); assert.ok(g.stunt('left')); g.release();
-  let ev = run(g, 0.5); assert.ok(has(ev, 'stunt') && g.rider.state === 'grind'); assert.equal(g.stats.coins, coins + 5);
+  let ev = run(g, 0.6); assert.ok(has(ev, 'stunt') && g.rider.state === 'grind'); assert.equal(g.stats.coins, coins + 5);
   g = onRail(ALL); g.press(); run(g, 0.03); g.release(); assert.equal(g.rider.state, 'air');
   g = onRail(ALL); g.press(); run(g, 0.13); assert.equal(g.rider.state, 'air');
   g = onRail([]); g.press(); assert.equal(g.rider.state, 'air', 'ohne den Trick springt er sofort');
@@ -876,13 +876,13 @@ test('Begleiter: jeder hilft auf seine Art, ohne ihn bleibt alles beim Alten', (
 });
 
 test('Freeride: keine Lawine, kein Aus, nach Ablauf der Zeit ist Schluss, sobald man steht', () => {
-  for (const { id } of MAPS) for (let seed = 1; seed <= 3; seed++) {
-    const g = new Game({ seed, map: id, power: 'eis', tricks: TRICKS.map(t => t.id), free: { time: 120 } }), at = `${id} ${seed}`;
+  for (let seed = 1; seed <= 10; seed++) {
+    const g = new Game({ seed, power: 'eis', tricks: TRICKS.map(t => t.id), free: { time: 120 } }), at = `${seed}`;
     runBot(g, 130); assert.equal(g.overReason, 'time', at); assert.ok(g.time >= 120 && g.time < 124.1, `${at}: ${g.time}`);
     assert.notEqual(g.rider.state, 'dead'); assert.equal(g.score, g.trickPoints); assert.ok(g.stats.flips > 10, `${at}: ${g.stats.flips}`);
     assert.equal(g.stats.smashed + g.stats.mounts + g.stats.caves + g.stats.sleds, 0, at);
   }
-  const e = new Game({ seed: 2, map: 'berg', free: { time: Infinity } }); runBot(e, 200); assert.ok(!e.over && e.time > 199);
+  const e = new Game({ seed: 2, free: { time: Infinity } }); runBot(e, 200); assert.ok(!e.over && e.time > 199);
 });
 
 test('Freeride: Abwechslung lohnt sich, Kombis bringen extra', () => {

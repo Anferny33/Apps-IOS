@@ -69,7 +69,7 @@ export class Sound {
   }
 
   async playTune() {
-    const name = this.want, now = this.ctx.currentTime;
+    const name = this.want === 'park' ? 'berg' : this.want, now = this.ctx.currentTime;
     if (this.tune) this.tune.g.gain.setTargetAtTime(this.tune.name === name ? (this.soft ? 0.4 : 1) : 0, now, 0.35);
     if (!name || !this.music || this.tune?.name === name || this.loading === name) return;
     this.loading = name;

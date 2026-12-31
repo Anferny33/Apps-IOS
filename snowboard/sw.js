@@ -1,15 +1,15 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '41e061626210';
+const VERSION = '990de5f9d6af';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
+  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/park-atlas.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
   'assets/far.webp', 'assets/far-dusk.webp', 'assets/far-night.webp',
   'assets/forest.webp', 'assets/forest-dusk.webp', 'assets/forest-night.webp',
   'assets/snow.webp', 'assets/snowcap.webp', 'assets/sprites.webp', 'assets/wear.webp',
   'assets/deck-berg.webp', 'assets/ebene-berg.webp', 'assets/deck-vulkan.webp', 'assets/ebene-vulkan.webp', 'assets/deck-wueste.webp', 'assets/ebene-wueste.webp', 'assets/deck-stadt.webp', 'assets/ebene-stadt.webp',
   'assets/huette-berg.webp', 'assets/huette-vulkan.webp', 'assets/huette-wueste.webp', 'assets/huette-stadt.webp',
-  'assets/pets.webp',
+  'assets/pets.webp', 'assets/park-far.webp', 'assets/park-forest.webp', 'assets/park-props.webp',
   'assets/hoch-berg.webp', 'assets/hoch-vulkan.webp', 'assets/hoch-wueste.webp', 'assets/hoch-stadt.webp',
   'assets/secret-berg.webp', 'assets/secret-vulkan.webp', 'assets/secret-wueste.webp', 'assets/secret-stadt.webp',
   'assets/map-berg.webp', 'assets/map-vulkan.webp', 'assets/map-wueste.webp', 'assets/map-stadt.webp',

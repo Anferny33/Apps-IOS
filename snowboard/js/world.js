@@ -8,7 +8,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges'];
+const LISTS = ['rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 1500, g: 1300 };
 /** Fallstrecke t Sekunden nach der Kante. */
@@ -163,7 +163,7 @@ export class World {
     if (x > this.nextGliderX) return 'gliderSegment';
     if (x > this.nextDuckX) return 'duckSegment';
     if (this.course.free) { // Schanzen und Schienen im Wechsel, dazu die Eigenheit der Map
-      const own = this.course.weights ?? {}, list = [['parkSegment', 4], ['kickerSegment', 2.5], ['railSegment', 2.4], ['geyserSegment', own.geyserSegment ? 2 : 0], ['duneSegment', own.duneSegment ? 2 : 0]].filter(([k, v]) => v && k !== this.last);
+      const own = this.course.weights ?? {}, list = [['parkSegment', 6], ['railSegment', 2], ['geyserSegment', own.geyserSegment ? 2 : 0], ['duneSegment', own.duneSegment ? 2 : 0]].filter(([k, v]) => v && (k === 'parkSegment' || k !== this.last));
       let r = this.rng() * list.reduce((s, e) => s + e[1], 0);
       for (const [k, v] of list) if ((r -= v) <= 0) return k;
       return list[0][0];
@@ -205,20 +205,22 @@ export class World {
     this.emit(180, 0.32);
   }
 
-  /** Freeride: zwei bis drei Schanzen hintereinander, ein großer Tisch oder eine Schiene mit Schanze am Ende. */
+  /** Freeride: Linie aus Schanzen, ein großer Tisch, eine Riesenschanze oder eine Schiene mit Schanze am Ende. */
   parkSegment() {
-    const jump = (down, up, run) => {
-      this.emit(down, 0.62 + down / 2600); this.emit(up, -0.3 - up / 1500); this.emit(40, this.s);
-      this.coinArc(this.endX, this.h, this.s, 7, 540); this.lastLip = this.endX; this.s = 0.82; this.emit(run, 0.38); this.emit(220, 0.33);
+    // down: Anlauf, up: Länge der Schanze, lip: wie steil sie wirft, run: Länge der steilen Landung
+    const jump = (down, up, lip, run) => {
+      this.emit(down, 0.72 + down / 3000); const x0 = this.endX + up * 0.35; this.emit(up, -lip); this.emit(50, this.s); this.kickers.push({ x0, x1: this.endX });
+      this.coinArc(this.endX, this.h, this.s, 9, 540, 1.25); this.lastLip = this.endX; this.s = 0.95; this.emit(run, 0.42); this.emit(240, 0.33);
     };
     const kind = this.rng();
-    if (kind < 0.45) for (let i = 0, n = 2 + Math.floor(this.rng() * 2); i < n; i++) jump(this.range(230, 290), this.range(190, 230), 520); // Linie aus Schanzen
-    else if (kind < 0.75) jump(420, 300, 980); // großer Tisch
+    if (kind < 0.36) for (let i = 0, n = 2 + Math.floor(this.rng() * 2); i < n; i++) jump(this.range(380, 440), this.range(270, 310), 0.58, 820);
+    else if (kind < 0.62) jump(560, 360, 0.72, 1250);
+    else if (kind < 0.8) jump(760, 420, 0.9, 1700); // Riesenschanze
     else {
       this.emit(200, 0.32);
       const slope = this.s, x0 = this.endX + 40, len = 520, y0 = this.h + slope * 40 - 50;
       this.rails.push({ x0, y0, x1: x0 + len, y1: y0 + slope * len }); for (let c = 80; c < len; c += 124) this.addCoin(x0 + c, y0 + slope * c - 30);
-      this.emit(40 + len, slope); this.emit(260, 0.34); jump(260, 210, 560);
+      this.emit(40 + len, slope); this.emit(260, 0.34); jump(420, 300, 0.62, 900);
     }
   }
 
@@ -581,7 +583,8 @@ export class World {
       const near = o => Math.abs(o.x - x) < 90;
       if (this.mounts.some(near) || this.vents.some(near) || this.decor.some(d => d.kind === 'warning' && Math.abs(d.x - x) < 50)) continue;
       const r = this.rng();
-      const kind = r < 0.86 ? 'pine' : r < 0.91 ? 'cabin' : r < 0.96 ? 'snowman' : 'fence';
+      let at = r; const kind = this.course.decor?.find(([, part]) => (at -= part) <= 0)?.[0] ?? (r < 0.86 ? 'pine' : r < 0.91 ? 'cabin' : r < 0.96 ? 'snowman' : 'fence');
+      if (this.kickers.some(k => x > k.x0 - 40 && x < k.x1 + 30)) continue;
       added.push({ x, y, kind, size: this.range(0.7, 1.5) });
     }
     this.decor.push(...added);

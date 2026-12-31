@@ -148,6 +148,7 @@ export class Renderer {
     this.terrain(w, pal, cx, viewW, cy, viewH);
     this.objects(w, pal, cx, viewW);
     this.ramps(w, cx, viewW);
+    this.kickers(w, cx, viewW);
     this.high(w, cx, viewW);
     this.decks(w, pal, cx, viewW, cy, viewH);
     this.updateTrails(game, dt, board.colors);
@@ -221,6 +222,7 @@ export class Renderer {
     // Vor dem Hochweg den Blick nach oben öffnen
     const tower = !deck && !game.hidden && mode !== 'menu' && r.mount !== 'glider' && !r.floor && game.world.towers.find(t => r.x > t.x0 - 480 && r.x < t.x1 - 300);
     if (tower) wantH = Math.max(wantH, 600);
+    if (game.free) wantH = Math.min(wantH, r.plunge ? 660 : 860); // sonst wird der Fahrer auf den Riesenschanzen zum Punkt
     const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y, dip: 0 };
     const ease = s => 1 - Math.exp(-dt * s);
     cam.viewH = lerp(cam.viewH, wantH, ease(high ? 5 : 2.6));
@@ -434,7 +436,7 @@ export class Renderer {
       if (d.hit) continue;
       if (d.x < cx - 110) continue; if (d.x > cx + vw + 110) break;
       // Breite Dinge bis zur talseitigen Kante eingraben, der Schnee davor verdeckt den Rest
-      const half = { pine: 6, cabin: 46, fence: 0 }[d.kind] ?? 8, low = Math.max(d.y, w.groundAt(d.x + half) ?? d.y, w.groundAt(d.x - half) ?? d.y);
+      const half = { pine: 6, cabin: 46, stand: 40, flags: 26, pylon: 16, fence: 0 }[d.kind] ?? 8, low = Math.max(d.y, w.groundAt(d.x + half) ?? d.y, w.groundAt(d.x - half) ?? d.y);
       this.at(d.x, low + 3, () => {
         if (d.kind === 'pine') art.pine(c, d.size, d.x);
         else if (d.kind === 'fence') { c.rotate(Math.atan(w.slopeAt(d.x))); art.fence(c); }
@@ -452,6 +454,20 @@ export class Renderer {
       c.globalAlpha = (front ? 0.5 : 0.85) * (this.look.clouds ?? 1); this.at(x, y, () => art.sprite(c, `cloud${i % 4}`, s));
     }
     c.globalAlpha = 1;
+  }
+
+  /** Schanzen im Snowpark: blaue Kante mit Streifen und Fahnen an der Absprungkante. */
+  kickers(w, cx, vw) {
+    const c = this.c;
+    for (const k of w.kickers) {
+      if (k.x1 < cx - 60 || k.x0 > cx + vw + 60) continue;
+      const line = (from, to, dy) => { c.beginPath(); for (let x = from; x <= to; x += STEP) c.lineTo(x, w.groundAt(x) + dy); c.stroke(); };
+      c.lineCap = 'butt'; c.lineJoin = 'round';
+      for (const [col, lw, dy] of [['#1d2740', 17, 11], ['#1f7fe0', 12, 11], ['#8fd2ff', 2.6, 6.5]]) { c.strokeStyle = col; c.lineWidth = lw; line(k.x0, k.x1, dy); }
+      c.strokeStyle = '#ffffff'; c.lineWidth = 12; for (let x = Math.ceil(k.x0 / STEP) * STEP + 20; x < k.x1 - 10; x += 50) line(x, x + STEP, 11);
+      const y = w.groundAt(k.x1);
+      this.at(k.x1 - 5, y, () => { c.lineCap = 'round'; c.strokeStyle = '#1d2740'; c.lineWidth = 4.5; c.beginPath(); c.moveTo(0, 4); c.lineTo(0, -74); c.stroke(); const f = Math.sin(this.t * 7 + k.x0) * 4; c.fillStyle = ['#ff4f7b', '#ffc531', '#18b6c4'][Math.floor(hash(k.x0) * 3)]; c.lineWidth = 3; c.lineJoin = 'round'; c.beginPath(); c.moveTo(0, -74); c.quadraticCurveTo(-18, -70 + f, -36, -61 + f); c.quadraticCurveTo(-18, -54 + f, 0, -48); c.closePath(); c.fill(); c.stroke(); });
+    }
   }
 
   /** Absprungrampen: leuchtende Pfeile auf dem Schnee und zwei Fahnen am Rand. */
@@ -635,6 +651,10 @@ export class Renderer {
     this.chute = clamp(this.chute + (game.active?.kind === 'schirm' && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
     if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
     c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);
+    if (flip && !r.mount) { // Schwungbögen beim Backflip, sie laufen Nase und Heck hinterher
+      c.lineCap = 'round';
+      for (const from of [0.15, Math.PI + 0.15]) for (let i = 0; i < 9; i++) { c.strokeStyle = `rgba(255,255,255,${0.55 * (1 - i / 9)})`; c.lineWidth = 4 * (1 - i / 10); c.beginPath(); c.arc(0, -28, 47, from + i * 0.13, from + i * 0.13 + 0.15); c.stroke(); }
+    }
     if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Yeti davor
       const phase = air ? 0.05 : this.run * 0.8, bob = Math.abs(Math.sin(phase * TAU)) * 5;
       c.save(); c.translate(-29, -67 - bob); c.rotate(0.1); c.scale(0.86, 0.86); figure({ seated: true }); c.restore();
