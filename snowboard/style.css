@@ -115,6 +115,7 @@ body[data-screen=pause] :is(.hint, .toast) { visibility: hidden; }
   .total { font-size: 44px; } .score { font-size: 31px; } .board { padding: 17px 12px 9px; } .board h3 { font-size: 19px; } .board p { font-size: 15px; margin-bottom: 5px; }
 }
 @media (max-width: 780px) { #menu .swatch { display: none; } }
+@media (max-width: 600px) { #menu nav { gap: 5px !important; } #menu nav .ghost { padding: 0 9px !important; } }
 @media (max-width: 640px) { #menu nav { gap: 8px; } #menu nav .ghost { padding: 0 13px; } #menu .go { padding-left: 18px; padding-right: 18px; } .hint { font-size: 16px; padding: 9px 12px; } }
 @media (max-height: 285px) { #shop { gap: 2px; } .boards { padding-top: 12px; } .board { padding: 14px 10px 7px; } .board.hero .deck canvas:not(.body) { width: 44px !important; height: 44px !important; } .board h3 { font-size: 17px; } .board p { font-size: 13px; margin: 1px 0 4px; } .board button { min-height: 40px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .power.ready { animation: none; box-shadow: 0 0 0 3px var(--ink), 0 0 20px 7px rgba(255, 214, 90, .9); } }

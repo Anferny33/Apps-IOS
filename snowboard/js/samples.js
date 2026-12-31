@@ -5,13 +5,13 @@ export const SFX = {
   absprung: 0.6, abwurf: 0.7, verschuettet: 0.9, absturz: 0.8, rakete: 0.8, eis: 0.7, brueller: 0.9, schirm: 0.7, mond: 0.7, werfer: 0.6,
   schuss: 0.6, explosion: 0.8, geysir: 0.8, stampfer: 0.8, gefroren: 0.6,
 };
-/** Dauergeräusche; die Lautstärke folgt dem Spiel. Jede Datei ist LOOP.pad + LOOP.len + LOOP.pad lang und wiederholt den mittleren Teil nahtlos. */
+/** Dauergeräusche; die Lautstärke folgt dem Spiel. Jede Datei ist LOOP.pad + LOOP.len + LOOP.pad Sekunden lang und wiederholt den mittleren Teil nahtlos. */
 export const LOOPS = ['wind', 'schnee', 'gleiten', 'lawine', 'lava', 'sandsturm'];
-export const LOOP = { pad: 0.25, len: 8 };
+export const LOOP = { pad: 0.25, len: 10 };
 /** Was einen auf einer Map verfolgt. */
 export const CHASE = { vulkan: 'lava', wueste: 'sandsturm' };
-/** Musik: `menu` und je ein Stück pro Map; auch sie wiederholt sich zwischen den beiden Rändern. */
-export const MUSIC = ['menu', 'berg', 'vulkan', 'wueste', 'stadt'];
+/** Musik: `menu` und je ein Stück pro Map, mit der Länge der Schleife in Sekunden (ganze Takte, von tools/build-audio.py ausgegeben). */
+export const MUSIC = { menu: 67.1971, berg: 54.8628, vulkan: 46.3427, wueste: 59.0832, stadt: 45.0098 };
 
 const BY_EVENT = {
   jump: 'sprung', crash: 'sturz', hit: 'fels', smash: 'fels', grindStart: 'schiene', boost: 'schub', herd: 'ente', gliderEnd: 'absprung',

@@ -1,5 +1,5 @@
 // Spielt Musik und Geräusche aus samples.js. Münzen, Tricks und Knöpfe entstehen als Töne per Web Audio, ebenso alles, dessen Datei fehlt.
-import { SFX, LOOPS, LOOP, CHASE, sampleFor } from './samples.js';
+import { SFX, LOOPS, LOOP, CHASE, MUSIC, sampleFor } from './samples.js';
 
 const FX = 0.8, TUNE = 0.42; // Grundlautstärken
 const url = n => new URL(`../sounds/${n}.mp3`, import.meta.url).href;
@@ -49,16 +49,16 @@ export class Sound {
     for (const n of [...LOOPS, ...Object.keys(SFX)]) {
       try {
         const b = await this.fetch(n);
-        if (LOOPS.includes(n)) this.loops[n] = this.repeat(b, this.master, 0); else this.buffers[n] = b;
+        if (LOOPS.includes(n)) this.loops[n] = this.repeat(b, this.master, LOOP.len); else this.buffers[n] = b;
       } catch { /* bleibt beim künstlichen Ton */ }
     }
   }
 
   /** Endlos wiederholen; die Ränder der Datei bleiben außen vor, weil MP3 dort Stille anfügt. */
-  repeat(buffer, out, volume) {
+  repeat(buffer, out, length) {
     const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
-    s.buffer = buffer; s.loop = true; s.loopStart = LOOP.pad; s.loopEnd = LOOP.pad + Math.round(buffer.duration - 2 * LOOP.pad - 0.03);
-    g.gain.value = volume; s.connect(g); g.connect(out); s.start(0, LOOP.pad);
+    s.buffer = buffer; s.loop = true; s.loopStart = LOOP.pad; s.loopEnd = LOOP.pad + length;
+    g.gain.value = 0; s.connect(g); g.connect(out); s.start(0, LOOP.pad);
     return { s, g };
   }
 
@@ -78,7 +78,7 @@ export class Sound {
     if (this.loading === name) this.loading = null;
     if (!b || this.want !== name || !this.music || this.tune?.name === name) return;
     this.stopTune();
-    this.tune = { name, ...this.repeat(b, this.band, 0) };
+    this.tune = { name, ...this.repeat(b, this.band, MUSIC[name]) };
     this.tune.g.gain.setTargetAtTime(this.soft ? 0.4 : 1, this.ctx.currentTime, 0.35);
   }
 

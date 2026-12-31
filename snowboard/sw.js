@@ -1,6 +1,6 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '1b24229ea28e';
+const VERSION = '7982357f7a30';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/world.js',
@@ -11,6 +11,14 @@ const FILES = [
   'assets/vulkan-far.webp', 'assets/vulkan-forest.webp', 'assets/vulkan-props.webp', 'assets/vulkan-snow.webp',
   'assets/wueste-far.webp', 'assets/wueste-forest.webp', 'assets/wueste-props.webp', 'assets/wueste-snow.webp',
   'assets/stadt-far.webp', 'assets/stadt-forest.webp', 'assets/stadt-props.webp', 'assets/stadt-snow.webp', 'assets/stadt-wall.webp',
+  'sounds/absprung.mp3', 'sounds/absturz.mp3', 'sounds/abwurf.mp3', 'sounds/brueller.mp3', 'sounds/eis.mp3',
+  'sounds/ente.mp3', 'sounds/explosion.mp3', 'sounds/fels.mp3', 'sounds/gefroren.mp3', 'sounds/geysir.mp3',
+  'sounds/gleiten.mp3', 'sounds/glider.mp3', 'sounds/landung.mp3', 'sounds/lava.mp3', 'sounds/lawine.mp3',
+  'sounds/mond.mp3', 'sounds/musik-berg.mp3', 'sounds/musik-menu.mp3', 'sounds/musik-stadt.mp3', 'sounds/musik-vulkan.mp3',
+  'sounds/musik-wueste.mp3', 'sounds/rakete.mp3', 'sounds/sandsturm.mp3', 'sounds/schiene.mp3', 'sounds/schirm.mp3',
+  'sounds/schnee.mp3', 'sounds/schneemobil.mp3', 'sounds/schub.mp3', 'sounds/schuss.mp3', 'sounds/sprung.mp3',
+  'sounds/stampfer.mp3', 'sounds/sturz.mp3', 'sounds/verschuettet.mp3', 'sounds/werfer.mp3', 'sounds/wind.mp3',
+  'sounds/yeti.mp3',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 const PREFIX = 'pulverjagd-', CACHE = PREFIX + VERSION;

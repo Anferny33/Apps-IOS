@@ -10,7 +10,7 @@ const files = JSON.parse(sw.match(/const FILES = (\[[\s\S]*?\]);/)[1].replace(/'
 test('Jede Datei des Spiels steht in der Offline-Liste und existiert', () => {
   for (const f of files) assert.ok(f === './' || existsSync(new URL(f, root)), `${f} fehlt`);
   const need = ['./', 'index.html', 'style.css', 'manifest.webmanifest',
-    ...['js', 'icons', 'assets'].flatMap(d => readdirSync(new URL(`${d}/`, root)).map(f => `${d}/${f}`))];
+    ...['js', 'icons', 'assets', 'sounds'].flatMap(d => readdirSync(new URL(`${d}/`, root)).map(f => `${d}/${f}`))];
   assert.deepEqual([...files].sort(), need.sort());
 });
 
