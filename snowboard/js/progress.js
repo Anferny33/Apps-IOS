@@ -57,7 +57,7 @@ function newMission(level, taken) {
 }
 
 const defaults = () => ({
-  coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false,
+  coins: 0, best: 0, level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
   missions: FIRST.map(type => ({ type, goal: MISSIONS[type].goals[0] })),
 });
 
@@ -69,7 +69,8 @@ export function loadSave(storage, key = KEY) {
   try { raw = JSON.parse(storage.getItem(key)); } catch { return s; }
   if (!raw || typeof raw !== 'object') return s;
   s.coins = count(raw.coins); s.best = count(raw.best); s.level = count(raw.level);
-  s.muted = raw.muted === true;
+  s.muted = raw.muted === true; // Geräusche
+  s.music = typeof raw.music === 'boolean' ? raw.music : !s.muted; // früher galt ein Schalter für alles
   if (Array.isArray(raw.owned)) s.owned = BOARDS.filter((b, i) => i === 0 || raw.owned.includes(b.id)).map(b => b.id);
   if (s.owned.includes(raw.board)) s.board = raw.board;
   if (Array.isArray(raw.heroes)) s.heroes = HEROES.filter((h, i) => i === 0 || raw.heroes.includes(h.id)).map(h => h.id);

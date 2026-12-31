@@ -1,0 +1,26 @@
+// Klangdateien aus `sounds/` (mit ElevenLabs erzeugt) und wann sie erklingen. Fehlt eine, springt der künstliche Ton aus audio.js ein.
+/** Kurze Geräusche: Name → Lautstärke. */
+export const SFX = {
+  sprung: 0.5, landung: 0.6, sturz: 0.8, fels: 0.8, schiene: 0.5, schub: 0.5, yeti: 0.8, schneemobil: 0.7, ente: 0.6, glider: 0.6,
+  absprung: 0.6, abwurf: 0.7, verschuettet: 0.9, absturz: 0.8, rakete: 0.8, eis: 0.7, brueller: 0.9, schirm: 0.7, mond: 0.7, werfer: 0.6,
+  schuss: 0.6, explosion: 0.8, geysir: 0.8, stampfer: 0.8, gefroren: 0.6,
+};
+/** Dauergeräusche; die Lautstärke folgt dem Spiel. Jede Datei ist LOOP.pad + LOOP.len + LOOP.pad lang und wiederholt den mittleren Teil nahtlos. */
+export const LOOPS = ['wind', 'schnee', 'gleiten', 'lawine', 'lava', 'sandsturm'];
+export const LOOP = { pad: 0.25, len: 8 };
+/** Was einen auf einer Map verfolgt. */
+export const CHASE = { vulkan: 'lava', wueste: 'sandsturm' };
+/** Musik: `menu` und je ein Stück pro Map; auch sie wiederholt sich zwischen den beiden Rändern. */
+export const MUSIC = ['menu', 'berg', 'vulkan', 'wueste', 'stadt'];
+
+const BY_EVENT = {
+  jump: 'sprung', crash: 'sturz', hit: 'fels', smash: 'fels', grindStart: 'schiene', boost: 'schub', herd: 'ente', gliderEnd: 'absprung',
+  dismount: 'abwurf', shot: 'schuss', blast: 'explosion', geyser: 'geysir', stomp: 'stampfer', freeze: 'gefroren', land: 'landung',
+};
+const BY_KIND = {
+  mount: { duck: 'ente', yeti: 'yeti', snowmobile: 'schneemobil', glider: 'glider' },
+  power: { rakete: 'rakete', eis: 'eis', bruell: 'brueller', schirm: 'schirm', mond: 'mond', werfer: 'werfer' },
+  over: { avalanche: 'verschuettet', gap: 'absturz' },
+};
+/** Name des Geräuschs zu einem Spielereignis, sonst null. */
+export const sampleFor = e => BY_KIND[e.type]?.[e.kind ?? e.reason] ?? BY_EVENT[e.type] ?? null;

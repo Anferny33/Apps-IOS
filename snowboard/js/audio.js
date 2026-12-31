@@ -1,6 +1,11 @@
-// Alle Geräusche entstehen per Web Audio, es gibt keine Klangdateien.
+// Spielt Musik und Geräusche aus samples.js. Münzen, Tricks und Knöpfe entstehen als Töne per Web Audio, ebenso alles, dessen Datei fehlt.
+import { SFX, LOOPS, LOOP, CHASE, sampleFor } from './samples.js';
+
+const FX = 0.8, TUNE = 0.42; // Grundlautstärken
+const url = n => new URL(`../sounds/${n}.mp3`, import.meta.url).href;
+
 export class Sound {
-  constructor() { this.ctx = null; this.muted = false; this.coinStreak = 0; this.coinAt = 0; }
+  constructor() { this.ctx = null; this.muted = false; this.music = true; this.tune = null; this.want = null; this.buffers = {}; this.coinStreak = 0; this.coinAt = 0; }
 
   /** Muss aus einer Berührung heraus aufgerufen werden, sonst bleibt iOS stumm. */
   unlock() {
@@ -14,8 +19,9 @@ export class Sound {
 
   build() {
     const a = this.ctx;
-    this.master = a.createGain(); this.master.gain.value = this.muted ? 0 : 0.8;
-    const comp = a.createDynamicsCompressor(); this.master.connect(comp); comp.connect(a.destination);
+    this.master = a.createGain(); this.master.gain.value = this.muted ? 0 : FX;
+    this.band = a.createGain(); this.band.gain.value = this.music ? TUNE : 0;
+    const comp = a.createDynamicsCompressor(); this.master.connect(comp); this.band.connect(comp); comp.connect(a.destination);
     const len = a.sampleRate * 2, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
@@ -26,22 +32,96 @@ export class Sound {
     };
     this.wind = loop('bandpass', 500, 0.6); this.carve = loop('highpass', 2600, 0.4);
     this.rumble = loop('lowpass', 95, 0.8); this.rail = loop('bandpass', 3300, 9);
+    this.loops = {};
+    this.load();
   }
 
-  setMuted(b) { this.muted = b; if (this.ctx) this.master.gain.setTargetAtTime(b ? 0 : 0.8, this.ctx.currentTime, 0.03); }
+  async fetch(name) {
+    const res = await fetch(url(name));
+    if (!res.ok) throw new Error(name);
+    const data = await res.arrayBuffer();
+    return new Promise((yes, no) => this.ctx.decodeAudioData(data, yes, no)); // ältere iPhones kennen nur die Form mit Rückruf
+  }
+
+  /** Geräusche nach und nach holen; bis dahin klingen die künstlichen Töne. */
+  async load() {
+    this.playTune(); // Musik zuerst anstoßen
+    for (const n of [...LOOPS, ...Object.keys(SFX)]) {
+      try {
+        const b = await this.fetch(n);
+        if (LOOPS.includes(n)) this.loops[n] = this.repeat(b, this.master, 0); else this.buffers[n] = b;
+      } catch { /* bleibt beim künstlichen Ton */ }
+    }
+  }
+
+  /** Endlos wiederholen; die Ränder der Datei bleiben außen vor, weil MP3 dort Stille anfügt. */
+  repeat(buffer, out, volume) {
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    s.buffer = buffer; s.loop = true; s.loopStart = LOOP.pad; s.loopEnd = LOOP.pad + Math.round(buffer.duration - 2 * LOOP.pad - 0.03);
+    g.gain.value = volume; s.connect(g); g.connect(out); s.start(0, LOOP.pad);
+    return { s, g };
+  }
+
+  /** Musik wählen: `menu` oder die Kennung einer Map. `soft` spielt sie leiser, etwa in der Pause. */
+  setTune(name, soft = false) {
+    this.want = name; this.soft = soft;
+    if (this.ctx) this.playTune();
+  }
+
+  async playTune() {
+    const name = this.want, now = this.ctx.currentTime;
+    if (this.tune) this.tune.g.gain.setTargetAtTime(this.tune.name === name ? (this.soft ? 0.4 : 1) : 0, now, 0.35);
+    if (!name || !this.music || this.tune?.name === name || this.loading === name) return;
+    this.loading = name;
+    let b = null;
+    try { b = await this.fetch(`musik-${name}`); } catch { /* dann ohne Musik */ }
+    if (this.loading === name) this.loading = null;
+    if (!b || this.want !== name || !this.music || this.tune?.name === name) return;
+    this.stopTune();
+    this.tune = { name, ...this.repeat(b, this.band, 0) };
+    this.tune.g.gain.setTargetAtTime(this.soft ? 0.4 : 1, this.ctx.currentTime, 0.35);
+  }
+
+  stopTune() {
+    if (!this.tune) return;
+    const { s, g } = this.tune, t = this.ctx.currentTime;
+    g.gain.setTargetAtTime(0, t, 0.25); s.stop(t + 1.5); this.tune = null; // nur ein Stück im Speicher halten
+  }
+
+  setMusic(on) {
+    this.music = on;
+    if (!this.ctx) return;
+    this.band.gain.setTargetAtTime(on ? TUNE : 0, this.ctx.currentTime, 0.05);
+    if (on) this.playTune(); else this.stopTune();
+  }
+
+  sample(name, volume = 1) {
+    const b = this.buffers[name];
+    if (!b) return false;
+    const s = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    s.buffer = b; s.playbackRate.value = 0.96 + Math.random() * 0.08; // klingt nie zweimal ganz gleich
+    g.gain.value = SFX[name] * volume; s.connect(g); g.connect(this.master); s.start();
+    return true;
+  }
+
+  setMuted(b) { this.muted = b; if (this.ctx) this.master.gain.setTargetAtTime(b ? 0 : FX, this.ctx.currentTime, 0.03); }
 
   suspend() { this.ctx?.suspend?.().catch(() => {}); }
 
-  quiet() { if (this.ctx) for (const l of [this.wind, this.carve, this.rumble, this.rail]) l.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15); }
+  quiet() { if (this.ctx) for (const l of [this.wind, this.carve, this.rumble, this.rail, ...Object.values(this.loops)]) l.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15); }
 
   /** Dauergeräusche an Tempo, Zustand und Lawine anpassen. */
-  update(game) {
+  update(game, map) {
     if (!this.ctx) return;
     const r = game.rider, now = this.ctx.currentTime, v = Math.min(1, r.speed / 900), lead = r.x - game.avalanche.x;
     const set = (l, val) => l.g.gain.setTargetAtTime(val, now, 0.07);
-    set(this.wind, 0.05 + v * 0.13); this.wind.f.frequency.setTargetAtTime(350 + v * 900, now, 0.1);
-    set(this.carve, r.state === 'ground' ? 0.02 + v * 0.05 : 0); set(this.rail, r.state === 'grind' ? 0.35 : 0);
-    set(this.rumble, Math.max(0, 1 - lead / 800) * 1.5);
+    // Aufnahme, wenn sie da ist, sonst der künstliche Ton
+    const either = (name, vol, synth, val) => { const l = this.loops[name]; if (l) set(l, vol); set(synth, l ? 0 : val); };
+    const ground = r.state === 'ground' ? 1 : 0, grind = r.state === 'grind' ? 1 : 0, near = Math.max(0, 1 - lead / 800);
+    either('wind', 0.12 + v * 0.45, this.wind, 0.05 + v * 0.13); this.wind.f.frequency.setTargetAtTime(350 + v * 900, now, 0.1);
+    this.loops.wind?.s.playbackRate.setTargetAtTime(0.85 + v * 0.4, now, 0.1);
+    either('schnee', ground * (0.12 + v * 0.35), this.carve, ground * (0.02 + v * 0.05)); either('gleiten', grind * 0.5, this.rail, grind * 0.35);
+    either(CHASE[map] ?? 'lawine', near * 1.1, this.rumble, near * 1.5);
   }
 
   tone(type, f0, f1, dur, vol, delay = 0) {
@@ -69,6 +149,8 @@ export class Sound {
 
   play(e) {
     if (!this.ctx || this.muted) return;
+    const name = sampleFor(e);
+    if (name && this.sample(name, e.type === 'land' ? 0.35 + Math.min(0.65, e.impact / 700) : 1)) return;
     const scale = [0, 2, 4, 7, 9, 12, 14, 16], note = i => 660 * 2 ** (scale[Math.min(i, 7)] / 12);
     switch (e.type) {
       case 'jump': this.tone('sine', 260, 620, 0.16, 0.22); this.burst('highpass', 1800, 0.12, 0.12); break;

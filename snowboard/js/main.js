@@ -32,7 +32,7 @@ try {
   throw new Error('Bilder fehlen');
 }
 const view = new Renderer($('view'), missing ? MAPS[0] : mapOf(save.map)), sound = new Sound();
-sound.setMuted(save.muted);
+sound.setMuted(save.muted); sound.setMusic(save.music);
 
 const board = () => BOARDS.find(b => b.id === save.board), hero = () => HEROES.find(h => h.id === save.hero);
 // Während eines Laufs wird er so gespeichert, als wäre er jetzt zu Ende. Beendet iOS die
@@ -86,7 +86,8 @@ async function retry() {
 }
 addEventListener('online', retry);
 
-function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } }
+function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } tune(); }
+const tune = () => sound.setTune(screen === 'menu' || screen === 'shop' ? 'menu' : view.map.id, screen === 'pause');
 
 // ---- Oberfläche ----
 
@@ -121,8 +122,12 @@ function refresh() {
   document.querySelectorAll('[data-purse]').forEach(e => { e.textContent = num(save.coins); });
   document.querySelectorAll('[data-missions]').forEach(ul => renderMissions(ul, save.missions, game.stats));
   document.querySelectorAll('[data-mute]').forEach(e => {
-    e.setAttribute('aria-label', save.muted ? 'Ton einschalten' : 'Ton ausschalten');
+    e.setAttribute('aria-label', save.muted ? 'Geräusche einschalten' : 'Geräusche ausschalten');
     e.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/>${save.muted ? '<path d="m16 9 5 6m0-6-5 6" fill="none" stroke="#d1345b" stroke-width="2.2" stroke-linecap="round"/>' : '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#3a2130" stroke-width="2" stroke-linecap="round"/>'}</svg>`;
+  });
+  document.querySelectorAll('[data-music]').forEach(e => {
+    e.setAttribute('aria-label', save.music ? 'Musik ausschalten' : 'Musik einschalten');
+    e.innerHTML = `<svg viewBox="0 0 24 24"><path d="M9 17.5V5.2l10-2v11.6" fill="none" stroke="#3a2130" stroke-width="2.4" stroke-linejoin="round"/><ellipse cx="6.4" cy="17.6" rx="3.4" ry="2.7"/><ellipse cx="16.4" cy="15" rx="3.4" ry="2.7"/>${save.music ? '' : '<path d="M4 3 20 21" fill="none" stroke="#d1345b" stroke-width="2.8" stroke-linecap="round"/>'}</svg>`;
   });
 }
 
@@ -214,8 +219,8 @@ $('pause').onclick = pause;
 $('quit').onclick = showResult; $('home').onclick = toMenu;
 $('test').onclick = () => {
   store();
-  const next = other ?? profile(!test), muted = save.muted;
-  other = save; test = !test; save = { ...next, muted }; missing = false; store();
+  const next = other ?? profile(!test), { muted, music } = save;
+  other = save; test = !test; save = { ...next, muted, music }; missing = false; store();
   try { storage.setItem(TEST_ON, test ? '1' : '0'); } catch { /* gilt dann nur bis zum Schließen */ }
   sound.unlock(); sound.play({ type: test ? 'win' : 'ui' }); newGame(); refresh(); travel();
 };
@@ -224,6 +229,7 @@ $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('toMaps').onclick = $('tabMaps').onclick = () => openShop('maps');
 $('back').onclick = toMenu;
 document.querySelectorAll('[data-mute]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, muted: !save.muted }); sound.setMuted(save.muted); refresh(); }; });
+document.querySelectorAll('[data-music]').forEach(b => { b.onclick = () => { sound.unlock(); persist({ ...save, music: !save.music }); sound.setMusic(save.music); refresh(); }; });
 
 // ---- Eingabe: der erste Finger zählt, weitere werden ignoriert ----
 
@@ -275,7 +281,7 @@ function frame(now) {
     acc += dt;
     while (acc >= DT) { acc -= DT; game.step(DT); }
     for (const e of game.drainEvents()) { view.onEvent(e, game); sound.play(e); }
-    updateHud(dt); sound.update(game);
+    updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }
   const live = screen === 'run' || screen === 'menu' ? dt : 0;
