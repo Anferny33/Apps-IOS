@@ -16,7 +16,30 @@ export const GANG_NAMES = { berg: 'Pinguin-Gang', vulkan: 'Kobold-Gang', wueste:
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Eigener Zufall, damit die Strecke von der Gang unberührt bleibt. */
-const dice = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+export const dice = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+/** Freie, gewöhnliche Piste? Bei allem Besonderen halten sich Gang und Raupe heraus. */
+export function calm(g) {
+  const r = g.rider, w = g.world, a = r.x - 250, b = r.x + 900, on = o => (o.x1 ?? o.x) > a && (o.x0 ?? o.x) < b;
+  if (g.hidden || g.above || g.active?.kind === 'schirm' || r.plunge || r.loop || r.floor || r.soar || ['glider', 'racer'].includes(r.mount)) return false;
+  if (w.gaps.some(o => o.big && on(o)) || w.mounts.some(m => m.kind === 'glider' && !m.taken && on(m))) return false;
+  return !['hangs', 'banks', 'towers', 'decks', 'plunges', 'leaps', 'huts', 'loops', 'shows'].some(k => w[k]?.some(on));
+}
+
+/** Kugelnde Figuren: erst rollen sie über die Piste, dann bleiben sie sitzen und rutschen aus. */
+export function tumble(dolls, g, dt) {
+  for (const d of dolls) {
+    d.age += dt; d.vy += 1300 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+    const y = g.world.groundAt(d.x), k = g.world.slopeAt(d.x);
+    if (y != null && d.y >= y && d.y < y + 160) {
+      const fast = d.vy - k * d.vx; d.y = y;
+      if (fast > 130 && !d.sit) { d.vy = k * d.vx - fast * 0.52; d.vx *= 0.9; } else d.vy = k * d.vx;
+      d.vx *= Math.exp(-(d.sit ? 0.5 : 0.2) * dt);
+      if (!d.sit && d.age > 0.8 + d.who * 0.16) { d.sit = 0.001; d.vx *= 0.92; }
+    }
+    if (d.sit) d.sit += dt; else d.a += d.vx / 26 * dt;
+  }
+}
 
 export class Gang {
   constructor(game, seed) {
@@ -32,13 +55,7 @@ export class Gang {
   /** Ziel für Raketen, solange die Gang in Reichweite und noch keine unterwegs ist. */
   get prey() { const h = this.here; return h && !h.fled && !h.aimed && h.lead < 1100 ? h : null; }
 
-  /** Freie, gewöhnliche Piste? Bei allem Besonderen hält sich die Gang heraus. */
-  get open() {
-    const g = this.game, r = g.rider, w = g.world, a = r.x - 250, b = r.x + 900, on = o => (o.x1 ?? o.x) > a && (o.x0 ?? o.x) < b;
-    if (g.hidden || g.above || g.active?.kind === 'schirm' || r.plunge || r.loop || r.floor || r.soar || ['glider', 'racer'].includes(r.mount)) return false;
-    if (w.gaps.some(o => o.big && on(o)) || w.mounts.some(m => m.kind === 'glider' && !m.taken && on(m))) return false;
-    return !['hangs', 'banks', 'towers', 'decks', 'plunges', 'leaps', 'huts', 'loops', 'shows'].some(k => w[k]?.some(on));
-  }
+  get open() { return calm(this.game); }
 
   /** Trifft ein jetzt geworfener Ball dort ein, wo man gefahrlos springen kann? */
   get fair() {
@@ -53,7 +70,7 @@ export class Gang {
     if (!h) {
       const zone = g.world.gangs?.find(z => !z.done && r.x > z.x0 - 900 && r.x < z.x1 - 3500); // wo sie auftaucht, legt die Strecke fest
       if (zone && this.open) {
-        zone.done = true; this.here = { zone, lead: 1500, want: GANG.lead, hits: 0, thrown: 0, aim: 0, cool: 1, threw: 0, hurt: 0, hop: 0, fled: false }; this.place();
+        zone.done = true; this.here = { owner: this, zone, lead: 1500, want: GANG.lead, hits: 0, thrown: 0, aim: 0, cool: 1, threw: 0, hurt: 0, hop: 0, fled: false }; this.place();
         g.emit('gangAhead', { name: this.name, first: !this.met++ });
       }
     } else this.stepGang(dt, h);
@@ -171,21 +188,10 @@ export class Gang {
     this.leave();
   }
 
-  stepDolls(dt) {
-    const g = this.game;
-    this.dolls = this.dolls.filter(d => {
-      d.age += dt; d.vy += 1300 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
-      const y = g.world.groundAt(d.x), k = g.world.slopeAt(d.x);
-      if (y != null && d.y >= y && d.y < y + 160) {
-        const fast = d.vy - k * d.vx; d.y = y;
-        if (fast > 130 && !d.sit) { d.vy = k * d.vx - fast * 0.52; d.vx *= 0.9; } else d.vy = k * d.vx;
-        d.vx *= Math.exp(-(d.sit ? 0.5 : 0.2) * dt);
-        if (!d.sit && d.age > 0.8 + d.who * 0.16) { d.sit = 0.001; d.vx *= 0.92; }
-      }
-      if (d.sit) d.sit += dt; else d.a += d.vx / 26 * dt;
-      return d.age < 9 && d.x > g.rider.x - 900;
-    });
-  }
+  stepDolls(dt) { tumble(this.dolls, this.game, dt); this.dolls = this.dolls.filter(d => d.age < 9 && d.x > this.game.rider.x - 900); }
+
+  /** Rakete des Sprengmeisters oder aus dem Rocket Launcher: Eine genügt. */
+  rocket(h) { if (h === this.here) this.bust(h); }
 
   leave() { this.here = null; this.ammo = 0; this.balls = []; this.back = []; }
 }

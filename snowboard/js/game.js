@@ -4,7 +4,8 @@ import { World, Cave, GEYSER, LEAP, STEP, PLUNGE, freeCourse, KICK, LOOP } from 
 import { mapOf } from './maps.js';
 import { TRICKS, trickOf } from './tricks.js';
 import { HELP } from './pets.js';
-import { Gang } from './gang.js';
+import { Gang, dice } from './gang.js';
+import { Raupe } from './raupe.js';
 
 export const UNITS_PER_M = 25;
 const G = 1300;
@@ -91,10 +92,11 @@ const toward = (v, target, d) => v < target ? Math.min(target, v + d) : Math.max
 
 export class Game {
   constructor({ seed = 1, board = {}, world, power = null, level = 1, tricks = [], pet = null, rescue = false, helmet = false, gang = false, free = null, map = free ? 'park' : 'berg' } = {}) {
-    this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power, gang && !free);
+    this.world = world ?? new World(seed, free ? freeCourse(mapOf(map).course) : mapOf(map).course, power, free ? false : gang);
     // Freeride: free = { time: Sekunden oder Infinity }. Keine Lawine, kein Aus; es zählen nur die Tricks.
     this.free = free; this.recent = [];
     this.gang = gang && !free ? new Gang(this, seed) : null; // die Schneeball-Gang
+    this.raupe = gang && !free ? new Raupe(this, dice(seed ^ 0xBA66)) : null; // die wilde Pistenraupe
     this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? { air: FREE.air } : mapOf(map).course.feel) }; // Fahrgefühl der Map
     this.mods = { ...NO_MODS, ...board };
     this.world.ensure(2400);
@@ -126,7 +128,7 @@ export class Game {
     this.shots = []; // fliegende Raketen des Rocket Launchers
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
-      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, combos: 0, loops: 0,
+      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, raupen: 0, combos: 0, loops: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, secrets: 0,
     };
     this.cleanStart = 0;
@@ -160,6 +162,7 @@ export class Game {
       const l = this.line(r.x), up = clamp((FLY.top - (l.y - r.y)) * 4, 0, FLY.flap);
       r.flap = FLY.beat; r.vy = Math.min(r.vy, l.k * r.vx - up); this.emit('flap'); return;
     }
+    if (r.state === 'roof') return this.raupe.push();
     if (r.state === 'loop') { if (!r.loop.star && Math.abs(r.turn - Math.PI) < 0.62) { r.loop.star = true; this.stats.coins += 3; this.emit('loopStar'); } return; }
     this.grip = { angle: r.angle, rot: r.rot, at: this.time };
     if (r.state === 'grind' && !r.mount && (r.stunt || this.tricks.includes('schiene'))) this.wait = RAIL_WAIT;
@@ -449,7 +452,7 @@ export class Game {
   /** Superkraft auslösen; true, wenn sie bereit war. */
   usePower() {
     const kind = this.ability, r = this.rider;
-    if (!kind || this.over || this.charge < 1 || r.loop) return false;
+    if (!kind || this.over || this.charge < 1 || r.loop || r.state === 'roof') return false;
     this.charge = 0;
     this.slack = 1900; // der Vorsprung aus einer Superkraft schmilzt nur langsam
     this.spent = true; // geladen wird erst wieder, wenn der Fahrer danach auf dem Boden steht
@@ -469,7 +472,7 @@ export class Game {
 
   /** Am Start angetipptes Item. true, wenn es wirkt. */
   startItem(id) {
-    if (this.over || this.free || this.rider.loop) return false;
+    if (this.over || this.free || this.rider.loop || this.rider.state === 'roof') return false;
     if (id === 'magnet') { if (this.magnet) return false; this.magnet = true; }
     else if (id === 'startrakete') {
       if (this.active || this.rider.plunge) return false;
@@ -542,7 +545,7 @@ export class Game {
   /** Feuert auf das nächste Hindernis; ist keines in Sicht, nach hinten auf die Lawine. */
   shoot() {
     const r = this.rider, w = this.world, ahead = far => o => !o.hit && !o.aimed && o.x > r.x + 40 && o.x < r.x + far;
-    const prey = this.gang?.prey; // die Gang ist die beste Beute
+    const prey = this.gang?.prey ?? this.raupe?.prey; // Gang und Raupe sind die beste Beute
     const target = prey ?? w.rocks.find(ahead(1100)) ?? w.decor.find(d => (d.kind === 'snowman' || d.kind === 'fence') && ahead(800)(d));
     this.active.next = RELOAD;
     if (target) target.aimed = true;
@@ -564,7 +567,7 @@ export class Game {
       const dx = s.target.x - s.x, dy = s.target.y - 16 - s.y, d = Math.hypot(dx, dy), go = speed * dt;
       s.a = Math.atan2(dy, dx);
       if (d > go + 12) { s.x += dx / d * go; s.y += dy / d * go; return true; }
-      if (s.target.lead == null) this.blast(s.target); else if (s.target === this.gang.here) { this.emit('blast', { x: s.target.x, y: s.target.y - 30 }); this.gang.bust(s.target); }
+      if (s.target.lead == null) this.blast(s.target); else { this.emit('blast', { x: s.target.x, y: s.target.y - 30 }); s.target.owner.rocket(s.target); }
       return false;
     });
   }
@@ -718,12 +721,13 @@ export class Game {
     else if (r.state === 'grind') this.stepGrind(dt);
     else if (r.state === 'crash') this.stepCrash(dt);
     else if (r.state === 'loop') this.stepLoop(dt);
+    else if (r.state === 'roof') this.raupe.ride(dt);
 
     this.touchVents(from); this.touchLeaps(); this.touchRings(from); this.stepSoar(); this.stepBelly(dt); this.stepWing(); if (this.free) this.touchKickers(); this.stepRace(dt); this.stepPlunge();
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
-    if (!this.over) this.gang?.step(dt);
+    if (!this.over) { this.gang?.step(dt); this.raupe?.step(dt); }
     if (this.double) { this.stats.coins += this.stats.coins - this.counted; this.counted = this.stats.coins; } // Münz-Verdoppler
     if (!this.over) this.stepAvalanche(dt);
 
@@ -1201,6 +1205,7 @@ export class Game {
     if ([...(this.world.hangs ?? []), ...(this.world.banks ?? [])].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
     a.x += a.speed * dt;
     if (r.plunge) a.x = Math.min(a.x, r.x - 700);
+    if (r.state === 'roof' || this.raupe?.here?.phase === 'ramp') a.x = Math.min(a.x, r.x - 480);
     if (r.loop) a.x = Math.min(a.x, r.loop.x - 320); // sie wartet höflich, bis man wieder unten ist
     if (this.above) a.x = Math.min(a.x, r.x - CAVE_LEAD);
     if (r.x - a.x < 30) { if (this.rescue) this.leapFree(); else this.end('avalanche'); }

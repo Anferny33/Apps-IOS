@@ -7,20 +7,9 @@ import json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from flecken import parts
 SRC, OUT = Path(sys.argv[1]), Path(__file__).resolve().parent.parent
 PX, F = 3, 4   # Bildpunkte je Spieleinheit; Raster beim Suchen der Teile
-def parts(mask):
-    """Zusammenhängende Flecken im groben Raster: Kasten und Größe."""
-    m, out = mask.copy(), []
-    for sy, sx in zip(*np.nonzero(m)):
-        if not m[sy, sx]: continue
-        todo, cells = [(sy, sx)], []; m[sy, sx] = False
-        while todo:
-            y, x = todo.pop(); cells.append((y, x))
-            for v, u in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                if 0 <= v < m.shape[0] and 0 <= u < m.shape[1] and m[v, u]: m[v, u] = False; todo.append((v, u))
-        ys, xs = zip(*cells); out.append(((min(xs), min(ys), max(xs) + 1, max(ys) + 1), cells))
-    return out
 atlas = {}
 for m in ('berg', 'vulkan', 'wueste', 'stadt', 'rummel'):
     sheet = Image.open(SRC / f'q_{m}.png').convert('RGBA'); a = np.asarray(sheet)[..., 3]

@@ -2,6 +2,7 @@
 import * as art from './art.js';
 import { SECRETS } from './secrets.js';
 import { GANG } from './gang.js';
+import { RAUPE } from './raupe.js';
 import { STEP, LOOP } from './world.js';
 import { petOf } from './pets.js';
 import { Puppet, trailPoint, STUNT_POSE } from './pose.js';
@@ -59,7 +60,7 @@ export class Renderer {
 
   reset() {
     this.proud = 0; this.spring = null; this.lid = null; this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
-    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.steps = []; this.petJoy = 0; this.petAt = null; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.smear = null; this.gangTilt = null; this.chute = 0; this.flash = 0;
+    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.steps = []; this.petJoy = 0; this.petAt = null; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.smear = null; this.gangTilt = null; this.beastTilt = null; this.plank = 0; this.chute = 0; this.flash = 0;
   }
 
   resize() {
@@ -139,6 +140,17 @@ export class Renderer {
     if (e.type === 'gangThrow') this.splash(e.x - 50, e.y - 30, 7, 160, game.rider.vx * 0.7);
     if (e.type === 'gangHit') { this.shake = Math.max(this.shake, 0.25); this.splash(e.x, e.y, 26, 380, game.rider.vx * 0.9); }
     if (e.type === 'gangMiss') say('Daneben!', 'Wirf, wenn sie ausholen', '#ffd9d9');
+    if (e.type === 'raupeAhead') { say(`${e.name}!`, e.first ? 'Spring über ihre Haufen' : 'Da ist sie wieder', '#ffd9d9'); this.shake = 0.5; }
+    if (e.type === 'raupeDump') this.puff(e.x, e.y, 14, 200);
+    if (e.type === 'raupeHeap') { if (!e.smash) say('Mitten hinein!', 'Das bremst dich aus', '#ffd9d9'); this.shake = 0.45; this.splash(e.x, e.y, 36, 460, game.rider.vx * 0.6); }
+    if (e.type === 'raupeClear' && e.left) say('Drüber!', e.left === 1 ? 'Noch ein Haufen' : `Noch ${e.left} Haufen`, '#8df0ff');
+    if (e.type === 'raupeRamp') { say('Die Rampe ist unten!', 'Fahr hinauf aufs Dach', '#ffe066'); this.plank = 0; }
+    if (e.type === 'raupeRoof') { this.texts = []; this.puff(e.x, e.y, 10, 160); this.squash = Math.max(this.squash, 0.5); }
+    if (e.type === 'raupeEarly') say('Zu früh!', 'Erst auf dem Knopf tippen', '#ffd9d9');
+    if (e.type === 'raupeShake') { say('Abgeschüttelt!', 'Versuch es gleich noch einmal', '#ffd9d9'); this.shake = 0.7; this.puff(e.x, e.y, 20, 300); }
+    if (e.type === 'raupeHit') { this.shake = 0.6; this.shards(e.x, e.y, 14, 380); say('Treffer!', 'Noch eine Rakete', '#ffe066'); }
+    if (e.type === 'raupeFlee') say('Sie fährt davon!', 'Beim nächsten Mal erwischst du sie', '#fff');
+    if (e.type === 'raupeBust') { this.shake = 1; this.turbo = 1; this.booms.push({ x: e.x, y: e.y - 70, age: 0 }); this.shards(e.x, e.y - 80, 26, 520); this.puff(e.x, e.y - 40, 40, 460); }
     if (e.type === 'gangFlee') say('Sie hauen ab!', 'Beim nächsten Mal erwischst du sie', '#fff');
     if (e.type === 'gangBust') { this.shake = 0.8; this.turbo = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 30, 50, 560, game.rider.vx * 0.9); this.shards(e.x, e.y - 30, 12, 420); this.lost = { kind: 'gang', x: e.x + 20, y: e.y - 20, vx: game.rider.vx + 260, vy: game.rider.vy - 620, a: 0, age: 0 }; }
     if (e.type === 'over') { this.shake = e.reason === 'avalanche' ? 0.9 : 0.4; }
@@ -188,6 +200,7 @@ export class Renderer {
     this.roar(r, dt);
     if (r.plunge && !r.plunge.sky) this.clouds(r, false); this.skyClouds(w, cx, cy, viewW, viewH, false); this.hangClouds(w, cx, viewW);
     if (game.gang) this.gang(game.gang, r, dt);
+    if (game.raupe) this.groomer(game.raupe, r, dt);
     this.player(game, dt, board.id, mode, hero);
     if (game.gang) this.gangBalls(game.gang);
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
@@ -263,6 +276,8 @@ export class Renderer {
     if (tower) wantH = Math.max(wantH, 600);
     // Langer Flug: langsam und stetig aufziehen, bis der Fahrer etwa halb so groß ist; mehr nicht, dann darf die Piste kurz aus dem Bild
     if (game.gang?.here?.lead < 900) wantH = Math.max(wantH, 470, Math.min(640, (GANG.lead + 150) / (0.8 * this.w / this.h))); // die Gang vorn soll ganz zu sehen sein
+    const beast = game.raupe?.here, big = beast && beast.lead < 900;
+    if (big) wantH = Math.max(wantH, beast.phase === 'ride' ? 520 : 500, Math.min(680, (Math.max(200, beast.lead) + 170) / (0.8 * this.w / this.h)));
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
     if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge && !r.plunge.sky ? 660 : 900);
     // Wie hoch über der Piste: Berge und Wald sinken weg
@@ -277,7 +292,7 @@ export class Renderer {
     cam.focus += (focus - cam.focus) * ease(11);
     cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.24);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
-    cam.dip = lerp(cam.dip, ring || nearRing ? -0.32 : r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : game.gang?.here?.lead < 900 ? 0.1 : 0, ease(3));
+    cam.dip = lerp(cam.dip, ring || nearRing ? -0.32 : r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : game.gang?.here?.lead < 900 ? 0.1 : big ? beast.phase === 'ride' ? 0 : 0.08 : 0, ease(3));
     cam.y = cam.focus - cam.viewH * ((mode === 'menu' ? 0.62 : 0.5) - cam.dip);
     if (cam.dip) cam.y = clamp(cam.y, r.y - cam.viewH * 0.84, r.y - cam.viewH * 0.2);
   }
@@ -534,7 +549,47 @@ export class Renderer {
       if (!d.sit) { this.at(d.x, d.y - 25, () => { if (d.who === 1) c.scale(0.9, 0.9); art.sprite(c, 'gangRoll'); }, d.a); if (dt && Math.random() < 0.6) this.add(d.x, d.y - 6, d.vx * 0.5, -60 - Math.random() * 160, 0.4, 3 + Math.random() * 5, 'snow', 500); continue; }
       const land = Math.exp(-d.sit * 7) * Math.cos(d.sit * 26) * 0.28, nod = Math.sin(t * 4 + d.who * 2) * 0.05;
       this.at(d.x, d.y + 2, () => { c.scale(1.55 + land, 1.55 - land); art.sprite(c, `gangSit${d.who}`); }, Math.atan(g.game.world.slopeAt(d.x)) * 0.55 + nod);
-      for (let i = 0; i < 4; i++) { const a = t * 5 + i * TAU / 4 + d.who, top = d.who === 2 ? 72 : 102; this.at(d.x + Math.cos(a) * 27, d.y - top + Math.sin(a) * 7, () => { c.fillStyle = '#ffd94f'; c.strokeStyle = '#3a2130'; c.lineWidth = 1.6; c.beginPath(); for (let j = 0; j < 10; j++) { const q = j / 10 * TAU - Math.PI / 2, s = j % 2 ? 3 : 6.5; c.lineTo(Math.cos(q) * s, Math.sin(q) * s); } c.closePath(); c.fill(); c.stroke(); }, a * 0.6); }
+      this.dizzy(d.x, d.y - (d.who === 2 ? 72 : 102), d.who);
+    }
+  }
+
+  /** Sternchen um den Kopf. */
+  dizzy(x, y, spin) {
+    const c = this.c;
+    for (let i = 0; i < 4; i++) { const a = this.t * 5 + i * TAU / 4 + spin; this.at(x + Math.cos(a) * 27, y + Math.sin(a) * 7, () => { c.fillStyle = '#ffd94f'; c.strokeStyle = '#3a2130'; c.lineWidth = 1.6; c.beginPath(); for (let j = 0; j < 10; j++) { const q = j / 10 * TAU - Math.PI / 2, s = j % 2 ? 3 : 6.5; c.lineTo(Math.cos(q) * s, Math.sin(q) * s); } c.closePath(); c.fill(); c.stroke(); }, a * 0.6); }
+  }
+
+  /** Wilde Pistenraupe: Haufen, Fahrzeug mit Rampe und Knopf, nach dem Notaus das Wrack und der verdatterte Fahrer. */
+  groomer(g, r, dt) {
+    if (!art.images.raupe) return;
+    const c = this.c, h = g.here, t = this.t, w = g.game.world;
+    if (g.wreck) {
+      const b = g.wreck; this.at(b.x, b.y + 3, () => art.sprite(c, 'raupe2'), Math.atan(b.k));
+      if (dt && Math.random() < 0.7) this.add(b.x - 20 + Math.random() * 70, b.y - 120, b.vx * 0.8 - 20 + Math.random() * 40, -90 - Math.random() * 120, 0.9, 6 + Math.random() * 9, 'smoke', -60);
+    }
+    if (h && h.lead < 1750) {
+      const tilt = this.beastTilt = lerp(this.beastTilt ?? Math.atan(h.k), Math.atan(h.k), h.phase === 'ride' ? 1 : 1 - Math.exp(-dt * 12)), angry = h.phase !== 'plow' || h.shock > 0, down = h.phase === 'ramp' || h.phase === 'ride';
+      this.plank = clamp((this.plank ?? 0) + (down ? dt * 2.2 : -dt * 4), 0, 1);
+      this.at(h.x, h.y + 1, () => art.shadow(c, 0, 0, 118, 0.3), tilt);
+      this.at(h.x, h.y + 3 + (h.phase === 'ride' ? 0 : Math.sin(t * 34) * 0.8), () => {
+        if (h.shock > 0) c.rotate(Math.sin(t * 50) * 0.05 * h.shock);
+        art.sprite(c, angry ? 'raupe1' : 'raupe0');
+        if (this.plank > 0 && down) { // die Rampe klappt von oben nach hinten herunter
+          const len = Math.hypot(RAUPE.roof - RAUPE.ramp, RAUPE.height), end = -Math.atan(RAUPE.height / (RAUPE.roof - RAUPE.ramp)), k = this.plank * this.plank * (3 - 2 * this.plank);
+          c.save(); c.translate(RAUPE.roof + 6, -RAUPE.height); c.rotate(lerp(Math.PI / 2, end, k)); c.translate(-len, 0); art.beam(c, len + 4); c.restore();
+        }
+        if (h.phase === 'ride') { // der Knopf leuchtet auf, wenn man tippen muss
+          const now = g.now, k = 1 + Math.sin(t * (now ? 30 : 10)) * 0.1; c.save(); c.translate(RAUPE.button, -RAUPE.height - 14); c.scale(k, k); c.strokeStyle = now ? '#7dff8a' : '#ffd25a'; c.lineWidth = now ? 7 : 4; c.beginPath(); c.arc(0, 0, now ? 36 : 30, 0, TAU); c.stroke(); c.restore();
+          c.save(); c.translate(RAUPE.button, -RAUPE.height - 96 + Math.sin(t * 9) * 5); c.font = `900 italic 26px ${FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = 7; c.strokeStyle = '#3a2130'; c.fillStyle = now ? '#7dff8a' : '#ffd25a'; c.strokeText(now ? 'Jetzt!' : '▼', 0, 0); c.fillText(now ? 'Jetzt!' : '▼', 0, 0); c.restore();
+        }
+      }, tilt);
+      if (dt && Math.random() < 0.9) this.add(h.x - 95, h.y - 4, r.vx * 0.5 - Math.random() * 120, -40 - Math.random() * 190, 0.5, 4 + Math.random() * 7, 'snow', 500);
+      if (h.warn > 0) { const k = 1 + Math.sin(t * 24) * 0.12; this.at(h.x, h.y - 205, () => { c.scale(k, k); c.font = `900 italic 50px ${FONT}`; c.textAlign = 'center'; c.lineWidth = 9; c.lineJoin = 'round'; c.strokeStyle = '#3a2130'; c.strokeText('!', 0, 0); c.fillStyle = '#ffd25a'; c.fillText('!', 0, 0); }); }
+    }
+    for (const o of g.heaps) { o.age += dt; if (o.hit) continue; const k = Math.min(1, o.age * 6); this.at(o.x, o.y + 6, () => { c.scale(1, k); art.sprite(c, `heap${o.size}`); }, Math.atan(w.slopeAt(o.x)) * 0.85); }
+    for (const d of g.dolls) {
+      if (!d.sit) { this.at(d.x, d.y - 32, () => art.sprite(c, 'raupeRoll', 1.1), d.a); if (dt && Math.random() < 0.7) this.add(d.x, d.y - 6, d.vx * 0.5, -60 - Math.random() * 160, 0.4, 3 + Math.random() * 5, 'snow', 500); continue; }
+      const land = Math.exp(-d.sit * 7) * Math.cos(d.sit * 26) * 0.28; this.at(d.x, d.y + 2, () => { c.scale(1.3 + land, 1.3 - land); art.sprite(c, 'raupeSit'); }, Math.atan(w.slopeAt(d.x)) * 0.5 + Math.sin(t * 4) * 0.05); this.dizzy(d.x, d.y - 118, 0);
     }
   }
 
@@ -823,8 +878,8 @@ export class Renderer {
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet
     const ground = game.under(r.x, r.y);
-    if (ground != null && !r.loop) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
-    if (r.invuln > 0 && !r.mount && !r.plunge && !r.loop && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
+    if (ground != null && !r.loop && r.state !== 'roof') { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
+    if (r.invuln > 0 && !r.mount && !r.plunge && !r.loop && r.state !== 'roof' && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt); this.buddy(game, dt);
     const pivot = big ? 40 : 28; this.airbag(r, dt); this.coil(dt); this.helmet(dt);
     this.chute = clamp(this.chute + ((game.active?.kind === 'schirm' || r.wing === 2) && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
@@ -933,6 +988,7 @@ export class Renderer {
       p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       const f = p.life / p.max; c.globalAlpha = Math.min(1, f * 1.6);
       if (p.color === 'snow') { const q = p.size * (2.4 - f); c.drawImage(this.dot, p.x - q, p.y - q, q * 2, q * 2); continue; }
+      if (p.color === 'smoke') { c.globalAlpha = f * 0.5; c.fillStyle = '#4a4550'; c.beginPath(); c.arc(p.x, p.y, p.size * (2.6 - 1.6 * f), 0, TAU); c.fill(); continue; }
       c.fillStyle = p.color === 'rock' ? this.look.rubble : p.color;
       c.beginPath(); c.arc(p.x, p.y, p.size, 0, TAU); c.fill();
     }

@@ -7,7 +7,7 @@ import { MAPS } from '../js/maps.js';
 const DT = 1 / 120;
 /** Fährt mit einem einfachen Fahrer; `dodge`: springt über Bälle, `aim`: wirft zurück. */
 function ride({ seed = 1, map = 'berg', dodge = true, aim = true, time = 72, power = null } = {}) {
-  const g = new Game({ seed, map, gang: true, power }), log = [], seen = {};
+  const g = new Game({ seed, map, gang: 'gang', power }), log = [], seen = {};
   while (g.time < time && !g.over) {
     const r = g.rider, w = g.world, near = (o, d) => (o.x0 ?? o.x) > r.x && (o.x0 ?? o.x) < r.x + d;
     const ball = dodge && g.gang.balls.some(b => !b.passed && b.lead > 0 && b.lead < 150);
@@ -38,13 +38,13 @@ test('Ausweichen, dreimal zurückwerfen, und die Gang fliegt auseinander', () =>
 test('Wer nicht ausweicht, wird gebremst, stürzt aber nicht und darf nicht werfen', () => {
   const { g, seen } = ride({ seed: 2, dodge: false, time: 50 });
   assert.ok(seen.gangSplat >= 3, JSON.stringify(seen)); assert.equal(g.stats.gangs, 0);
-  const h = new Game({ seed: 1, gang: true }); for (let i = 0; i < 240; i++) h.step(DT);
+  const h = new Game({ seed: 1, gang: 'gang' }); for (let i = 0; i < 240; i++) h.step(DT);
   const before = h.rider.speed; h.gang.splat({ x: 0, y: 0 });
   assert.ok(h.rider.speed < before * 0.7); assert.notEqual(h.rider.state, 'crash'); assert.equal(h.gang.throw(), false);
 });
 
 test('Die drei kugeln erst und sitzen dann vor dem Fahrer im Schnee', () => {
-  const g = new Game({ seed: 4, gang: true }); for (let i = 0; i < 360; i++) g.step(DT);
+  const g = new Game({ seed: 4, gang: 'gang' }); for (let i = 0; i < 360; i++) g.step(DT);
   g.gang.here = { lead: GANG.lead, hits: 2, x: g.rider.x + GANG.lead, y: g.line(g.rider.x + GANG.lead).y, hop: 0, cool: 0, k: 0.3 };
   g.gang.hit(g.gang.here); assert.equal(g.gang.dolls.length, 3); assert.equal(g.gang.here, null);
   let front = 0; for (let i = 0; i < 480; i++) { g.step(DT); if (g.gang.dolls.every(d => d.sit)) front += g.gang.dolls.some(d => d.x > g.rider.x) ? DT : 0; }
@@ -68,7 +68,7 @@ test('Mit jedem Treffer werden die Bälle schneller', () => {
 });
 
 test('Item Rocket Launcher: nur wenn die Gang da ist, ein Schuss genügt', () => {
-  const g = new Game({ seed: 3, gang: true }); for (let i = 0; i < 200; i++) g.step(DT);
+  const g = new Game({ seed: 3, gang: 'gang' }); for (let i = 0; i < 200; i++) g.step(DT);
   assert.equal(g.startItem('werfer'), false);
   while (!g.gang.prey && g.time < 60) { const r = g.rider; if (r.state !== 'air') { if (g.world.rocks.some(o => o.x > r.x && o.x < r.x + 110) || g.world.gaps.some(o => o.x0 > r.x && o.x0 < r.x + 80)) { g.press(); g.release(); } } g.step(DT); g.avalanche.x = r.x - 800; }
   assert.ok(g.startItem('werfer')); assert.equal(g.startItem('werfer'), false, 'nicht doppelt'); for (let i = 0; i < 240; i++) g.step(DT);
@@ -77,13 +77,13 @@ test('Item Rocket Launcher: nur wenn die Gang da ist, ein Schuss genügt', () =>
 
 test('Im Revier der Gang gibt es keine Hindernisse', () => {
   for (const { id } of MAPS) for (let seed = 1; seed <= 8; seed++) {
-    const w = new Game({ seed, map: id, gang: true }).world; w.ensure(60000); assert.ok(w.gangs.length >= 1, `${id} ${seed}`);
-    for (const z of w.gangs) for (const k of ['rocks', 'gaps', 'rails', 'decks', 'towers', 'loops', 'huts', 'plunges', 'hangs', 'vents']) assert.ok(!(w[k] ?? []).some(o => (o.x1 ?? o.x) > z.x0 && (o.x0 ?? o.x) < z.x1), `${id} ${seed} ${k}`);
+    const w = new Game({ seed, map: id, gang: true }).world; w.ensure(90000); assert.ok(w.gangs.length >= 1 && w.raupen.length >= 1, `${id} ${seed}`);
+    for (const z of [...w.gangs, ...w.raupen]) for (const k of ['rocks', 'gaps', 'rails', 'decks', 'towers', 'loops', 'huts', 'plunges', 'hangs', 'vents']) assert.ok(!(w[k] ?? []).some(o => (o.x1 ?? o.x) > z.x0 && (o.x0 ?? o.x) < z.x1), `${id} ${seed} ${k}`);
   }
 });
 
 test('Zufällige Auftritte', () => {
   const at = seed => ride({ seed, time: 60 }).log.find(e => e.type === 'gangAhead')?.time;
   const all = [1, 2, 3, 4, 5, 6].map(at).filter(Boolean); assert.ok(all.length >= 4 && Math.max(...all) - Math.min(...all) > 4, all.join());
-  assert.equal(new Game({ seed: 1, gang: true, free: { time: 60 } }).gang, null, 'im Freeride ist Ruhe');
+  assert.equal(new Game({ seed: 1, gang: 'gang', free : { time: 60 } }).gang, null, 'im Freeride ist Ruhe');
 });
