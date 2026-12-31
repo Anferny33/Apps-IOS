@@ -162,3 +162,14 @@ test('Jede Map hat ihre Eigenheit: Geysire, viele Schienen, große Dünen', () =
     for (const v of w.vents) assert.ok(!w.rocks.some(k => k.x > v.x - 60 && k.x < v.x + 1850), `Fels in der Landezone ${s}`);
   }
 });
+
+test('Neonstadt: Gräben unter Schienen kommen erst nach dem Einfahren und bleiben die Ausnahme', () => {
+  let rails = 0, over = 0;
+  for (let s = 1; s <= 12; s++) {
+    const w = new World(s, MAPS.find(m => m.id === 'stadt').course); w.ensure(FAR);
+    const cut = w.rails.filter(r => w.gaps.some(g => g.x0 > r.x0 && g.x1 < r.x1));
+    for (const r of cut) assert.ok(r.x0 > 12000, `Graben schon bei ${Math.round(r.x0 / 25)} m`);
+    rails += w.rails.length; over += cut.length;
+  }
+  assert.ok(over > 0 && over < rails * 0.25, `${over} von ${rails}`);
+});

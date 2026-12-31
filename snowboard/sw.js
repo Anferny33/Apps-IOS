@@ -1,6 +1,6 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '02c4a340fa63';
+const VERSION = 'a78ddf320c18';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/game.js', 'js/main.js', 'js/maps.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/world.js',

@@ -62,7 +62,7 @@ export const MAPS = [
   {
     id: 'stadt', name: 'Neonstadt', price: 1200, perk: 'Lange Neonschienen über tiefen Straßen',
     caught: 'Die Lawine war schneller.', fell: 'Ab in die Straßenschlucht.', gap: 'Straßenschlucht!',
-    course: { intro: ['rail', 'kicker', 'duck', 'rocks', 'rail', 'glider'], weights: { rollSegment: 0.5, kickerSegment: 0.8, rocksSegment: 0.8, railSegment: 2.4, gapSegment: 1 }, gapFrom: 4500, rail: { min: 520, max: 940, more: 1.2, cutFrom: 0.1, cut: 0.4 }, spacing: 2.2 },
+    course: { intro: ['rail', 'kicker', 'duck', 'rocks', 'rail', 'glider'], weights: { rollSegment: 0.5, kickerSegment: 0.8, rocksSegment: 0.8, railSegment: 2.4, gapSegment: 1 }, gapFrom: 4500, rail: { min: 520, max: 940, more: 1.2, cutFrom: 0.2, cut: 0.25 }, spacing: 2.2 },
     look: {
       times: [
         { top: '#140f3f', low: '#7a49a8', sun: '#f4ecff', tint: '#ffffff', night: 0.8 },
