@@ -1,64 +1,144 @@
-// Fahrer aus einfachen Klötzen, in den Farben der Rotmütze. Wird in Stufe 2 durch die richtige Figur ersetzt.
+// Rotmütze auf dem Board: setzt die Haltungen aus figure.js auf das 3D-Modell um, dazu Schal und Bodenschatten.
 import * as THREE from '../vendor/three.min.js';
+import DATA from '../assets/modelle.js';
 import { S } from './terrain.js';
+import { model, paint, picture } from './look.js';
+import { POSES, Puppet, blend, knee } from './figure.js';
+import { board } from './props.js';
 
-const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+const H = 1.72, DECK = 0.075; // Größe der Figur und Höhe der Trittfläche in Metern
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
+const UP = V(0, 1, 0), TAIL = 7;
 
 export class Rider {
   constructor(scene) {
     this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; scene.add(this.root);
-    const mat = c => new THREE.MeshLambertMaterial({ color: c });
-    const red = mat('#d1345b'), jacket = mat('#eda61f'), trousers = mat('#2c3f6b'), cream = mat('#fff3dc'), skin = mat('#f2b78f'), dark = mat('#3a2130');
-    const part = (parent, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
-    const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-    // Board längs der Fahrtrichtung (-z ist vorn)
-    const board = this.board = new THREE.Group(); this.root.add(board);
-    part(board, box(0.36, 0.05, 1.35), red, 0, 0.05, 0);
-    for (const e of [-1, 1]) { const tip = part(board, box(0.34, 0.05, 0.28), red, 0, 0.1, e * 0.78); tip.rotation.x = e * -0.45; }
-    this.legs = [-1, 1].map(e => part(this.root, box(0.2, 0.5, 0.22), trousers, 0, 0.32, e * 0.27));
-    const body = this.body = new THREE.Group(); body.position.y = 0.55; this.root.add(body);
-    part(body, box(0.44, 0.5, 0.34), jacket, 0, 0.24, 0);
-    part(body, box(0.5, 0.13, 0.4), red, 0, 0.52, 0);
-    this.arms = [-1, 1].map(e => { const a = new THREE.Group(); a.position.set(e * 0.24, 0.4, 0); body.add(a); part(a, box(0.42, 0.15, 0.15), jacket, e * 0.2, 0, 0); part(a, box(0.13, 0.15, 0.15), dark, e * 0.46, 0, 0); return a; });
-    const head = this.head = new THREE.Group(); head.position.y = 0.58; body.add(head);
-    part(head, new THREE.SphereGeometry(0.29, 14, 10), skin, 0, 0.25, 0);
-    const hat = part(head, new THREE.SphereGeometry(0.33, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), red, 0, 0.29, 0); hat.rotation.x = 0.12;
-    part(head, box(0.5, 0.12, 0.1), dark, 0, 0.25, -0.26);
-    part(head, new THREE.SphereGeometry(0.12, 8, 6), cream, 0, 0.66, 0.02);
-    this.scarf = part(body, box(0.13, 0.08, 0.6), red, -0.12, 0.5, 0.42);
-    this.crouch = 0; this.lean = 0; this.twist = 0.7;
+    const tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.9);
+    this.deck = new THREE.Group(); this.root.add(this.deck);
+    const plank = new THREE.Mesh(board(), tint); plank.castShadow = plank.receiveShadow = true; this.deck.add(plank);
+    this.skeleton(); this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.yaw = 0;
+    this.scarf(paint({ vertexColors: true, side: THREE.DoubleSide }, 0.25), scene); this.blob(scene);
+  }
+
+  // ---- Aufbau ----
+
+  skeleton() {
+    const at = this.at = Object.fromEntries(DATA.held.bones.map(([n, ...p]) => [n, V(...p)])), bone = this.bone = {}, names = DATA.held.bones.map(b => b[0]).filter(n => !n.startsWith('tip'));
+    this.fig = new THREE.Group(); this.fig.scale.setScalar(H); this.root.add(this.fig);
+    const parent = { chest: 'hips', head: 'chest', armL: 'chest', armR: 'chest', handL: 'armL', handR: 'armR' };
+    for (const n of names) { const b = bone[n] = new THREE.Bone(), p = parent[n]; b.position.copy(at[n]); if (p) { b.position.sub(at[p]); bone[p].add(b); } else this.fig.add(b); }
+    const mesh = this.mesh = new THREE.SkinnedMesh(model('held'), paint({ map: picture('held') }, 0.9)); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; this.fig.add(mesh);
+    mesh.bind(new THREE.Skeleton(names.map(n => bone[n]), names.map(n => new THREE.Matrix4().makeTranslation(-at[n].x, -at[n].y, -at[n].z))), new THREE.Matrix4());
+    const dir = (a, b) => at[b].clone().sub(at[a]);
+    this.rest = { armL: dir('armL', 'handL').normalize(), armR: dir('armR', 'handR').normalize(), handL: dir('handL', 'tipL').normalize(), handR: dir('handR', 'tipR').normalize(), thighL: dir('thighL', 'shinL'), thighR: dir('thighR', 'shinR'), shinL: dir('shinL', 'footL'), shinR: dir('shinR', 'footR') };
+  }
+
+  /** Schal: Ring um den Hals und zwei Enden, die im Fahrtwind flattern. */
+  scarf(mat, scene) {
+    const red = '#c9284d', white = '#fff4e4', ring = [], c = new THREE.Color(), n = 20, geo = new THREE.TorusGeometry(0.092, 0.03, 7, n * 2).rotateX(Math.PI / 2).scale(1.06, 0.95, 1);
+    for (let j = 0; j <= 7; j++) for (let i = 0; i <= n * 2; i++) { c.set(Math.floor(i / 4) % 2 ? red : white); ring.push(c.r, c.g, c.b); }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(ring, 3));
+    const m = new THREE.Mesh(geo, mat); m.position.set(0, this.at.head.y - this.at.chest.y - 0.012, 0.004); m.rotation.x = 0.1; m.castShadow = true; this.bone.chest.add(m);
+    this.tails = [[0.5, 0.0], [0.4, 0.9]].map(([len, ph], k) => {
+      const g = new THREE.BufferGeometry(), rows = TAIL * 2 + 1, idx = [], col = [], pos = new THREE.BufferAttribute(new Float32Array(rows * 4 * 3), 3);
+      for (let i = 0; i < rows; i++) for (let j = 0; j < 4; j++) { c.set(i % 2 ? red : white); col.push(c.r, c.g, c.b); }
+      // Jede Farbfläche hat eigene Ecken, damit die Streifen scharf bleiben
+      const p2 = [], c2 = []; for (let i = 0; i < TAIL; i++) { const a = p2.length; c.set(i % 2 ? red : white); for (let j = 0; j < 6; j++) { p2.push(0); c2.push(c.r, c.g, c.b); } idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4); }
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TAIL * 6 * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(TAIL * 6 * 3), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c2, 3)); g.setIndex(idx);
+      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.castShadow = true; scene.add(mesh);
+      return { mesh, len, ph, side: k ? 1 : -1, dirs: Array.from({ length: TAIL }, () => V(0, -0.4, 1).normalize()) };
+    });
+  }
+
+  /** Weicher Fleck unter der Figur: zeigt im Flug, wo man landet. */
+  blob(scene) {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64;
-    const f = g.createRadialGradient(32, 32, 4, 32, 32, 31); f.addColorStop(0, 'rgba(30,55,105,.6)'); f.addColorStop(1, 'rgba(30,55,105,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64);
-    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    const f = g.createRadialGradient(32, 32, 4, 32, 32, 31); f.addColorStop(0, 'rgba(48,78,138,.62)'); f.addColorStop(1, 'rgba(48,78,138,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64);
+    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
     this.shadow.rotation.order = 'YXZ'; this.shadow.renderOrder = 2; scene.add(this.shadow);
   }
 
+  // ---- Bewegung ----
+
+  reset() { this.puppet = new Puppet('stand'); this.lean = this.tumble = this.pivot = 0; }
+
   event(e) {
-    if (e.type === 'land') this.crouch = Math.min(1.5, 0.5 + e.impact / 700);
-    if (e.type === 'jump' || e.type === 'lip') this.crouch = -0.5;
+    if (e.type === 'land') this.puppet.kick(Math.min(1.5, 0.35 + e.impact / 600));
+    if (e.type === 'jump' || e.type === 'lip') this.puppet.kick(-0.7);
+    if (e.type === 'crash' || e.type === 'hit') { this.puppet.kick(1.2); this.tumble = 1; }
+  }
+
+  target(game, running) {
+    const r = game.rider, k = Math.max(-1, Math.min(1, this.lean / 0.55));
+    if (!running) return POSES.stand;
+    if (r.state === 'crash' || r.state === 'dead') return POSES.crash;
+    if (r.state === 'grind') return POSES.grind;
+    if (r.state === 'air') return Math.abs(r.spin) > 1 ? POSES.grab : POSES.air;
+    return k > 0 ? blend(POSES.ride, POSES.toe, k) : blend(POSES.ride, POSES.heel, -k);
   }
 
   /** p: Lage zwischen zwei Rechenschritten { x, y, z, angle, head }. */
-  update(game, p, course, dt, t) {
-    const r = game.rider, at = course.at(p.x), [x, z] = course.place(p.x, p.z), air = r.state === 'air', yaw = at.th + p.head, turn = game.steer * (air ? 0.3 : 1);
-    this.root.position.set(x * S, -p.y * S, z * S);
-    this.lean += (turn * 0.62 * Math.min(1, r.speed / 500) - this.lean) * ease(9, dt);
-    this.crouch += ((air ? 0.45 : r.state === 'grind' ? 0.6 : 0.15 + Math.abs(turn) * 0.35) - this.crouch) * ease(9, dt);
-    this.root.rotation.set(-p.angle, -yaw, -this.lean);
-    const down = Math.max(0, this.crouch) * 0.16 - Math.min(0, this.crouch) * -0.1;
-    this.body.position.y = 0.55 - down; this.legs.forEach(l => { l.scale.y = 1 - down * 1.5; l.position.y = 0.32 - down * 0.4; });
-    this.twist += ((air ? 0.5 : 0.75) - this.twist) * ease(6, dt);
-    this.body.rotation.set(-0.18 - this.crouch * 0.25, -this.twist, this.lean * -0.45); this.head.rotation.y = this.twist * 0.8;
-    this.arms.forEach((a, i) => { const e = i ? 1 : -1; a.rotation.z = e * ((air ? 0.55 : 0.1) + this.crouch * 0.2) + this.lean * 0.5 + (r.state === 'crash' ? Math.sin(t * 22 + i) : 0); });
-    this.scarf.rotation.set(Math.sin(t * 13) * 0.16, Math.sin(t * 9) * 0.25, 0);
-    this.board.rotation.y = r.state === 'grind' ? 0.75 : 0;
-    this.root.visible = r.invuln <= 0 || r.state === 'crash' || Math.floor(t * 16) % 3 !== 0;
-    const g = game.world.groundAt(p.x, p.z), up = g == null ? 999 : g - p.y;
-    this.shadow.visible = up < 420;
-    if (g != null) {
-      this.shadow.position.set(x * S, -(g - 1.5) * S, z * S);
-      this.shadow.rotation.set(-Math.atan(game.world.slopeAt(p.x, p.z)), -yaw, 0);
-      const k = 1 + Math.max(0, up) / 330; this.shadow.scale.set(k, 1, k); this.shadow.material.opacity = Math.max(0.15, 1 - up / 420);
+  update(game, p, course, dt, t, running = true) {
+    const r = game.rider, at = course.at(p.x), [x, z] = course.place(p.x, p.z), air = r.state === 'air', crash = r.state === 'crash', yaw = at.th + p.head, turn = game.steer * (air ? 0.35 : 1), root = this.root;
+    this.lean += (turn * 0.66 * Math.min(1, r.speed / 480) - this.lean) * ease(8, dt);
+    this.pivot += ((air || crash ? 1 : 0) - this.pivot) * ease(14, dt);
+    root.rotation.set(-p.angle, -yaw, -this.lean); root.updateMatrix();
+    // Im Flug dreht sich die Figur um ihre Mitte, am Boden um das Board
+    const mid = V(0, 0.62 * this.pivot, 0), off = mid.clone().sub(mid.clone().applyQuaternion(root.quaternion));
+    root.position.set(x * S, -p.y * S, z * S).add(off);
+    const fast = Math.min(1, r.speed / 900), wob = crash ? 0.6 : 0, sway = Math.sin(t * 1.9);
+    const pose = this.puppet.update(this.target(game, running), dt, running
+      ? { hy: r.state === 'ground' ? Math.sin(t * 17) * 0.004 * fast - fast * 0.018 : 0, bend: fast * 0.12, f1: Math.sin(t * 7) * 0.05 + wob * Math.sin(t * 21), r1: Math.sin(t * 6.1 + 1) * 0.06 + wob * Math.sin(t * 19 + 2), look: r.state === 'ground' ? this.lean * 0.3 : 0 }
+      : { hy: sway * 0.004, bend: sway * 0.02, f1: sway * 0.03, r1: -sway * 0.03, look: Math.sin(t * 0.7) * 0.12 });
+    this.pose(pose);
+    root.visible = r.invuln <= 0 || crash || !running || Math.floor(t * 16) % 3 !== 0;
+    root.updateMatrixWorld(true); this.flutter(game, yaw, p, dt, t);
+    const g = game.world.groundAt(p.x, p.z), up = g == null ? 999 : g - p.y; this.shadow.visible = up < 420 && up > 6;
+    if (this.shadow.visible) {
+      this.shadow.position.set(x * S, -(g - 2) * S, z * S); this.shadow.rotation.set(-Math.atan(game.world.slopeAt(p.x, p.z)), -yaw, 0);
+      const k = 1 + up / 330; this.shadow.scale.set(k, 1, k); this.shadow.material.opacity = Math.max(0.2, 1 - up / 420) * Math.min(1, up / 30);
+    }
+  }
+
+  /** Stellt alle Knochen. Raum: −z ist die Nase des Boards, +x die Zehenseite. */
+  pose(p) {
+    const b = this.bone, at = this.at, SIDE = Math.PI / 2;
+    this.deck.rotation.set(p.bp, p.bt, 0); this.deck.updateMatrix(); this.fig.position.y = 0;
+    b.hips.position.set(p.hx, p.hy + DECK / H, -p.hz); b.hips.rotation.set(p.bend * 0.3, SIDE + p.yaw, 0, 'YXZ');
+    b.chest.rotation.set(p.bend * 0.7, p.tw, -p.side, 'YXZ'); b.hips.updateMatrix();
+    // Der Blick bleibt fast waagerecht, egal wie weit sich der Oberkörper beugt
+    const trunk = b.hips.quaternion.clone().multiply(b.chest.quaternion), level = Q().setFromEuler(new THREE.Euler(p.nod, SIDE + p.yaw + p.tw + p.look, 0, 'YXZ')), bent = trunk.clone().multiply(Q().setFromAxisAngle(UP, p.look));
+    b.head.quaternion.copy(trunk).invert().multiply(bent.slerp(level, 0.78));
+    const dir = (e, a, s) => V(s * Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a));
+    for (const [s, k, sign] of [['L', 'f', 1], ['R', 'r', -1]]) {
+      const up = b['arm' + s].quaternion.setFromUnitVectors(this.rest['arm' + s], dir(p[k + 1], p[k + 2], sign));
+      b['hand' + s].quaternion.copy(up).invert().multiply(Q().setFromUnitVectors(this.rest['hand' + s], dir(p[k + 3], p[k + 4], sign)));
+    }
+    const deck = this.deck.quaternion;
+    for (const [s, sign] of [['L', -1], ['R', 1]]) {
+      const turn = SIDE - sign * 0.22, foot = Q().setFromAxisAngle(UP, turn), f = b['foot' + s], a = at['foot' + s];
+      f.position.set(-0.028, DECK / H + a.y - 0.006, sign * p.feet).applyQuaternion(deck); f.quaternion.copy(deck).multiply(foot);
+      const hip = at['thigh' + s].clone().sub(at.hips).applyMatrix4(b.hips.matrix), t0 = this.rest['thigh' + s], s0 = this.rest['shin' + s];
+      const pole = V(1, 0, sign * 0.75).applyQuaternion(deck), { knee: n, stretch } = knee(hip.toArray(), f.position.toArray(), t0.length(), s0.length(), pole.toArray()), joint = V(...n), half = Q().setFromAxisAngle(UP, (turn + SIDE + p.yaw) / 2 + p.bt * 0.6);
+      const set = (bone, from, to, rest) => { bone.position.copy(from); const d = to.clone().sub(from).normalize(), q = rest.clone().normalize().applyQuaternion(half); bone.quaternion.setFromUnitVectors(q, d).multiply(half); bone.scale.set(1, stretch, 1); };
+      set(b['thigh' + s], hip, joint, t0); set(b['shin' + s], joint, f.position, s0);
+    }
+  }
+
+  /** Schalenden: Jedes Glied folgt träge dem Fahrtwind. */
+  flutter(game, yaw, p, dt, t) {
+    const r = game.rider, wind = Math.min(1, r.speed / 520), back = V(-Math.sin(yaw), 0, Math.cos(yaw)), right = V(Math.cos(yaw), 0, Math.sin(yaw)), rise = r.state === 'air' ? Math.max(-0.6, Math.min(0.8, r.vy / 700)) : 0.16;
+    for (const q of this.tails) {
+      const at = this.bone.chest.localToWorld(V(q.side * 0.05, 0.158, -0.085)), a = q.mesh.geometry.attributes, seg = q.len / TAIL, dir = V(), wide = V(), prev = at.clone(), pts = [at.clone()], ws = [];
+      q.dirs.forEach((d, i) => {
+        const wave = Math.sin(t * (9 + wind * 9) - i * 0.95 + q.ph * 3) * (0.16 + i * 0.075) * (0.35 + wind * 0.65), lift = Math.cos(t * (7 + wind * 7) - i * 0.8 + q.ph) * 0.2 * wind;
+        dir.copy(back).multiplyScalar(0.12 + wind).addScaledVector(right, wave - 0.34 * wind).addScaledVector(UP, (rise + lift) * wind - 0.9 * (1 - wind)).normalize();
+        d.lerp(dir, ease(18 - i, dt)).normalize(); prev.addScaledVector(d, seg); pts.push(prev.clone());
+      });
+      for (let i = 0; i <= TAIL; i++) { const d = q.dirs[Math.min(i, TAIL - 1)]; wide.crossVectors(d, right).normalize().applyAxisAngle(d, Math.sin(t * 5 + i * 0.5 + q.ph) * 0.35); ws.push(wide.clone()); }
+      const w = 0.062, norm = V();
+      for (let i = 0; i < TAIL; i++) { norm.crossVectors(q.dirs[i], ws[i]).normalize(); for (let e = 0; e < 2; e++) for (let j = 0; j < 3; j++) { const k = i * 6 + e * 3 + j, o = pts[i + e], l = ws[i + e]; a.position.setXYZ(k, o.x + l.x * w * (j - 1) + (j === 1 ? norm.x * 0.018 : 0), o.y + l.y * w * (j - 1) + (j === 1 ? norm.y * 0.018 : 0), o.z + l.z * w * (j - 1) + (j === 1 ? norm.z * 0.018 : 0)); a.normal.setXYZ(k, norm.x + l.x * (j - 1) * 0.5, norm.y + l.y * (j - 1) * 0.5, norm.z + l.z * (j - 1) * 0.5); } }
+      a.position.needsUpdate = a.normal.needsUpdate = true; q.mesh.visible = this.root.visible;
     }
   }
 }

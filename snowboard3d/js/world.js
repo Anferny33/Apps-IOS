@@ -31,7 +31,10 @@ export function bank(x, z) {
   if (o <= 0) return 0;
   if (o < 80) return o * o * 0.006;
   const f = o - 80, side = z < 0 ? 2.1 : 0;
-  return 38.4 + 90 * (1 - Math.exp(-f / 95)) + Math.min(1, f / 220) * (26 * Math.sin(x * 0.0041 + side) + 16 * Math.sin(x * 0.0097 + z * 0.006 + side));
+  const near = 38.4 + 90 * (1 - Math.exp(-f / 95)) + Math.min(1, f / 220) * (26 * Math.sin(x * 0.0041 + side) + 16 * Math.sin(x * 0.0097 + z * 0.006 + side));
+  // Weiter draußen: rechts wachsen bewaldete Hügel, links fällt es zum Tal ab
+  const t = clamp((f - 260) / 1300, 0, 1), far = t * t * (3 - 2 * t);
+  return near + far * (z < 0 ? -120 + 190 * Math.sin(x * 0.00117 + 1.1) : 230 + 210 * Math.sin(x * 0.00093));
 }
 
 export class World {

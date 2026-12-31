@@ -11,7 +11,7 @@ try { Object.assign(save, JSON.parse(localStorage.getItem(KEY))); } catch { /* o
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* dito */ } };
 if (!FEEL[save.feel]) save.feel = 1;
 
-let view, game, screen = 'loading', prev, last = 0, acc = 0, endTime = 0, trickTime = 0, model = 'Modell lädt …';
+let view, game, screen = 'loading', prev, last = 0, acc = 0, endTime = 0, trickTime = 0;
 const sound = new Sound(), touch = new Touch(() => game), keys = new Set();
 sound.setMuted(save.muted);
 
@@ -95,12 +95,12 @@ function measure(dt) {
   meter.n++; meter.t += dt;
   if (meter.t < 0.5) return;
   const fps = meter.n / meter.t, i = view.gl.info.render;
-  $('tech').textContent = `${Math.round(fps)} Bilder/s · ${i.calls} Aufrufe · ${Math.round(i.triangles / 1000)}k · ${view.quality.toFixed(2)}x · ${model}`;
+  $('tech').textContent = `${Math.round(fps)} Bilder/s · ${i.calls} Aufrufe · ${Math.round(i.triangles / 1000)}k · ${view.quality.toFixed(2)}x`;
   meter.slow = fps < 50 && screen === 'run' ? meter.slow + 1 : 0; meter.n = meter.t = 0;
   if (screen !== 'run' || meter.done) return;
   const was = meter.tries.at(-1);
-  if (was && ++was.wait === 4 && fps < was.fps * 1.1) { view.quality = was.quality; meter.done = true; size(); } // brachte nichts (Stromsparmodus): wieder scharf stellen
-  else if (meter.slow >= 4 && view.quality > 1) { meter.tries.push({ fps, quality: view.quality, wait: 0 }); view.quality = Math.max(1, view.quality - 0.25); meter.slow = 0; size(); }
+  if (was && ++was.wait === 4 && fps < was.fps * 1.1) { view.setLevel(was.level); meter.done = true; size(); } // brachte nichts (Stromsparmodus): wieder scharf stellen
+  else if (meter.slow >= 4 && !view.lowest) { const q = view.quality; meter.tries.push({ fps, level: view.level, wait: 0 }); do view.setLevel(view.level + 1); while (view.quality === q && !view.lowest); meter.slow = 0; size(); }
 }
 const upright = matchMedia('(orientation: portrait) and (max-width: 820px)'); // dann verdeckt der Hinweis zum Drehen das Spiel
 function size() { view.resize(innerWidth, innerHeight); if (upright.matches) pause(); if (game && screen !== 'loading') view.draw(game.rider, 0, screen !== 'menu'); }
@@ -126,9 +126,8 @@ async function boot() {
     const { View } = await import('./view.js');
     view = new View(surface);
   } catch (e) { $('loading').textContent = `3D startet auf diesem Gerät nicht (${String(e?.message ?? e).slice(0, 90)})`; return; }
+  await Promise.race([view.ready, new Promise(r => setTimeout(r, 12000))]); // Bilder; notfalls ohne sie starten
   size(); addEventListener('resize', size); upright.addEventListener?.('change', size); newGame(); labels(); show('menu'); requestAnimationFrame(frame);
-  const { probe } = await import('./probe.js');
-  model = await probe('assets/tanne.glb', (geo, mat) => view.useTree(geo, mat));
 }
 boot();
 if (new URLSearchParams(location.search).has('test')) window.__spiel = { touch, sound, get game() { return game; }, get view() { return view; }, get screen() { return screen; }, start, step(n) { for (let i = 0; i < n; i++) { prev = snap(); touch.update(); game.step(DT); for (const e of game.drainEvents()) react(e); } } };
