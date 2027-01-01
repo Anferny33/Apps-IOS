@@ -134,7 +134,7 @@ export class Game {
     this.raupe = gang && !free ? new Raupe(this, dice(seed ^ 0xBA66)) : null; // die wilde Pistenraupe
     this.sturm = gang && !free ? new Sturm(this) : null; this.gondel = gang && !free ? new Gondel(this) : null; this.ufo = gang && !free ? new Ufo(this, dice(seed ^ 0x0F0)) : null; this.ballons = gang && !free ? new Ballons(this) : null;
     this.taxi = free ? null : new Taxi(this, dice(seed ^ 0x7A1)); this.streak = 0; this.fever = false; // Tier-Taxi; perfekte Landungen in Folge und der Punkterausch danach
-    this.surfer = gang && !free ? new Surf(this) : null; this.wal = gang && !free ? new Wal(this) : null; this.portal = gang && !free ? new Portal(this) : null; this.pizza = gang && !free ? new Pizza(this) : null;
+    this.surfer = gang && !free ? new Surf(this, gang === 'neu') : null; this.wal = gang && !free ? new Wal(this) : null; this.portal = gang && !free ? new Portal(this) : null; this.pizza = gang && !free ? new Pizza(this) : null;
     this.host = null; // was den Fahrer im Zustand 'roof' gerade trägt: Raupe, Wirbelsturm, Gondel oder Ufo
     this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? { air: FREE.air } : mapOf(map).course.feel) }; // Fahrgefühl der Map
     this.mods = { ...NO_MODS, ...board };
@@ -196,6 +196,7 @@ export class Game {
     this.holding = true;
     this.holdTime = 0;
     const r = this.rider; r.next = null;
+    if (this.surfer?.open) return this.surfer.take(); // dicht vor der Lawine: hinauf auf ihren Kamm
     if (r.mount === 'glider' && r.rise > 0) { const more = Math.min(SKY.more, SKY.extra - r.more); r.rise += more; r.more += more; r.flap = FLY.beat; this.emit('flap'); return; } // im Steigflug: jeder Tipp trägt höher
     if (r.mount === 'glider') { // Flügelschlag; nahe der größten Höhe trägt er immer weniger
       const l = this.line(r.x), up = clamp((FLY.top - (l.y - r.y)) * 4, 0, FLY.flap);
@@ -203,7 +204,6 @@ export class Game {
     }
     if (r.state === 'roof') return this.host.push();
     if (r.state === 'loop') { if (!r.loop.star && Math.abs(r.turn - Math.PI) < 0.62) { r.loop.star = true; this.stats.coins += 3; this.emit('loopStar'); } return; }
-    if (r.state === 'ground' && this.surfer?.open) return this.surfer.take(); // dicht vor der Lawine: hinauf auf ihren Kamm
     this.grip = { angle: r.angle, rot: r.rot, at: this.time };
     if (r.state === 'grind' && !r.mount && (r.stunt || this.tricks.includes('schiene'))) this.wait = RAIL_WAIT;
     else if (r.state === 'ground' && this.onKicker()) this.onKicker().tap = true; // die Schanze wirft selbst, nie zu früh
@@ -880,7 +880,7 @@ export class Game {
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
-    if (!this.over) { this.gang?.step(dt); this.raupe?.step(dt); this.sturm?.step(dt); this.gondel?.step(dt); this.ufo?.step(dt); this.ballons?.step(dt); this.taxi?.step(); this.surfer?.step(); this.wal?.step(dt); this.portal?.step(dt); this.pizza?.step(dt); if (r.saucer && r.mount !== 'glider') r.saucer = false; }
+    if (!this.over) { this.gang?.step(dt); this.raupe?.step(dt); this.sturm?.step(dt); this.gondel?.step(dt); this.ufo?.step(dt); this.ballons?.step(dt); this.taxi?.step(); this.surfer?.step(dt); this.wal?.step(dt); this.portal?.step(dt); this.pizza?.step(dt); if (r.saucer && r.mount !== 'glider') r.saucer = false; }
     if (this.double) { this.stats.coins += this.stats.coins - this.counted; this.counted = this.stats.coins; } // Münz-Verdoppler
     if (!this.over) this.stepAvalanche(dt);
 
@@ -1375,6 +1375,7 @@ export class Game {
     if ([...(this.world.hangs ?? []), ...(this.world.banks ?? [])].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
     // In den Revieren der Überraschungen hat man anderes zu tun: Dort rollt sie gemächlich. Treffer kosten trotzdem Vorsprung.
     const w = this.world; if ((this.gang?.here && !this.gang.here.fled) || [w.gangs, w.raupen, w.storms, w.swings, w.ufos, w.balloons, w.pizzas, w.portals, w.whales].some(l => l?.some(z => r.x > z.x0 - 300 && r.x < z.x1 + 700))) { a.speed = Math.min(a.speed, CALM); this.slack = Math.max(this.slack, 1700); } // der Vorsprung daraus schmilzt danach nur langsam
+    if (this.surfer) a.speed = this.surfer.pace(a.speed);
     a.x += a.speed * dt;
     if (r.plunge) a.x = Math.min(a.x, r.x - 700);
     if (r.state === 'roof' || this.raupe?.here?.phase === 'ramp') a.x = Math.min(a.x, r.x - 480);

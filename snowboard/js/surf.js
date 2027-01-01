@@ -1,28 +1,32 @@
-// Lawinen-Surfen: Ist die Lawine ganz dicht dran, zählt der nächste Sprung als Satz auf ihren Kamm.
+// Lawinen-Surfen: Ist die Lawine ganz dicht dran, zählt der nächste Tipp als Satz auf ihren Kamm, egal ob am Boden, in der Luft oder nach einem Sturz.
+// Damit genug Zeit bleibt, rollt sie ein paar Sekunden lang dicht hinter ihm her, statt ihn gleich zu begraben oder zurückzufallen.
 // Oben hebt und senkt sich die Welle; wer tippt, wenn sie ihn hebt, macht einen Salto. Am Ende wirft sie den Fahrer weit nach vorn.
-export const SURF = { near: 250, time: 7.5, up: 0.7, speed: 690, back: 215, high: 190, swell: 30, wave: 1.25, lift: 0.1, flip: 0.62, hop: 95, coins: 4, rest: 45, lead: 1250 };
+export const SURF = { near: 430, wide: 640, grace: 3.2, keep: 250, time: 7.5, up: 0.7, speed: 690, back: 215, high: 190, swell: 30, wave: 1.25, lift: 0.1, flip: 0.62, hop: 95, coins: 4, rest: 45, lead: 1250 };
 const TAU = Math.PI * 2;
 
 export class Surf {
-  constructor(game) { this.game = game; this.here = null; this.wait = 0; this.called = -99; }
+  constructor(game, demo = false) { this.game = game; this.demo = demo; this.here = null; this.wait = 0; this.held = 0; }
   get hint() { return 'Tippen, wenn die Welle dich hebt!'; }
   /** Dicht genug, um aufzuspringen? */
   get open() {
     const g = this.game, r = g.rider, d = r.x - g.avalanche.x;
-    return !this.here && !g.over && !g.active && g.time > this.wait && d > 30 && d < SURF.near && !g.hidden && !g.above && !r.plunge && !r.floor && !['glider', 'racer'].includes(r.mount) && !g.floating && !g.raupe?.here && !g.world.gapAt(r.x);
+    return !this.here && !g.over && !g.active && g.time > this.wait && d > 30 && d < (this.held > 0 ? SURF.wide : SURF.near) && ['ground', 'air', 'crash', 'grind'].includes(r.state) && !g.hidden && !g.above && !r.plunge && !r.floor && !['glider', 'racer'].includes(r.mount) && !g.floating && !g.raupe?.here && !g.world.gapAt(r.x);
   }
   rise(h) { return Math.sin(h.t / SURF.wave * TAU); }
   get now() { const h = this.here; return h?.phase === 'ride' && !(h.flip > 0) && h.wave !== h.used && this.rise(h) > SURF.lift; }
 
-  step() {
-    const g = this.game, r = g.rider;
-    if (this.open && g.time - this.called > 9 && ['ground', 'air'].includes(r.state)) { this.called = g.time; g.emit('surfNear'); }
+  step(dt) {
+    const g = this.game; if (this.held > 0 && (this.held -= dt) <= 0) this.wait = Math.max(this.wait, g.time + 6); // verpasst: kurze Pause, dann die nächste Gelegenheit
+    if (this.demo && g.time > 5 && g.rider.state === 'ground') { this.demo = false; g.avalanche.x = Math.max(g.avalanche.x, g.rider.x - SURF.near + 5); } // Entwickler-Modus: gleich am Anfang ausprobieren
+    if (this.open && !(this.held > 0)) { this.held = SURF.grace; g.emit('surfNear'); }
   }
+  /** Tempo der Lawine, solange man aufspringen kann: Sie bleibt dicht dran. */
+  pace(speed) { const g = this.game, r = g.rider, d = r.x - g.avalanche.x; return this.held > 0 && this.open ? Math.max(0, r.vx + (d - SURF.keep) * 1.5) : speed; }
 
   /** Der Sprung nach oben. */
   take() {
     const g = this.game, r = g.rider;
-    if (r.stunt) r.stunt = null; r.next = null; r.done = [];
+    this.held = 0; if (r.stunt) r.stunt = null; r.next = null; r.done = [];
     if (r.mount) { g.emit('dismount', { kind: r.mount, by: 'surf' }); r.mount = null; r.herd = false; r.belly = 0; g.taxi?.clear(); }
     this.here = { x: g.avalanche.x, phase: 'up', t: 0, from: { dx: r.x - g.avalanche.x, dy: g.line(r.x).y - r.y }, flip: 0, good: 0, wave: 0, used: -1 }; g.board2(this); g.emit('surfOn');
   }

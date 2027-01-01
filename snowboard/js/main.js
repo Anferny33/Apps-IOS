@@ -373,6 +373,7 @@ function updateHud(dt) {
   if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
   if (game.active?.kind === 'bahn' && game.rider.state === 'grind' && !game.over) hint = 'Abspringen, Trick machen, wieder landen!';
   if (game.rider.sky) { hint = 'Nach oben wischen: über die Wolken!'; toastTime = 0; $('toast').classList.remove('on'); }
+  if (game.surfer?.open) { hint = 'Jetzt tippen: auf die Lawine springen!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.rider.state === 'roof' && game.host?.hint) { hint = game.host.hint; toastTime = 0; $('toast').classList.remove('on'); }
   if (toastTime > 0) hint = '';
   if (hint) $('hint').textContent = hint;

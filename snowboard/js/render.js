@@ -173,7 +173,7 @@ export class Renderer {
     if (e.type === 'chime') { this.tolls.push({ age: 0 }, { age: -0.1 }); this.toll = 0.4; this.shake = Math.max(this.shake, 0.3); say('Dong!', `Multiplikator ×${e.mult}`, '#ffe066'); }
     if (e.type === 'melt') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10 - Math.random() * 30, (Math.random() - 0.5) * 260, -80 - Math.random() * 240, 0.5 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 500); }
     if (e.type === 'boing') { this.puff(e.x, e.y, 8, 160); this.squash = Math.max(this.squash, 0.8); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 50 + game.rider.vx * 0.5, -140 - Math.random() * 220, 0.7, 2.5 + Math.random() * 2, ['#ff6b9d', '#ffe066', '#5fd6ff', '#7dff8a'][i % 4], 420); }
-    if (e.type === 'surfNear') say('Spring auf die Lawine!', 'Jetzt tippen', '#ffe066');
+    if (e.type === 'surfNear') say('Spring auf die Lawine!', 'Jetzt tippen', '#ffe066', this.texts = []);
     if (e.type === 'surfOn') { this.texts = []; this.turbo = 1; this.shake = 0.5; this.puff(e.x, e.y, 30, 420); }
     if (e.type === 'surfFlip') { this.pops.push({ x: e.x, y: e.y - 50, text: `+${e.points}`, color: '#ffe066', age: 0 }); this.puff(e.x, e.y + 6, 16, 260); }
     if (e.type === 'surfMiss') this.pops.push({ x: e.x, y: e.y - 50, text: 'Zu früh!', color: '#ffd9d9', age: 0.2 });
@@ -260,6 +260,7 @@ export class Renderer {
     if (game.ballons?.here) this.balloons(game.ballons, cx, viewW); this.taxi(game, dt);
     if (game.fever && dt && r.state !== 'dead' && Math.random() < dt * 46) this.add(r.x - 10 + (Math.random() - 0.5) * 40, r.y - 10 - Math.random() * 60, r.vx * 0.4, -30 - Math.random() * 60, 0.7, 2 + Math.random() * 3, Math.random() < 0.5 ? '#ff9df0' : '#ffe066', 30);
     if (game.gondel?.here) this.gondolas(game.gondel, cx, viewW); if (game.ufo) this.ufo(game.ufo, r, dt); if (game.sturm?.here) this.twister(game.sturm, r, false);
+    if (game.surfer?.open) this.tag(r.x - 30, r.y - 104 + Math.sin(this.t * 9) * 7, '◀', '#ffe066', 44);
     if (game.surfer?.here) this.avalanche(game, cx, cy, viewH, dt); this.portals(game, cx, viewW, false); this.spout(w, game, dt);
     this.gates(w, cx, viewW, false); this.player(game, dt, board.id, mode, hero); this.gates(w, cx, viewW, true); this.portals(game, cx, viewW, true); this.pizzas(game, dt); this.pops = this.pops.filter(p => (p.age += dt) < 0.9); for (const p of this.pops) { c.globalAlpha = clamp((0.9 - p.age) * 4, 0, 1); this.tag(p.x, p.y - 30 - p.age * 60, p.text, p.color, 30); c.globalAlpha = 1; }
     if (game.gang) this.gangBalls(game.gang);

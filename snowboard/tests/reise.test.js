@@ -23,6 +23,10 @@ test('Lawinen-Surfen: Ein Sprung dicht vor ihr führt auf den Kamm, am Ende lieg
     assert.ok(!g.over && g.stats.surfs === 1 && flips >= 4, `${id} ${flips}`); assert.ok(g.rider.x - g.avalanche.x > 1100); assert.ok(!g.surfer.open && g.surfer.wait > g.time + 40, 'danach ist Pause');
   }
 });
+test('Lawinen-Surfen: genug Zeit zum Tippen, auch in der Luft und nach einem Sturz', () => {
+  for (const state of ['air', 'crash']) for (const wait of [0.1, 1, 2.5]) { const g = near(); if (state === 'crash') { g.avalanche.x = g.rider.x - 400; g.bail(); } else { g.avalanche.x = g.rider.x - 600; g.press(); g.release(); g.step(DT); g.avalanche.x = g.rider.x - 400; }
+    g.step(DT); assert.ok(g.drainEvents().some(e => e.type === 'surfNear'), state); for (let i = 0; i < wait * 120; i++) g.step(DT); assert.ok(g.surfer.open, `${state} ${wait}`); g.press(); g.release(); assert.equal(g.rider.state, 'roof'); }
+});
 test('Lawinen-Surfen: nur dicht genug und nicht im Freeride; wer nicht springt, wird erwischt', () => {
   const g = near(); g.avalanche.x = g.rider.x - SURF.near - 50; assert.ok(!g.surfer.open); g.press(); g.release(); assert.equal(g.rider.state, 'air');
   assert.equal(new Game({ seed: 1, gang: true, free: { time: 60 } }).surfer, null);
