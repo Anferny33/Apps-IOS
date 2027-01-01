@@ -2,6 +2,7 @@
 import { ATLAS, MAP_ATLAS } from './atlas.js';
 import { MOUNT_ATLAS } from './mounts-atlas.js';
 import { ALBUM_ATLAS } from './album-atlas.js';
+import { FIGUREN_ATLAS, BALLON_ATLAS } from './figuren-atlas.js';
 import { GANG_ATLAS } from './gang-atlas.js';
 import { RAUPE_ATLAS } from './raupe-atlas.js';
 import { WUNDER_ATLAS } from './wunder-atlas.js';
@@ -33,14 +34,14 @@ export const fetchItem = id => images[id] ??= fetchImage(`item-${id}`).then(im =
 /** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
 export async function loadArt({ id, look }) {
   const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])], ride = MOUNT_ATLAS[id] ? [`mounts-${id}`] : [];
-  const [sprites, wear, pets, album, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), images.pets ?? fetchImage('pets'), images.album ?? fetchImage('album'), ...names.map(n => fetchImage(n === 'snow' && look.base === 'berg' ? n : pre + n)), ...ride.map(fetchImage)]);
+  const [sprites, wear, pets, album, figuren, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), images.pets ?? fetchImage('pets'), images.album ?? fetchImage('album'), images.figuren ?? fetchImage('figuren'), ...names.map(n => fetchImage(n === 'snow' && look.base === 'berg' ? n : pre + n)), ...ride.map(fetchImage)]);
   const like = look.base ?? id; // Bilder für Höhle, Hochweg und Hütte kann eine Map von einer anderen übernehmen
   return () => {
     for (const n of Object.keys(images)) delete images[n];
-    for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`], ['belly', `bauch-${like}`], ...(GANG_ATLAS[id] ? [['gang', `gang-${id}`], ['raupe', `raupe-${id}`], ['wunder', `wunder-${id}`], ['ufo', 'ufo']] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
+    for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`], ['belly', `bauch-${like}`], ...(GANG_ATLAS[id] ? [['gang', `gang-${id}`], ['raupe', `raupe-${id}`], ['wunder', `wunder-${id}`], ['ufo', 'ufo'], ['ballon', `ballon-${id}`]] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     fetchImage('schatz').then(im => { if (theme.id === id) images.schatz = im; }).catch(() => {});
     fetchImage(`secret-${like}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
-    images.sprites = sprites; images.wear = wear; images.pets = pets; images.album = album; names.forEach((n, i) => { images[n] = loaded[i]; }); if (ride.length) images.mounts = loaded.at(-1);
+    images.sprites = sprites; images.wear = wear; images.pets = pets; images.album = album; images.figuren = figuren; names.forEach((n, i) => { images[n] = loaded[i]; }); if (ride.length) images.mounts = loaded.at(-1);
     useTheme(id, look);
     // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
     if (!pre) for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
@@ -49,7 +50,7 @@ export async function loadArt({ id, look }) {
 export function useTheme(id, look) { theme.id = id; theme.cuts = id === 'park' ? PARK_ATLAS : id === 'rummel' ? { ...RUMMEL_ATLAS, ...MOUNT_ATLAS[id] } : MAP_ATLAS[id] ? { ...MAP_ATLAS[id], ...MOUNT_ATLAS[id] } : null; theme.shadow = look.shadow; }
 
 /** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
-export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ALBUM_ATLAS[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
+export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ALBUM_ATLAS[name] ?? FIGUREN_ATLAS[name] ?? BALLON_ATLAS[theme.id]?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
 export function sprite(c, name, sx = 1, sy = sx) {
@@ -151,7 +152,7 @@ function arm(c, x, y, up, low, k, look) {
 }
 
 function limb(c, hx, hy, fx, fy, turn, bend, k, mirror, look) {
-  const [bx, by] = ATLAS[look + 'boot'].ankle, ax = fx + (bx * mirror) * Math.cos(turn) - by * Math.sin(turn), ay = fy + bx * mirror * Math.sin(turn) + by * Math.cos(turn);
+  const [bx, by] = cut(look + 'boot').ankle, ax = fx + (bx * mirror) * Math.cos(turn) - by * Math.sin(turn), ay = fy + bx * mirror * Math.sin(turn) + by * Math.cos(turn);
   const l = leg(hx, hy, ax, ay, bend);
   part(c, look + 'shin' + k, l.kx, l.ky, l.shin); part(c, look + 'boot' + k, fx, fy, turn, mirror); part(c, look + 'thigh' + k, hx, hy, l.thigh);
 }
@@ -302,7 +303,7 @@ function tornado(c, turns, front, power) {
  * stunt: laufender Trick { id, phase von 0 bis 1 }.
  * scarf: Kennung des Schals; tail(c, hals): malt das lose Ende, es liegt hinter der Figur.
  */
-export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false, stunt = null, cool = 0, tail: loose = null } = {}) {
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, jet = null, launcher = null, back: rear = false, stunt = null, cool = 0, tail: loose = null } = {}) {
   const p1 = stunt ? stunt.phase : 0, storm = stunt?.id === 'wirbel', id = stunt?.id, spin3 = id === 'kreisel', glow = stunt ? Math.min(1, p1 * 7, (1 - p1) * 5) : 0, turns = p1 * p1 * (3 - 2 * p1) * 3, w = storm || spin3 ? whirl(p1 >= 1 ? 1 : turns % 1) : stunt && ['dreher', 'schiene'].includes(stunt.id) ? whirl(p1) : null, blaze = Math.sin(p1 * Math.PI) ** 0.5;
   // Beim Drehen verkürzen sich Board, Arme und Beine, Rumpf und Kopf bleiben rund und zeigen den Rücken
   const turned = (k, f) => { if (!w) return f(); c.save(); c.scale(k, 1); f(); c.restore(); }, limbs = f => turned(w && Math.sign(w.flat) * Math.max(0.56, Math.abs(w.flat)), f), body = f => { if (!w) return f(); c.save(); c.scale(w.face * w.wide, 1); f(); c.restore(); };
@@ -328,6 +329,11 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
     c.save(); c.translate(...on([-19, -11])); c.rotate(p.torso + 0.85); c.scale(1.35, 1.35);
     const f = 0.9 + Math.sin(rocket * 61) * 0.14, [nx, ny] = ATLAS.rocket.nozzle;
     c.save(); c.translate(nx, ny - 2); c.scale(f * 1.25, f * 1.7); sprite(c, `flame${Math.floor(rocket * 22) & 1}`); c.restore(); sprite(c, 'rocket'); c.restore();
+  }
+  if (jet) { // Düsenrucksack des Roboters, zwei Flammen; beim Halten brennen sie lang
+    c.save(); c.translate(...on([-17, -12])); c.rotate(p.torso + 0.12); const J = cut('jetpack'), f = (jet.full ? 1.5 : 0.75) + Math.sin(jet.t * 61) * 0.14;
+    for (const [x, y] of J.jets) { c.save(); c.translate(x, y - 2); c.scale(0.62, 0.62 * f); sprite(c, `flame${Math.floor(jet.t * 22) & 1}`); c.restore(); }
+    sprite(c, 'jetpack'); c.restore();
   }
   const [nx, ny] = on(T.neck), nape = { x: nx - 5, y: ny + 1 };
   if (scarf) loose?.(c, nape);

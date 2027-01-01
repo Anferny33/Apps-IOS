@@ -11,6 +11,7 @@ def piece(sheet, d): im = Image.open(OUT / f'assets/{sheet}.webp').convert('RGBA
 gang, raupe, wunder, schatz, out = atlas('gang'), atlas('raupe'), atlas('wunder'), atlas('schatz'), {}
 for m in ('berg', 'vulkan', 'wueste', 'stadt', 'rummel'):
     out[f'gang-{m}'] = piece(f'gang-{m}', gang[m]['gang1']); out[f'raupe-{m}'] = piece(f'raupe-{m}', raupe[m]['raupe0'])
+    b = Image.open(OUT / f'assets/ballon-{m}.webp').convert('RGBA'); out[f'ballon-{m}'] = b.crop(b.getbbox())
     for k in ('sturm', 'gondel'): out[f'{k}-{m}'] = piece(f'wunder-{m}', wunder[m][k])
     out[f'ort-{m}'] = piece('schatz', schatz[f'tor-{m}'])
 ufo = wunder['ufo']; out['ufo'] = piece('ufo', ufo.get('ufo0') or ufo.get('ufo') or next(iter(ufo.values())))

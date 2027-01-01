@@ -26,7 +26,16 @@ export const HEROES = [
   { id: 'oma', name: 'Erfinder-Oma', price: 1300, power: 'schirm', look: 'oma-', perk: 'Gleitschirm: schwebt über alles und saugt Münzen an', scarf: 'scarf-oma' },
   { id: 'astro', name: 'Astronaut', price: 1700, power: 'mond', look: 'astro-', perk: 'Mondsprung: riesige Sprünge, Landung sprengt Felsen', scarf: 'scarf-astro' },
   { id: 'spreng', name: 'Sprengmeister', price: 1500, power: 'werfer', look: 'spreng-', perk: 'Rocket Launcher: sprengt Felsen und die Lawine', scarf: 'scarf-spreng' },
+  // Geheime Figuren: nicht zu kaufen, sondern durch eine verrückte Tat in einem Lauf auf ihrer Map. riddle steht im Shop, solange sie fehlt
+  { id: 'schnee', name: 'Schneemann Flocke', price: Infinity, power: 'kugel', look: 'schnee-', perk: 'Riesenschneeball: überrollt alles und schleudert am Ende die Lawine zurück', scarf: 'scarf-kind', secret: { map: 'berg', stat: 'splats', goal: 4 }, riddle: 'Auf dem Schneeberg: Wer sich viermal einseifen lässt, wird selbst zu Schnee.' },
+  { id: 'lava', name: 'Lavakind Magmo', price: Infinity, power: 'glut', look: 'lava-', perk: 'Goldglut: schmilzt Felsen zu Münzen und taut die Lawine an', scarf: 'scarf-feuer', secret: { map: 'vulkan', stat: 'geysers', goal: 5 }, riddle: 'Auf dem Vulkan: Fünfmal in die Luft gepustet, und die Glut erwacht.' },
+  { id: 'mumie', name: 'Mumie Wickel', price: Infinity, power: 'griff', look: 'mumie-', perk: 'Bandagen-Griff: fängt Münzen von weit her, hält dich bei Stürzen und Abgründen', scarf: 'scarf-ozean', secret: { map: 'wueste', stat: 'crashes', goal: 3 }, riddle: 'In der Wüste: Nach drei Stürzen braucht man sehr viel Verband.' },
+  { id: 'robo', name: 'Roboter Blechi', price: Infinity, power: 'duese', look: 'robo-', perk: 'Raketenrucksack: Halten steigt, Loslassen sinkt', scarf: 'scarf-lila', secret: { map: 'stadt', stat: 'grind', goal: 120 }, riddle: 'In der Neonstadt: Wer in einem Lauf 120 m auf Metall rutscht, wird selbst aus Metall.' },
+  { id: 'clown', name: 'Clown Pompom', price: Infinity, power: 'feder', look: 'clown-', perk: 'Sprungfedern: schleudern dich von Landung zu Landung', scarf: 'scarf-bogen', secret: { map: 'rummel', stat: 'stars', goal: 3 }, riddle: 'Im Freizeitpark: Hol dir kopfüber drei Sterne, dann lacht jemand mit.' },
 ];
+/** Geheime Figur, deren Tat in diesem Lauf gerade geschafft ist und die noch fehlt, sonst null. */
+export const deedDone = (save, map, stats) => HEROES.find(h => h.secret?.map === map && !save.heroes.includes(h.id) && stats[h.secret.stat] >= h.secret.goal) ?? null;
+export const freeHero = (save, id) => save.heroes.includes(id) ? save : { ...save, heroes: HEROES.filter(h => h.id === id || save.heroes.includes(h.id)).map(h => h.id) };
 
 /** Kosten der Stufen 2 bis 5 einer Figur. */
 export const LEVELS = [100, 200, 350, 500];

@@ -22,7 +22,7 @@ export class Sturm {
     const h = this.here; h.age += dt; if (h.on) return;
     h.x += STURM.slow * dt; this.place(h);
     if (!h.over && r.x >= h.x - 24) {
-      if (r.x > h.x + 90 || (r.state !== 'ground' && r.state !== 'air') || h.y - r.y > 330 || ['glider', 'racer'].includes(r.mount) || ['schirm', 'rakete'].includes(g.active?.kind) || r.floor) { h.over = true; return; }
+      if (r.x > h.x + 90 || (r.state !== 'ground' && r.state !== 'air') || h.y - r.y > 330 || ['glider', 'racer'].includes(r.mount) || ['schirm', 'rakete', 'duese'].includes(g.active?.kind) || r.floor) { h.over = true; return; }
       if (r.state === 'air') { r.stunt = null; r.next = null; if (r.flips) g.scoreFlips(r.flips, false); g.settle(); }
       h.on = true; h.t = 0; h.a = Math.PI; h.up = h.y - r.y; h.dx = r.x - h.x; g.board2(this); g.emit('sturmIn');
     }

@@ -10,7 +10,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['mouths', 'gangs', 'raupen', 'storms', 'swings', 'ufos', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
+const LISTS = ['mouths', 'gangs', 'raupen', 'storms', 'swings', 'ufos', 'balloons', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
@@ -39,9 +39,11 @@ const smooth = t => t * t * (3 - 2 * t);
 export const KICK = { min: 640, max: 780, slope: 0.42 };
 const FREE_LAND = 1.1;
 
-const GANG_RUN = { gang: 11000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
+/** Die geheimen Kräfte nutzen die Paradestrecke, die am besten zu ihnen passt. */
+const SHOW_LIKE = { kugel: 'rakete', glut: 'werfer', griff: 'schirm', duese: 'schirm', feder: 'mond' };
+const GANG_RUN = { gang: 11000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500, balloon: 7400 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
 const FOE_GAP = [24000, 14000]; // so viel gewöhnliche Strecke liegt mindestens zwischen zwei Überraschungen, plus Zufall: rund 35 bis 60 Sekunden
-const FOE_LIST = { gang: 'gangs', raupe: 'raupen', storm: 'storms', swing: 'swings', ufo: 'ufos' };
+const FOE_LIST = { gang: 'gangs', raupe: 'raupen', storm: 'storms', swing: 'swings', ufo: 'ufos', balloon: 'balloons' };
 /** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */
 export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, often: { ...course.often, tower: 1.7, plunge: 1.3 }, intro: ['park', 'hang', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
 
@@ -354,7 +356,7 @@ export class World {
     const show = { x: this.endX, y: this.h - 62, x0: 0, x1: 0, kind: this.power, taken: false, used: false, begun: false, done: false };
     this.emit(620, 0.34);
     show.x0 = this.endX;
-    this[`${this.power}Show`](hard);
+    this[`${SHOW_LIKE[this.power] ?? this.power}Show`](hard);
     show.x1 = this.endX;
     this.shows.push(show);
     this.emit(420, 0.33);

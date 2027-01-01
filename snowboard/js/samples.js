@@ -16,11 +16,11 @@ export const MUSIC = { menu: 67.1971, berg: 54.8628, vulkan: 46.3427, wueste: 59
 
 const BY_EVENT = {
   jump: 'sprung', crash: 'sturz', hit: 'fels', smash: 'fels', grindStart: 'schiene', boost: 'schub', herd: 'ente', gliderEnd: 'absprung', skyUp: 'glider', loop: 'looping',
-  dismount: 'abwurf', shot: 'schuss', blast: 'explosion', geyser: 'geysir', stomp: 'stampfer', freeze: 'gefroren', land: 'landung', crack: 'knacken', breakIn: 'einbruch', leap: 'absprung', plunge: 'fallen', plungeEnd: 'stampfer', raceEnd: 'absprung', flap: 'sprung', gangAhead: 'kichern', gangFlee: 'kichern', gangThrow: 'sprung', gangReturn: 'sprung', gangSplat: 'platsch', gangHit: 'platsch', gangBust: 'zerlegt', sturmIn: 'wirbel', sturmOut: 'absprung', sturmSpit: 'abwurf', gondelGrab: 'schiene', gondelSwing: 'schub', gondelDone: 'absprung', gondelDrop: 'fallen', ufoAhead: 'ufo', ufoShot: 'fangring', ufoCatch: 'ufo', ufoDown: 'zerlegt', raupeAhead: 'raupe', raupeRamp: 'knacken', raupeDump: 'landung', raupeHeap: 'platsch', raupeBust: 'notaus', raupeHit: 'fels', raupeShake: 'abwurf', raupeRoof: 'schiene',
+  dismount: 'abwurf', shot: 'schuss', blast: 'explosion', geyser: 'geysir', stomp: 'stampfer', freeze: 'gefroren', land: 'landung', crack: 'knacken', breakIn: 'einbruch', leap: 'absprung', plunge: 'fallen', plungeEnd: 'stampfer', raceEnd: 'absprung', flap: 'sprung', gangAhead: 'kichern', gangFlee: 'kichern', gangThrow: 'sprung', gangReturn: 'sprung', gangSplat: 'platsch', gangHit: 'platsch', gangBust: 'zerlegt', sturmIn: 'wirbel', sturmOut: 'absprung', sturmSpit: 'abwurf', gondelGrab: 'schiene', gondelSwing: 'schub', gondelDone: 'absprung', gondelDrop: 'fallen', ballonHop: 'sprung', ballonDone: 'absprung', ballonSlip: 'fallen', taxiOut: 'abwurf', fever: 'schub', burst: 'explosion', boing: 'quietsch', ufoAhead: 'ufo', ufoShot: 'fangring', ufoCatch: 'ufo', ufoDown: 'zerlegt', raupeAhead: 'raupe', raupeRamp: 'knacken', raupeDump: 'landung', raupeHeap: 'platsch', raupeBust: 'notaus', raupeHit: 'fels', raupeShake: 'abwurf', raupeRoof: 'schiene',
 };
 const BY_KIND = {
   mount: { duck: 'ente', yeti: 'yeti', snowmobile: 'schneemobil', glider: 'glider', racer: 'rakete' },
-  power: { rakete: 'rakete', eis: 'eis', bruell: 'brueller', schirm: 'schirm', mond: 'mond', werfer: 'werfer' },
+  power: { rakete: 'rakete', eis: 'eis', bruell: 'brueller', schirm: 'schirm', mond: 'mond', werfer: 'werfer', kugel: 'wirbel', glut: 'geysir', griff: 'teppich', duese: 'rakete', feder: 'quietsch' },
   over: { avalanche: 'verschuettet', gap: 'absturz' },
 };
 const BY_MAP = {
@@ -30,4 +30,4 @@ const BY_MAP = {
   rummel: { duck: 'pony', yeti: 'teddy', snowmobile: 'scooter', glider: 'einhorn' },
 };
 /** Name des Geräuschs zu einem Spielereignis, sonst null. */
-export const sampleFor = (e, map) => (e.type === 'gliderEnd' && e.sky ? 'fallen' : e.type === 'mount' ? BY_MAP[map]?.[e.kind] : e.type === 'herd' ? BY_MAP[map]?.duck : null) ?? BY_KIND[e.type]?.[e.kind ?? e.reason] ?? BY_EVENT[e.type] ?? null;
+export const sampleFor = (e, map) => (e.type === 'gliderEnd' && e.sky ? 'fallen' : e.type === 'mount' ? BY_MAP[map]?.[e.kind] : e.type === 'herd' || e.type === 'taxiIn' ? BY_MAP[map]?.duck ?? 'ente' : null) ?? BY_KIND[e.type]?.[e.kind ?? e.reason] ?? BY_EVENT[e.type] ?? null;

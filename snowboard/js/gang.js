@@ -22,7 +22,7 @@ export const dice = seed => () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math
 /** Freie, gewöhnliche Piste? Bei allem Besonderen halten sich Gang und Raupe heraus. */
 export function calm(g) {
   const r = g.rider, w = g.world, a = r.x - 250, b = r.x + 900, on = o => (o.x1 ?? o.x) > a && (o.x0 ?? o.x) < b;
-  if (g.hidden || g.above || g.active?.kind === 'schirm' || r.plunge || r.loop || r.floor || r.soar || ['glider', 'racer'].includes(r.mount)) return false;
+  if (g.hidden || g.above || g.floating || r.plunge || r.loop || r.floor || r.soar || ['glider', 'racer'].includes(r.mount)) return false;
   if (w.gaps.some(o => o.big && on(o)) || w.mounts.some(m => m.kind === 'glider' && !m.taken && on(m))) return false;
   return !['hangs', 'banks', 'towers', 'decks', 'plunges', 'leaps', 'huts', 'loops', 'shows'].some(k => w[k]?.some(on));
 }
@@ -139,7 +139,7 @@ export class Gang {
 
   /** Volltreffer: kein Sturz, aber viel Tempo weg. */
   splat(b) {
-    const g = this.game, r = g.rider, keep = r.mount ? 0.78 : GANG.slow;
+    const g = this.game, r = g.rider, keep = r.mount ? 0.78 : GANG.slow; g.stats.splats++;
     r.speed = Math.max(200, r.speed * keep); r.vx *= r.state === 'air' ? 0.8 : keep; g.boost = 0; r.invuln = Math.max(r.invuln, 0.5);
     this.ammo = Math.max(0, this.ammo - 1); // der gesammelte Ball ist auch weg
     if (this.here) this.here.threw = 1.2;

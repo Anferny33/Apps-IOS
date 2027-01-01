@@ -54,7 +54,7 @@ export class Ufo {
   }
   /** Das leere Ufo sinkt und wartet, bis man es berührt. */
   falling(h, dt, left) {
-    const g = this.game, r = g.rider, free = ['ground', 'air'].includes(r.state) && !r.floor && r.mount !== 'racer' && g.active?.kind !== 'schirm';
+    const g = this.game, r = g.rider, free = ['ground', 'air'].includes(r.state) && !r.floor && r.mount !== 'racer' && !g.floating;
     h.lead = Math.max(free ? -20 : 260, h.lead - 300 * dt); h.high += (78 - h.high) * (1 - Math.exp(-dt * 3)); this.place(h);
     if (free && h.lead < 40) { this.here = null; const from = r.mount; r.mount = 'glider'; r.herd = false; r.belly = 0; r.saucer = true; r.y = Math.min(r.y, g.line(r.x).y - 40); g.board(); g.stats.flights++; g.emit('mount', { kind: 'glider', from, saucer: true }); }
     else if (left < 200) { h.phase = 'flee'; }

@@ -96,7 +96,7 @@ test('Es gibt eine Aufgabe für Enten, und sie zählt nur Enten', () => {
 
 test('Figuren freischalten und auswählen', () => {
   const h = HEROES[1], s = loadSave(mem());
-  assert.equal(HEROES.length, 6); assert.equal(HEROES[0].price, 0); assert.equal(s.hero, HEROES[0].id);
+  assert.equal(HEROES.filter(h => !h.secret).length, 6); assert.equal(HEROES[0].price, 0); assert.equal(s.hero, HEROES[0].id);
   assert.equal(buyHero(s, h.id), s, 'zu teuer');
   const rich = { ...s, coins: h.price + 5 }, b = buyHero(rich, h.id);
   assert.equal(b.coins, 5); assert.equal(b.hero, h.id); assert.deepEqual(b.heroes, [HEROES[0].id, h.id]);

@@ -192,7 +192,7 @@ test('Vor jedem Abgrund steht ein Warnschild, bei Schienen schon vor der Schiene
   }
 });
 
-const POWERS = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer'];
+const POWERS = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer', 'kugel', 'glut', 'griff', 'duese', 'feder'];
 
 test('Paradestrecken: für jede Superkraft in jeder Map, regelmäßig und nach denselben Regeln wie der Rest', () => {
   for (const { id, course } of MAPS) for (const power of POWERS) for (let s = 1; s <= 4; s++) {
@@ -208,7 +208,8 @@ test('Paradestrecken: für jede Superkraft in jeder Map, regelmäßig und nach d
     const lips = []; for (let i = 1; i < w.slopes.length; i++) if (w.slopes[i - 1] < -0.2 && w.slopes[i] > 0.3 && w.heights[i] != null) lips.push((w.base + i) * 10);
     if (id === 'berg') for (const g of w.gaps) for (const l of lips) assert.ok(g.x0 < l || g.x0 - l >= 1690, `${at}: Auslauf ${g.x0 - l}`);
     const inside = k => w.shows.reduce((n, h) => n + w[k].filter(o => (o.x ?? o.x0) >= h.x0 && (o.x ?? o.x0) <= h.x1).length, 0) / w.shows.length;
-    assert.ok({ rakete: () => inside('rocks') >= 5, eis: () => inside('gaps') === 3, bruell: () => inside('rocks') >= 3, schirm: () => inside('gaps') === 2 && inside('coins') > 30, mond: () => inside('coins') > 40, werfer: () => inside('decor') > 14 }[power](), at);
+    const like = { kugel: 'rakete', glut: 'werfer', griff: 'schirm', duese: 'schirm', feder: 'mond' }[power] ?? power;
+    assert.ok({ rakete: () => inside('rocks') >= 5, eis: () => inside('gaps') === 3, bruell: () => inside('rocks') >= 3, schirm: () => inside('gaps') === 2 && inside('coins') > 30, mond: () => inside('coins') > 40, werfer: () => inside('decor') > 14 }[like](), at);
   }
 });
 

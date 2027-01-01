@@ -12,7 +12,7 @@ import { MAPS, PARK, mapOf } from './maps.js';
 import { Pace } from './pace.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
-import { BOARDS, loadSave, writeSave, missionProgress, missionText, finishRun, buyItem, useItem, redeem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
+import { BOARDS, loadSave, writeSave, deedDone, freeHero, missionProgress, missionText, finishRun, buyItem, useItem, redeem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
 import { ITEMS, ITEM_MAX, draw } from './items.js';
 import { PETS } from './pets.js';
 
@@ -189,11 +189,13 @@ function renderShop() {
   $('boards').replaceChildren(...shelf.items.map(b => {
     const own = !!shelf.own && save[shelf.own].includes(b.id), on = (tab === 'maps' ? shownMap() : save[shelf.on]) === b.id && !!shelf.own, el = document.createElement('div');
     el.className = `board capped ${shelf.look}${on ? ' on' : ''}`;
+    const lost = b.secret && !own; if (lost) el.classList.add('mystery');
     const deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), btn = document.createElement('button');
     deck.className = 'deck'; deck.append(...shelf.show(b));
-    h.textContent = b.name; p.textContent = b.how ? `${b.how}. Bringt ${b.coins} Münzen und Boost.` : b.perk;
+    h.textContent = lost ? '???' : b.name; p.textContent = lost ? b.riddle : b.how ? `${b.how}. Bringt ${b.coins} Münzen und Boost.` : b.perk;
     if (tab === 'maps' && own) { const s = document.createElement('small'), known = save.secrets.includes(b.id); s.className = 'riddle'; s.textContent = `Geheimnis: ${known ? SECRETS[b.id].name : '???'}`; p.append(s); }
-    if (own && tab === 'tricks') { btn.textContent = 'Gelernt'; btn.className = 'own'; btn.disabled = true; }
+    if (lost) { btn.textContent = 'Geheime Figur'; btn.disabled = true; btn.classList.add('need'); }
+    else if (own && tab === 'tricks') { btn.textContent = 'Gelernt'; btn.className = 'own'; btn.disabled = true; }
     else if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; if (on && tab === 'pets') { btn.textContent = 'Fährt mit'; btn.disabled = false; btn.setAttribute('aria-label', `${b.name} zu Hause lassen`); } }
     else {
       const c = document.createElement('span'); c.className = 'coin'; btn.append(c, num(b.price)); btn.disabled = save.coins < b.price;
@@ -245,6 +247,7 @@ function collect(e, before) {
   const id = stickerFor(e, view.map.id); let next = save, fresh = [];
   if (id && !ride) { const r = stick(save, id); next = r.save; if (r.fresh) fresh.push(stickerOf(id).name); }
   for (const s of STICKERS) if (!s.art || s.id.startsWith('ort-')) { if (!countOf(before, s.id) && countOf(next, s.id)) fresh.push(s.name); }
+  const star = !ride && !test && deedDone(next, view.map.id, game.stats); if (star) { next = freeHero(next, star.id); notes.push(`Geheime Figur entdeckt: ${star.name}!`); }
   const paid = reward(next); if (next === save && !paid.full.length && !fresh.length) return;
   persist({ ...paid.save, albumNew: paid.save.albumNew || fresh.length > 0 || paid.full.length > 0 });
   for (const n of fresh) notes.push(`Neu im Album: ${n}`);
@@ -321,6 +324,7 @@ function updateHud(dt) {
   put('score', num(game.score)); put('meters', !ride ? `${num(s.distance)} m` : ride < Infinity ? clock(game.left) : 'Freeride'); $('meters').classList.toggle('hurry', !!ride && game.left < 10); put('coins', num(s.coins)); put('mult', `×${game.mult}`);
   $('kit').classList.toggle('on', !ride && !game.over && game.time > 0.3); $('kit').classList.toggle('late', game.time > 8);
   const gang = game.gang, armed = !!gang?.ready && !game.over; if (shown.armed !== armed) { shown.armed = armed; $('throw').classList.toggle('on', armed); } if (armed) put('ammo', gang.ammo); $('kit').classList.toggle('foes', !!gang?.prey);
+  const streak = game.fever ? 9 : Math.min(3, game.streak); if (shown.streak !== streak) { shown.streak = streak; $('streak').classList.toggle('on', streak > 0); $('streak').classList.toggle('fever', streak === 9); [...$('streak').querySelectorAll('b')].forEach((e, i) => e.classList.toggle('lit', i < streak)); }
   $('combo').classList.toggle('on', game.mult > 1);
   $('comboBar').style.setProperty('--p', `${game.comboTime / (game.comboMax || 1) * 100}%`);
   $('chase').style.width = `${Math.max(0, Math.min(1, 1 - lead / 1050)) * 100}%`;
@@ -346,6 +350,7 @@ function updateHud(dt) {
   const fresh = !ride && save.tricks.find(id => !save.landed.includes(id));
   if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
+  if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
   if (game.rider.sky) { hint = 'Nach oben wischen: über die Wolken!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.rider.state === 'roof' && game.host?.hint) { hint = game.host.hint; toastTime = 0; $('toast').classList.remove('on'); }
   if (toastTime > 0) hint = '';
@@ -470,6 +475,7 @@ function frame(now) {
     for (let i = 0; i < n; i++) game.step(h);
     if (pace.struggles()) view.lighten();
     for (const e of game.drainEvents()) { const before = save; if (e.type === 'rescue') persist(useItem(save, 'rettung')); if (e.type === 'helmet') persist(useItem(save, 'helm')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { notes.push(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } collect(e, before); }
+    if (!ride && !test && deedDone(save, view.map.id, game.stats)) collect({ type: 'deed' }, save); // Schienenmeter haben kein eigenes Ereignis
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }

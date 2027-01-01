@@ -5,6 +5,7 @@ import { GANG } from './gang.js';
 import { GEMS } from './gems.js';
 import { RAUPE } from './raupe.js';
 import { GONDEL } from './gondel.js';
+import { BALLON } from './ballon.js';
 import { UFO } from './ufo.js';
 import { STEP, LOOP } from './world.js';
 import { petOf } from './pets.js';
@@ -62,7 +63,7 @@ export class Renderer {
   }
 
   reset() {
-    this.proud = 0; this.spring = null; this.lid = null; this.parts = []; this.pops = []; this.texts = []; this.trail = []; this.ribbon = [];
+    this.proud = 0; this.spring = null; this.lid = null; this.parts = []; this.pops = []; this.hops = []; this.texts = []; this.trail = []; this.ribbon = [];
     this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.steps = []; this.petJoy = 0; this.petAt = null; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.smear = null; this.gangTilt = null; this.beastTilt = null; this.plank = 0; this.chute = 0; this.flash = 0;
   }
 
@@ -82,7 +83,7 @@ export class Renderer {
     if (e.type === 'land') { this.squash = clamp(e.impact / 600, 0.2, 1); this.puff(e.x, e.y, 6 + e.impact / 50, 130); }
     if (e.type === 'jump') this.puff(e.x, e.y, 7, 90);
     if (e.type === 'crash') { this.puff(e.x, e.y, 26, 260); this.shake = 0.5; say('Autsch!', 'Tippen zum Aufstehen', '#ffd9d9'); }
-    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ free: 'Weiter geht’s, nur die Serie ist weg', rentier: 'Rudi trägt dich hinüber', schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
+    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ free: 'Weiter geht’s, nur die Serie ist weg', rentier: 'Rudi trägt dich hinüber', schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal', kugel: 'Der Schneeball rollt einfach hinüber', griff: 'Die Bandagen ziehen dich heraus', duese: 'Der Rucksack zündet noch einmal', feder: 'Die Federn werfen dich hinüber' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
     if (e.type === 'power') {
       say(e.name + '!', 'Superkraft', '#8df0ff'); this.shake = e.kind === 'bruell' ? 0.9 : 0.3; this.puff(e.x, e.y, 18, 260); this.turbo = 1;
       if (e.kind === 'bruell') this.waves = [0, -0.14, -0.28, -0.42, -0.9, -1.04, -1.18].map(age => ({ age }));
@@ -164,6 +165,17 @@ export class Renderer {
     if (e.type === 'gondelGrab') { if (!e.i) this.texts = []; this.puff(e.x, e.y - 58, 6, 90); }
     if (e.type === 'gondelDone') { this.turbo = 1; this.puff(e.x, e.y, 20, 320); }
     if (e.type === 'gondelDrop') say(e.early ? 'Losgelassen!' : 'Abgerutscht!', 'Beim Schwung nach vorn loslassen', '#ffd9d9');
+    if (e.type === 'burst') { say('Bumm!', 'Die Lawine fliegt zurück', '#8df0ff'); this.shake = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 40, 60, 620, game.rider.vx * 0.8); this.puff(e.x, e.y - 20, 50, 520); }
+    if (e.type === 'melt') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10 - Math.random() * 30, (Math.random() - 0.5) * 260, -80 - Math.random() * 240, 0.5 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 500); }
+    if (e.type === 'boing') { this.puff(e.x, e.y, 8, 160); this.squash = Math.max(this.squash, 0.8); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 50 + game.rider.vx * 0.5, -140 - Math.random() * 220, 0.7, 2.5 + Math.random() * 2, ['#ff6b9d', '#ffe066', '#5fd6ff', '#7dff8a'][i % 4], 420); }
+    if (e.type === 'ballonAhead') say('Ballon-Hüpfen!', 'Spring auf den ersten Ballon', '#ffe066');
+    if (e.type === 'ballonHop') { if (!e.i) { this.texts = []; say('Boing!', 'Dazwischen ist Zeit für einen Salto', '#8df0ff'); } this.puff(e.x, e.y, 10, 170); this.squash = Math.max(this.squash, 0.7); }
+    if (e.type === 'ballonDone') { this.turbo = 1; this.puff(e.x, e.y, 20, 320); }
+    if (e.type === 'ballonSlip') say('Abgerutscht!', 'Komm gerade auf dem Ballon an', '#ffd9d9');
+    if (e.type === 'taxiIn') { if (e.on < e.of) say(`${e.name} steigt ein!`, e.first ? 'Fängt einen Sturz für dich ab' : `${e.on} von ${e.of} an Bord`, '#8df0ff'); this.puff(e.x, e.y, 8, 140); }
+    if (e.type === 'taxiOut') { for (let i = 0; i < e.lost; i++) this.hops.push({ x: e.x - 20 - i * 16, y: e.y - 30, vx: game.rider.vx * 0.55 - i * 50, vy: game.rider.vy * 0.4 - 380 - i * 60, a: 0, age: 0 }); if (!e.all) { say('Gerettet!', e.left ? `Noch ${e.left} an Bord` : 'Das Taxi ist wieder leer', '#8df0ff'); this.shake = 0.3; } }
+    if (e.type === 'fever') { say('Punkterausch!', 'Alles zählt doppelt', '#ff9df0'); this.turbo = 1; for (let i = 0; i < 30; i++) { const a = i / 30 * TAU, v = 200 + (i % 3) * 90; this.add(e.x, e.y - 30, Math.cos(a) * v + game.rider.vx * 0.9, Math.sin(a) * v + game.rider.vy * 0.8, 0.7, 3 + i % 3, ['#ff9df0', '#ffe066', '#ffffff'][i % 3], 60); } }
+    if (e.type === 'feverEnd') say('Rausch vorbei', 'Drei perfekte Tricks bringen ihn zurück', '#fff');
     if (e.type === 'ufoAhead') say('Ein Ufo!', 'Grün: springen. Violett: unten bleiben', '#b6ff9a');
     if (e.type === 'ufoDodge' && game.ufo.met < 2) say('Daneben!', e.left === 1 ? 'Noch einmal ausweichen' : `Noch ${e.left}-mal ausweichen`, '#8df0ff');
     if (e.type === 'ufoCatch') { say('Eingefangen!', e.lost ? `${e.lost} Münzen weg` : 'Festhalten', '#ffd9d9'); this.shake = 0.4; }
@@ -220,6 +232,8 @@ export class Renderer {
     if (r.plunge && !r.plunge.sky) this.clouds(r, false); this.skyClouds(w, cx, cy, viewW, viewH, false); this.hangClouds(w, cx, viewW);
     if (game.gang) this.gang(game.gang, r, dt);
     if (game.raupe) this.groomer(game.raupe, r, dt);
+    if (game.ballons?.here) this.balloons(game.ballons, cx, viewW); this.taxi(game, dt);
+    if (game.fever && dt && r.state !== 'dead' && Math.random() < dt * 46) this.add(r.x - 10 + (Math.random() - 0.5) * 40, r.y - 10 - Math.random() * 60, r.vx * 0.4, -30 - Math.random() * 60, 0.7, 2 + Math.random() * 3, Math.random() < 0.5 ? '#ff9df0' : '#ffe066', 30);
     if (game.gondel?.here) this.gondolas(game.gondel, cx, viewW); if (game.ufo) this.ufo(game.ufo, r, dt); if (game.sturm?.here) this.twister(game.sturm, r, false);
     this.gates(w, cx, viewW, false); this.player(game, dt, board.id, mode, hero); this.gates(w, cx, viewW, true); this.pops = this.pops.filter(p => (p.age += dt) < 0.9); for (const p of this.pops) { c.globalAlpha = clamp((0.9 - p.age) * 4, 0, 1); this.tag(p.x, p.y - 30 - p.age * 60, p.text, p.color, 30); c.globalAlpha = 1; }
     if (game.gang) this.gangBalls(game.gang);
@@ -302,6 +316,7 @@ export class Renderer {
     const wind = game.sturm?.here, lift = game.gondel?.here, saucer = game.ufo?.here;
     if (wind && !wind.over && wind.x - r.x < 800) wantH = Math.max(wantH, 640);
     if (lift && lift.phase !== 'gone' && lift.x - r.x < 1100) wantH = Math.max(wantH, 600);
+    const bal = game.ballons?.here; if (bal && bal.phase !== 'gone' && bal.x - r.x < 1000) wantH = Math.max(wantH, 660);
     if (saucer?.lead < 900) wantH = Math.max(wantH, 500, Math.min(660, (UFO.lead + 130) / (0.8 * this.w / this.h)));
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
     if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge && !r.plunge.sky ? 660 : 900);
@@ -637,6 +652,25 @@ export class Renderer {
   /** Text mit dunklem Rand in der Spielwelt. */
   tag(x, y, text, color, size = 26, rot = 0) { const c = this.c; this.at(x, y, () => { c.font = `900 italic ${size}px ${FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size * 0.27; c.strokeStyle = '#3a2130'; c.fillStyle = color; c.strokeText(text, 0, 0); c.fillText(text, 0, 0); }, rot); }
 
+  /** Heißluftballons: Der Nullpunkt der Bilder ist die Kuppe, auf der man federt. */
+  balloons(b, cx, vw) {
+    const c = this.c, h = b.here;
+    for (let i = BALLON.count - 1; i >= 0; i--) {
+      const p = b.top(i); if (p.x < cx - 160 || p.x > cx + vw + 160) continue;
+      const q = Math.exp(-h.hit[i] * 4.5) * Math.sin(Math.min(h.hit[i], 2) * 15 + 1.2) * (h.hit[i] < 2 ? 0.2 : 0), s = BALLON.size[i];
+      this.at(p.x, p.y + q * 40, () => art.sprite(c, 'ballon', s * (1 + q * 0.6), s * (1 - q)), i ? Math.sin(this.t * 1.1 + i) * 0.03 : 0);
+      if (h.phase === 'wait' && i === 0) this.tag(p.x, p.y - 34 + Math.sin(this.t * 8) * 6, '▼', '#ffd25a', 30);
+    }
+  }
+
+  /** Tier-Taxi: das winkende Tier am Rand und alle, die gerade abgesprungen sind. */
+  taxi(game, dt) {
+    const c = this.c, g = game.taxi?.guest;
+    if (g) { const hop = g.missed ? 0 : Math.abs(Math.sin(this.t * 7)) * 9; this.at(g.x, g.y + 2, () => { art.shadow(c, 0, 0, 17); c.translate(0, -hop); art.sprite(c, 'duckWave', 1.05); }, 0); if (!g.missed) this.tag(g.x, g.y - 76 - hop, '!', '#ffd25a', 30); }
+    this.hops = this.hops.filter(d => { d.age += dt; d.vy += 1100 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.a += 5 * dt; const y = game.world.groundAt(d.x); if (y != null && d.y > y) { d.y = y; d.vy *= -0.35; d.vx *= 0.8; d.a = 0; } return d.age < 2.2; });
+    for (const d of this.hops) { c.globalAlpha = clamp((2.2 - d.age) * 3, 0, 1); this.at(d.x, d.y, () => art.sprite(c, 'duckCall', 0.8), d.a); } c.globalAlpha = 1;
+  }
+
   /** Wirbelsturm mit kreisendem Treibgut. front: was vor dem Fahrer liegt. */
   twister(g, r, front) {
     if (!art.images.wunder) return;
@@ -923,8 +957,11 @@ export class Renderer {
     if (kind === 'rakete') { colors = ['#ff7a2f', '#ffd94f']; if (dt) for (let i = 0; i < 2; i++) this.add(r.x - 34, r.y - 22, r.vx * 0.3 - 120 - Math.random() * 160, 60 + Math.random() * 90, 0.35 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe066', '#ff9d3c', 'snow'][i + (Math.random() < 0.3 ? 1 : 0)], -120); }
     if (kind === 'eis') { colors = ['#7fe0ee', '#e4fbff']; if (dt && Math.random() < 0.7) this.add(r.x - 20, r.y - 4, r.vx * 0.4, -60 - Math.random() * 120, 0.5, 2 + Math.random() * 2.5, Math.random() < 0.5 ? '#c9f7ff' : '#7fe0ee', 380); }
     if (kind === 'mond') { colors = ['#8f7bff', '#ffe9a8']; if (dt && Math.random() < 0.6) this.add(r.x - 14, r.y - 20 - Math.random() * 20, r.vx * 0.5, -20 + Math.random() * 60, 0.8, 1.5 + Math.random() * 2, Math.random() < 0.5 ? '#ffe9a8' : '#cabfff', 40); }
+    if (kind === 'glut') { colors = ['#ff6a1f', '#ffd94f']; if (dt) for (let i = 0; i < 2; i++) this.add(r.x - 10 - Math.random() * 40, r.y - 2, r.vx * 0.15, -40 - Math.random() * 130, 0.5 + Math.random() * 0.4, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][(Math.random() * 3) | 0], -40); }
+    if (kind === 'duese') { colors = ['#3fe6ff', '#ffffff']; if (dt) for (let i = 0; i < (game.holding ? 3 : 1); i++) this.add(r.x - 22, r.y - 18, r.vx * 0.5 - 60 * Math.random(), r.vy * 0.4 + 120 + Math.random() * 160, 0.35 + Math.random() * 0.2, 2.5 + Math.random() * 3.5, ['#8df0ff', '#ffffff', '#3fb6ff'][i], -60); }
+    if (kind === 'feder') colors = ['#ff8fc7', '#ffe066'];
     // Farbband bei Extratempo
-    if (dt) { this.ribbon.push((game.boost > 0 || r.mount === 'racer' || kind === 'rakete' || kind === 'eis' || kind === 'mond') && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
+    if (dt) { this.ribbon.push((game.boost > 0 || r.mount === 'racer' || kind === 'rakete' || ['eis', 'mond', 'glut', 'duese', 'feder'].includes(kind)) && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
     const c = this.c, rb = this.ribbon; c.lineCap = 'round';
     for (let i = 1; i < rb.length; i++) {
       const a = rb[i - 1], b = rb[i]; if (!a || !b) continue;
@@ -971,7 +1008,7 @@ export class Renderer {
     const world = c.getTransform();
     if (this.proud > 0) this.proud = r.state === 'crash' || r.state === 'dead' || stunt || flip || fly ? 0 : this.proud - dt;
     const cool = this.proud > 0 ? 1 - this.proud / 1.35 : 0;
-    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : cool && !big && name === 'ride' ? 'cool' : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, launcher = (game.active?.kind === 'werfer' || this.tube > 0) && !crash ? this.recoil : null, figure = opts => art.rider(c, pose, { tail: (_, neck) => this.drawScarf(world, neck, r, dt, scarf), look, scarf, outfit, rocket, launcher, back: this.aimBack, stunt, cool, ...opts });
+    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : cool && !big && name === 'ride' ? 'cool' : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, jet = game.active?.kind === 'duese' ? { t, full: game.holding } : null, launcher = (game.active?.kind === 'werfer' || this.tube > 0) && !crash ? this.recoil : null, figure = opts => art.rider(c, pose, { tail: (_, neck) => this.drawScarf(world, neck, r, dt, scarf), look, scarf, outfit, rocket, jet, launcher, back: this.aimBack, stunt, cool, ...opts });
     this.recoil = Math.max(0, this.recoil - dt * 5); this.tube = Math.max(0, (this.tube ?? 0) - dt);
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet
@@ -997,6 +1034,7 @@ export class Renderer {
       const [sx, sy] = art.RACER.seat; c.save(); c.translate(sx, sy); figure({ seated: true }); c.restore(); art.racer(c, this.t);
     } else if (r.mount === 'snowmobile') {
       const { seat } = art.snowmobile(c, this.t);
+      for (let i = (game.taxi?.on ?? 0) - 1; i >= 0; i--) { c.save(); c.translate(seat[0] - 20 - i * 15, seat[1] + 5 - (i % 2) * 7 + Math.sin(t * 9 + i * 2) * 1.5); art.sprite(c, 'duckWave', 0.62 - i * 0.04); c.restore(); }
       c.translate(seat[0], seat[1]); figure({ seated: true });
     } else if (r.mount === 'duck') {
       const back = art.duck(c, this.t * 5); c.translate(-5, back); figure({});
@@ -1006,8 +1044,25 @@ export class Renderer {
       const low = r.fly < 1.6 && !(r.rise > 0) && Math.sin(t * 26) > 0.2;
       c.save(); c.translate(2, -58); art.glider(c, t * (game.holding ? 2.6 : 1.3), low ? 0.25 : game.holding ? 1.2 : 0.75); c.restore();
       figure({ board });
-    } else { figure({ board }); }
+    } else {
+      const own = game.active?.kind;
+      if (own === 'kugel') { // oben auf dem rollenden Schneeball, der immer größer wird
+        const p = 1 - game.active.left / game.active.time, rad = 24 + 34 * Math.sqrt(p), ball = art.cut('schneeball'), s = rad / ball.rad; this.rolled = (this.rolled ?? 0) + dt * r.speed / rad;
+        c.save(); c.translate(0, -rad + 2); c.rotate(this.rolled); art.sprite(c, 'schneeball', s); c.restore(); c.translate(Math.sin(t * 9) * 2, -rad * 2 + 5); c.rotate(Math.sin(t * 9) * 0.06);
+        if (dt && r.state === 'ground') for (let i = 0; i < 2; i++) this.add(r.x - rad * 0.6, r.y - 4, r.vx * 0.3, -60 - Math.random() * 160, 0.4, 3 + Math.random() * 5, 'snow', 420);
+      } else if (own === 'feder') { const gap = clamp((ground ?? r.y) - r.y + 7, 9, 30); c.translate(0, -5); c.save(); c.scale(1, gap / 30); art.sprite(c, 'feder'); c.restore(); }
+      if (own === 'griff') this.bandages(game);
+      figure({ board });
+    }
     c.restore(); c.globalAlpha = 1;
+  }
+
+  /** Bandagen schnellen zu den Münzen, die gerade herangezogen werden. */
+  bandages(game) {
+    const c = this.c, r = game.rider, world = c.getTransform(), list = game.world.coins.filter(o => !o.taken && o.pulled && Math.hypot(o.x - r.x, o.y - r.y) > 50).slice(0, 5);
+    c.restore(); c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; // in Weltkoordinaten
+    list.forEach((o, i) => { for (const [w, col] of [[9, '#5a4632'], [5.5, '#f1e3c0']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); for (let k = 0; k <= 10; k++) { const p = k / 10; c.lineTo(r.x + 6 + (o.x - r.x - 6) * p, r.y - 32 + (o.y - r.y + 32) * p + Math.sin(p * 9 + this.t * 16 + i) * 9 * Math.sin(p * Math.PI)); } c.stroke(); } });
+    c.setTransform(world);
   }
 
   /** Raketen, Treffer und der Glider, der nach dem Absprung allein weiterfliegt. */

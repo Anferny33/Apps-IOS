@@ -61,6 +61,11 @@ export const FIT = {
   'oma-': { rim: [0, -11.8, 0.84, 0.1], eyes: [2.9, -6.6, 0.84, 0.06] },
   'astro-': { rim: [0, -12, 0.82, 0.1], eyes: [3.3, -8.6, 0.87, 0.06], inside: [2.2, -8, 0.76, 0.06] },
   'spreng-': { rim: [-0.6, -13.4, 0.8, 0.1], eyes: [1.7, -9.8, 0.82, 0.06] },
+  'schnee-': { rim: [0.2, -13.6, 0.84, 0.1], eyes: [2.2, -10.4, 0.84, 0.06] },
+  'lava-': { rim: [0, -12.6, 0.84, 0.1], eyes: [1.9, -8, 0.84, 0.06] },
+  'mumie-': { rim: [0, -13.4, 0.84, 0.1], eyes: [2, -9, 0.84, 0.06] },
+  'robo-': { rim: [0.4, -14.4, 0.88, 0.08], eyes: [1.6, -9.4, 0.86, 0.06] },
+  'clown-': { rim: [0.2, -13, 0.84, 0.1], eyes: [2, -9.2, 0.84, 0.06] },
 };
 /** Feinabstimmung einzelner Mützen: Verschiebung, Größe, Drehung. */
 export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0], 'hat-nikolaus': [-0.5, 0.4, 0.92, 0], 'hat-panda': [-0.6, 0.2, 0.9, 0], 'hat-wikinger': [0, -1, 0.86, 0], 'hat-zauber': [0, -1, 0.9, 0], 'hat-kristall': [0, -1, 0.8, 0], 'hat-drache': [-0.6, 0.2, 0.9, 0], 'hat-pharao': [2.2, -1.6, 1.3, 0], 'hat-pirat': [0, -0.8, 0.92, 0], 'hat-flieger': [0, 0.2, 1, 0], 'hat-champion': [0.5, -0.6, 0.98, 0], 'hat-juwelen': [0, -1.6, 0.8, 0] };
