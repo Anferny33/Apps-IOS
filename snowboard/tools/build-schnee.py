@@ -55,6 +55,10 @@ MAPS = {
         'pine0': ((20, 30, 182, 275), 130, 98, 6, {}), 'pine1': ((168, 40, 318, 270), 138, 243, 3, {}), 'pine2': ((675, 35, 800, 275), 130, 738, 6, {}), 'balloons': ((308, 80, 470, 270), 78, 388, 3, {}),
         'cabin': ((478, 65, 660, 275), 92, 570, 6, dict(window=(548, 165))), 'snowman': ((15, 325, 185, 520), 64, 104, 5, {}), 'warning': ((190, 300, 300, 520), 66, 244, 5, {}), 'fence': ((312, 360, 482, 520), 52, 400, 3, {}),
         'rock0': ((492, 390, 645, 520), 46, 568, 3, {}), 'rock1': ((650, 390, 815, 520), 46, 732, 3, {})}),
+    'globus': dict(pre='kg', far=(0.15, 0.97, (0.5, 0.84), 24, 40), forest=(0.3, 0.98, (0.55, 0.85), 60, 70), tone=(0.95, 0.98, 1.0), sky=('#6db4e8', '#eaf6ff'), props={
+        'pine0': ((20, 30, 182, 275), 132, 99, 6, {}), 'pine1': ((195, 40, 320, 275), 142, 231, 4, dict(window=(276, 108))), 'pine2': ((670, 35, 808, 275), 130, 740, 6, {}), 'balloons': ((345, 35, 450, 275), 104, 398, 4, {}),
+        'cabin': ((470, 65, 664, 275), 96, 568, 6, dict(window=(541, 183))), 'snowman': ((15, 315, 185, 520), 66, 100, 5, {}), 'warning': ((188, 300, 302, 520), 66, 244, 5, {}), 'fence': ((305, 385, 495, 520), 44, 399, 3, {}),
+        'rock0': ((498, 345, 640, 520), 56, 568, 4, {}), 'rock1': ((646, 378, 815, 520), 46, 730, 4, {})}),
 }
 PARTS = (((34, 110, 314, 180), (0, 0, 1080, 270)), ((352, 110, 634, 188), (0, 290, 760, 280)), ((660, 30, 810, 242), (1100, 0, 760, 640)))
 
@@ -91,7 +95,7 @@ def build(m):
     return m, atlas, done
 
 if __name__ == '__main__':
-    with ProcessPoolExecutor(2) as p: res = list(p.map(build, MAPS))
+    with ProcessPoolExecutor(1) as p: res = list(p.map(build, MAPS))
     for m, _, done in res: print(m, done)
     body = ',\n'.join(f'  {json.dumps(m)}: {{\n' + ',\n'.join(f'    {json.dumps(n)}: {json.dumps(v)}' for n, v in sorted(a.items())) + ',\n  }' for m, a, _ in res)
     (OUT / 'js/schnee-atlas.js').write_text('// Von tools/build-schnee.py erzeugt, nicht von Hand ändern.\nexport const SCHNEE_ATLAS = {\n' + body + ',\n};\n')

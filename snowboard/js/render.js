@@ -10,6 +10,7 @@ import { railAt } from './game.js';
 import { UFO } from './ufo.js';
 import { SURF } from './surf.js';
 import { FLUG } from './flug.js';
+import { toys, train, catBehind, dome } from './globus-bild.js';
 import { ortBack, ortFront, ortTasks, placeName } from './ort-bild.js';
 import { PORTAL } from './portal.js';
 import { PIZZA } from './pizza.js';
@@ -27,7 +28,7 @@ const FONT = '"Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif';
 const prepared = new Map(); // Farben je Map einmal in Zahlen umgewandelt
 const timesOf = look => prepared.get(look) ?? prepared.set(look, look.times.map(t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])))).get(look);
 
-const BALL = { berg: ['#ffffff', '#cfe4f7'], stadt: ['#f4fdff', '#a9e6f7'], vulkan: ['#5d5552', '#ff8a24', '#8a807b'], wueste: ['#f0c871', '#cf9a45'], rummel: ['#ffc3dc', '#ff8fc0'], gipfel: ['#ffffff', '#9fdcf2'], ski: ['#ffffff', '#dfe6f7'] }; // Farben der Bälle
+const BALL = { berg: ['#ffffff', '#cfe4f7'], stadt: ['#f4fdff', '#a9e6f7'], vulkan: ['#5d5552', '#ff8a24', '#8a807b'], wueste: ['#f0c871', '#cf9a45'], rummel: ['#ffc3dc', '#ff8fc0'], gipfel: ['#ffffff', '#9fdcf2'], ski: ['#ffffff', '#dfe6f7'], globus: ['#ffffff', '#ffe3ea'] }; // Farben der Bälle
 const SETS = ['', '-dusk', '-night', '']; // welches gemalte Bild zu welcher Tageszeit gehört
 
 const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -135,6 +136,16 @@ export class Renderer {
     if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); say(e.saucer ? 'Du fliegst das Ufo!' : 'Tippen, tippen!', 'Jeder Tipp bringt dich höher', '#8df0ff'); }
     if (e.type === 'stomp') { this.puff(e.x, e.y, 30, 330); this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 70 + 200, -120 - Math.random() * 220, 0.7, 2 + Math.random() * 3, i % 2 ? '#ffe9a8' : '#b9a6ff', 500); }
     if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
+    if (e.type === 'teufel') { say('Schachtelteufel!', 'Flieg durch das Glockenspiel', '#ffe066'); this.shake = 0.35; this.turbo = 1; for (let i = 0; i < 30; i++) this.add(e.x, e.y - 60, (Math.random() - 0.3) * 420, -200 - Math.random() * 560, 0.8 + Math.random() * 0.5, 4 + Math.random() * 4, ['#ff5a5a', '#ffe066', '#5aa8ff', '#7dff8a'][i % 4], 500); }
+    if (e.type === 'rampe') { say('Durch die Ringe!', 'Mit Trick zählt es doppelt', '#ff9db4'); this.puff(e.x, e.y, 18, 240); }
+    if (e.type === 'glocke') { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; this.add(e.x, e.y, Math.cos(a) * 170 + game.rider.vx * 0.6, Math.sin(a) * 170, 0.5, 3, i % 2 ? '#ffe066' : '#ffffff', 60); } }
+    if (e.type === 'glockenAlle') say('Jingle Bells!', `Alle Glocken  +${e.coins} Münzen`, '#ffe066');
+    if (e.type === 'ring') { this.pops.push({ x: e.x, y: e.y, text: e.trick ? `Trick im Ring! +${e.coins}` : `+${e.coins}`, color: e.trick ? '#7dff8a' : '#ff9db4', age: 0 }); for (let i = 0; i < 18; i++) { const a = i / 18 * TAU; this.add(e.x, e.y, Math.cos(a) * 220 + game.rider.vx * 0.8, Math.sin(a) * 260, 0.5, 4, i % 2 ? '#ff4a5e' : '#ffffff', 60); } }
+    if (e.type === 'ringAlle') say('Alle Zuckerringe!', `+${e.coins} Münzen`, '#ff9db4');
+    if (e.type === 'trommel') { this.pops.push({ x: e.x, y: e.y - 20, text: e.good ? `Bumm! +${e.coins}` : 'Dong', color: e.good ? '#ffe066' : '#ffffff', age: 0 }); this.puff(e.x, e.y, e.good ? 16 : 8, 220); this.shake = Math.max(this.shake, e.good ? 0.25 : 0.12); if (e.i === 0 && !this.drummed) { this.drummed = true; say('Trommelwirbel!', 'Tipp genau beim Aufprall', '#ffe066'); } }
+    if (e.type === 'katze') say('Miau?!', 'Eine Riesenkatze schaut in die Kugel', '#ffc27a');
+    if (e.type === 'schuetteln') { say('Sie rüttelt die Kugel!', 'Alles schwebt: Tippen stößt dich hoch', '#8df0ff'); this.shake = 1.3; this.flash = Math.max(this.flash || 0, 0.35); this.puff(e.x, e.y, 40, 420); }
+    if (e.type === 'landen') say('Schwerelos gelandet!', 'Die Katze winkt zum Abschied', '#ffc27a');
     if (e.type === 'geyser') { say('Geysir!', 'Halten für Backflips', '#ffd25a'); this.shake = 0.3; this.turbo = 1; for (let i = 0; i < 26; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10, (Math.random() - 0.3) * 260, -200 - Math.random() * 620, 0.6 + Math.random() * 0.5, 3 + Math.random() * 5, ['#ffd25a', '#ff8a24', 'snow'][i % 3], 700); }
     if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
@@ -276,7 +287,7 @@ export class Renderer {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.moon += clamp((game.active?.kind === 'mond' && !game.over ? 1 : 0) - this.moon, -dt * 0.8, dt * 1.6);
     if (inside) this.cave(pal, cx, game.hidden.kind === 'wal');
-    else { this.sky(pal); this.sunny(game, dt); this.mountains(pal, cx); }
+    else { this.sky(pal); this.sunny(game, dt); this.behind = game.toys?.cat ? () => catBehind(this, game) : null; this.mountains(pal, cx); }
     if (this.moon > 0) { const g = c.createLinearGradient(0, this.h * 0.3, 0, this.h * 0.75); g.addColorStop(0, 'rgba(43,35,112,0)'); g.addColorStop(1, `rgba(43,35,112,${0.5 * this.moon})`); c.fillStyle = g; c.fillRect(0, 0, this.w, this.h); }
 
     let sx = 0, sy = 0;
@@ -290,7 +301,7 @@ export class Renderer {
     this.omens(w, cx, viewW);
     this.whale(game, cx, viewW); this.pizzaHuts(game, cx, viewW); ortBack(this, game, cx, viewW);
     this.terrain(w, pal, cx, viewW, cy, viewH);
-    this.objects(w, pal, cx, viewW);
+    this.objects(w, pal, cx, viewW); toys(this, game, cx, viewW, false);
     this.ramps(w, cx, viewW);
     this.kickers(w, cx, viewW);
     this.rings(w, cx, viewW); this.on = r; this.high(w, cx, viewW);
@@ -305,7 +316,7 @@ export class Renderer {
     if (game.gondel?.here) this.gondolas(game.gondel, cx, viewW); if (game.ufo) this.ufo(game.ufo, r, dt); if (game.sturm?.here) this.twister(game.sturm, r, false);
     if (game.surfer?.open) this.tag(r.x - 30, r.y - 104 + Math.sin(this.t * 9) * 7, '◀', '#ffe066', 44);
     if (game.surfer?.here) this.avalanche(game, cx, cy, viewH, dt); this.portals(game, cx, viewW, false); this.spout(w, game, dt);
-    this.gates(w, cx, viewW, false); this.player(game, dt, board.id, mode, hero); this.gates(w, cx, viewW, true); ortFront(this, game, cx, viewW); this.portals(game, cx, viewW, true); this.pizzas(game, dt); this.pops = this.pops.filter(p => (p.age += dt) < 0.9); for (const p of this.pops) { c.globalAlpha = clamp((0.9 - p.age) * 4, 0, 1); this.tag(p.x, p.y - 30 - p.age * 60, p.text, p.color, 30); c.globalAlpha = 1; }
+    this.gates(w, cx, viewW, false); this.player(game, dt, board.id, mode, hero); this.gates(w, cx, viewW, true); ortFront(this, game, cx, viewW); toys(this, game, cx, viewW, true); this.portals(game, cx, viewW, true); this.pizzas(game, dt); this.pops = this.pops.filter(p => (p.age += dt) < 0.9); for (const p of this.pops) { c.globalAlpha = clamp((0.9 - p.age) * 4, 0, 1); this.tag(p.x, p.y - 30 - p.age * 60, p.text, p.color, 30); c.globalAlpha = 1; }
     this.beam(game, dt); if (game.gang) this.gangBalls(game.gang);
     if (game.sturm?.here) this.twister(game.sturm, r, true); if (game.ufo) this.ufoRings(game.ufo, r);
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
@@ -319,7 +330,7 @@ export class Renderer {
     if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
     if (game.ort?.here) { c.setTransform(world); ortTasks(this, game); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
     this.heat(game); this.streaks(game, dt);
-    if (!inside && !game.above) this.snowfall(dt, r, mode);
+    if (!inside && !game.above) { this.snowfall(dt, r, mode, game.toys?.floating); if (this.look.dome) dome(this, game); }
     if (this.flash > 0) { this.flash -= dt * 1.6; c.fillStyle = `rgba(255,255,255,${clamp(this.flash, 0, 1)})`; c.fillRect(0, 0, this.w, this.h); }
     this.smears(dt);
     if (mode === 'run') this.captions(dt);
@@ -486,6 +497,7 @@ export class Renderer {
     const big = this.look.huge ?? 1; this.layer(pal, 'far', cx * 0.035, h * (0.82 - 0.62 * big) - lift * 0.4 + down * 0.4, h * 0.62 * big);
     this.haze(pal, h * 0.36 + down * 0.45, h * 0.7 + down * 0.35, 0.75 - pal.night * 0.3);
     if (this.look.gondola && down < h * 0.2) { this.c.save(); this.c.globalAlpha = 1 - down / (h * 0.2); this.c.translate(0, down); this.gondola(pal, cx); this.c.restore(); }
+    this.behind?.();
     this.layer(pal, 'forest', cx * 0.12 + 300, h * 0.55 - lift + down, h * 0.5);
     this.haze(pal, h * 0.52 + down, h * 0.95 + down, 0.6 - pal.night * 0.3);
   }
@@ -1059,7 +1071,7 @@ export class Renderer {
     for (const v of w.vents) if (seen(v.x)) this.at(v.x, v.y + 13, () => art.geyser(c, this.t + v.x, v.secret), Math.atan(w.slopeAt(v.x)));
     for (const r of w.rails) {
       if (r.x1 < cx || r.x0 > cx + vw) continue;
-      if (r.lights) { this.polar(r, cx, vw); continue; } if (r.frost) { this.iceRail(r, cx, vw); continue; }
+      if (r.lights) { this.polar(r, cx, vw); continue; } if (r.frost) { this.iceRail(r, cx, vw); continue; } if (this.look.train && !r.secret && art.images.globus) { train(this, w, r, cx, vw); continue; }
       const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / (look.every ?? 90)), neon = r.secret ? (Math.sin(this.t * 23) + Math.sin(this.t * 9) > -0.9 ? '#ffd23f' : '#7a5a10') : look.neon?.[Math.floor(hash(r.x0) * 3)];
       c.lineCap = 'butt';
       for (let i = 0; i <= n; i++) {
@@ -1226,7 +1238,7 @@ export class Renderer {
     } else if (r.mount === 'snowmobile') {
       const { seat } = art.snowmobile(c, this.t);
       for (let i = (game.taxi?.on ?? 0) - 1; i >= 0; i--) { c.save(); c.translate(seat[0] - 20 - i * 15, seat[1] + 5 - (i % 2) * 7 + Math.sin(t * 9 + i * 2) * 1.5); art.sprite(c, 'duckWave', 0.62 - i * 0.04); c.restore(); }
-      c.translate(seat[0], seat[1]); figure({ seated: true });
+      const rim = art.cut('sled').rim; if (rim) { c.beginPath(); c.rect(-220, -460, 440, 460 + rim); c.clip(); } c.translate(seat[0], seat[1]); figure({ seated: true }); // in der Tasse: die Beine sind darin
     } else if (r.mount === 'duck') {
       const back = art.duck(c, this.t * 5); c.translate(-5, back); figure({});
     } else if (fly && r.saucer) { // im erbeuteten Ufo
@@ -1381,6 +1393,7 @@ export class Renderer {
       const low = Math.max(d.y, w.groundAt(d.x + 46) ?? d.y), [wx, wy] = art.cut('cabin').window;
       glow(d.x + wx, low + 3 + wy, 46, [255, 170, 60], 0.5);
     }
+    const lamp = art.cut('pine1').window; if (lamp) for (const d of w.decor) if (d.kind === 'pine' && seen(d.x) && Math.floor(hash(d.x) * 3) === 1) { const s = d.size * (0.8 + hash(d.x + 5) * 0.16); glow(d.x + lamp[0] * (hash(d.x + 9) > 0.5 ? s : -s), d.y + 3 + lamp[1] * s, 74, [255, 190, 90], 0.75); }
     for (const o of w.coins) if (!o.taken && seen(o.x)) glow(o.x, o.y, 22, [255, 190, 60], 0.4);
     if (r.mount === 'snowmobile' && r.state !== 'dead') this.at(r.x, r.y - 38, () => {
       c.translate(art.cut('sled').lamp[0], 40 + art.cut('sled').lamp[1]);
@@ -1393,12 +1406,13 @@ export class Renderer {
     c.globalCompositeOperation = 'source-over';
   }
 
-  snowfall(dt, r, mode) {
+  snowfall(dt, r, mode, wild) {
     const c = this.c, { w, h } = this, v = mode === 'run' && r.state !== 'dead' ? r.vx : 40, { color, fall, size, alpha } = this.look.flakes;
     c.fillStyle = color;
     for (const f of this.flakes) {
       f.x = ((f.x - (v * 0.35 * f.z + 14) * dt / w) % 1 + 1) % 1; f.y = ((f.y + (38 + 46 * f.z) * fall * dt / h) % 1 + 1) % 1;
       c.globalAlpha = (0.35 + f.z * 0.4) * alpha; c.beginPath(); c.arc(f.x * w, f.y * h, f.z * size, 0, TAU); c.fill();
+      if (wild) for (let i = 1; i < 4; i++) { const a = this.t * (1.4 + f.z) + f.x * 9 + i * 2.1; c.beginPath(); c.arc(((f.x + i * 0.27 + Math.sin(a) * 0.07) % 1) * w, ((f.y + i * 0.31 + Math.cos(a) * 0.12 + 1) % 1) * h, f.z * size * 1.3, 0, TAU); c.fill(); }
     }
     c.globalAlpha = 1;
   }

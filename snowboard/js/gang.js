@@ -13,7 +13,7 @@ export const GANG = {
   wary: [0, 0.4, 0.55, 0.6],         // so oft hüpft sie über einen Ball; wer wirft, während sie ausholt (Ausrufezeichen), trifft immer
   radius: 21, fly: 0.42,
 };
-export const GANG_NAMES = { berg: 'Pinguin-Gang', vulkan: 'Kobold-Gang', wueste: 'Erdmännchen-Gang', stadt: 'Waschbären-Gang', rummel: 'Affen-Gang', gipfel: 'Murmeltier-Gang', ski: 'Dachs-Gang' };
+export const GANG_NAMES = { berg: 'Pinguin-Gang', vulkan: 'Kobold-Gang', wueste: 'Erdmännchen-Gang', stadt: 'Waschbären-Gang', rummel: 'Affen-Gang', gipfel: 'Murmeltier-Gang', ski: 'Dachs-Gang', globus: 'Lebkuchen-Gang' };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Eigener Zufall, damit die Strecke von der Gang unberührt bleibt. */
@@ -24,7 +24,7 @@ export function calm(g) {
   const r = g.rider, w = g.world, a = r.x - 250, b = r.x + 900, on = o => (o.x1 ?? o.x) > a && (o.x0 ?? o.x) < b;
   if (g.hidden || g.above || g.floating || r.plunge || r.loop || r.floor || r.soar || ['glider', 'racer'].includes(r.mount)) return false;
   if (w.gaps.some(o => o.big && on(o)) || w.mounts.some(m => m.kind === 'glider' && !m.taken && on(m))) return false;
-  return !['hangs', 'banks', 'towers', 'decks', 'plunges', 'leaps', 'huts', 'loops', 'shows'].some(k => w[k]?.some(on));
+  return !['hangs', 'banks', 'towers', 'decks', 'plunges', 'leaps', 'huts', 'loops', 'shows', 'toys'].some(k => w[k]?.some(on));
 }
 
 /** Kugelnde Figuren: erst rollen sie über die Piste, dann bleiben sie sitzen und rutschen aus. */

@@ -16,6 +16,7 @@ import { Surf } from './surf.js';
 import { takeWing, maneuver, fly } from './flug.js';
 import { Wal } from './wal.js';
 import { Ort } from './ort.js';
+import { Toys, TOYS } from './globus.js';
 import { Portal } from './portal.js';
 import { Pizza } from './pizza.js';
 
@@ -54,6 +55,7 @@ export const MOUNT_NAMES = {
   rummel: { duck: 'Pony-Rutsche', yeti: 'Teddy-Ritt', snowmobile: 'Autoscooter', glider: 'Einhorn-Flug', herd: 'Pony-Gefolge' },
   gipfel: { duck: 'Hasen-Rutsche', yeti: 'Steinbock-Ritt', snowmobile: 'Eissegler', glider: 'Bartgeier-Flug', herd: 'Hasen-Gefolge' },
   ski: { duck: 'Dackel-Rutsche', yeti: 'Bernhardiner-Ritt', snowmobile: 'Whirlpool-Fahrt', glider: 'Dohlen-Flug', herd: 'Dackel-Gefolge' },
+  globus: { duck: 'Pinguin-Rutsche', yeti: 'Plüsch-Rentier', snowmobile: 'Teetassen-Fahrt', glider: 'Papierkranich-Flug', herd: 'Pinguin-Gefolge' },
 };
 // Glider: Flugzeit in Sekunden, höchste und tiefste Flughöhe über der Piste, Steig- und Sinktempo
 // flap: Schwung und Dauer eines Flügelschlags beim Tippen
@@ -143,6 +145,7 @@ export class Game {
     this.taxi = free ? null : new Taxi(this, dice(seed ^ 0x7A1)); this.streak = 0; this.fever = false; // Tier-Taxi; perfekte Landungen in Folge und der Punkterausch danach
     this.surfer = gang && !free ? new Surf(this) : null; this.wal = gang && !free ? new Wal(this) : null; this.portal = gang && !free ? new Portal(this) : null; this.pizza = gang && !free ? new Pizza(this) : null;
     this.ort = gang && !free ? new Ort(this) : null; // Kraftorte
+    this.toys = new Toys(this); // Spielzeug der Schneekugel
     this.host = null; // was den Fahrer im Zustand 'roof' gerade trägt: Raupe, Wirbelsturm, Gondel oder Ufo
     this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? { air: FREE.air } : mapOf(map).course.feel) }; // Fahrgefühl der Map
     this.mods = { ...NO_MODS, ...board };
@@ -177,7 +180,7 @@ export class Game {
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
       distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, raupen: 0, storms: 0, swings: 0, ufos: 0, balloons: 0, guests: 0, surfs: 0, whales: 0, portals: 0, pizzas: 0, splats: 0, geysers: 0, stars: 0, fevers: 0, gems: 0, combos: 0, loops: 0,
-      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, orte: 0, secrets: 0,
+      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, orte: 0, shakes: 0, secrets: 0,
     };
     this.cleanStart = 0;
     const slope = this.world.slopeAt(0);
@@ -206,6 +209,8 @@ export class Game {
     this.holdTime = 0;
     const r = this.rider; r.next = null;
     if (this.surfer?.open) return this.surfer.take(); // dicht vor der Lawine: hinauf auf ihren Kamm
+    if (this.toys.beat()) return; // Trommel voraus: Tippen im Takt
+    if (this.toys.push()) { this.grip = { angle: r.angle, rot: r.rot, at: this.time }; return; } // schwerelos: ein Stups nach oben
     if (this.drawing) return; // der Finger zeichnet, sie springt nicht ab
     if (r.mount === 'glider' && r.rise > 0) { const more = Math.min(SKY.more, SKY.extra - r.more); r.rise += more; r.more += more; r.flap = FLY.beat; this.emit('flap'); return; } // im Steigflug: jeder Tipp trägt höher
     if (r.mount === 'glider') { // Flügelschlag; nahe der größten Höhe trägt er immer weniger
@@ -462,7 +467,7 @@ export class Game {
   /** Trägt eine Kraft den Fahrer gerade dauerhaft durch die Luft? */
   get floating() { return ['schirm', 'duese', 'flug'].includes(this.active?.kind); }
 
-  get gravity() { return this.active?.kind === 'mond' ? G * MOON : G * (this.rider.soar ? Math.min(SOAR, this.feel.air) : this.feel.air) * (this.rider.wing === 2 ? WING.pull : 1); }
+  get gravity() { return this.toys?.floating ? G * TOYS.katze.gravity : this.active?.kind === 'mond' ? G * MOON : G * (this.rider.soar ? Math.min(SOAR, this.feel.air) : this.feel.air) * (this.rider.wing === 2 ? WING.pull : 1); }
 
   /** Lohnt sich die Superkraft gerade? Dafür zeigt der Knopf „Jetzt!“. */
   get goodMoment() {
@@ -502,6 +507,7 @@ export class Game {
 
   /** Senkrechtes Tempo nach dt in der Luft: hinauf mit voller Schwerkraft, hinunter sanfter und nie schneller als FALL.max auf die Piste zu. */
   falling(vy, vx, k, dt) {
+    if (this.toys.floating) { const along = clamp(k, 0.2, 1.4) * vx; return Math.min(vy > along + TOYS.katze.sink ? vy - 900 * dt : along + TOYS.katze.sink, vy + this.gravity * dt); }
     if (this.active?.kind === 'mond') return vy + this.gravity * dt;
     const along = clamp(k, 0.2, 1.4) * vx, max = along + (this.rider.puff > 0 ? PUFF.sink : this.rider.wing === 2 ? WING.sink : this.free ? FREE.sink : FALL.max);
     if (vy > max) return toward(vy, max, 1800 * dt);
@@ -940,7 +946,7 @@ export class Game {
     else if (r.state === 'loop') this.stepLoop(dt);
     else if (r.state === 'roof') this.host.ride(dt);
 
-    this.touchVents(from); this.touchLeaps(); this.touchRings(from); this.stepSoar(); this.stepBelly(dt); this.stepWing(); if (this.free) this.touchKickers(); this.stepRace(dt); this.stepPlunge();
+    this.touchVents(from); this.toys.step(dt, from); this.touchLeaps(); this.touchRings(from); this.stepSoar(); this.stepBelly(dt); this.stepWing(); if (this.free) this.touchKickers(); this.stepRace(dt); this.stepPlunge();
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
@@ -1438,7 +1444,7 @@ export class Game {
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
     a.speed = this.active?.kind === 'eis' ? 0 : this.active?.kind === 'bruell' ? 60 : this.rolling * (HOLD[this.active?.kind] ?? 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
-    if ([...(this.world.hangs ?? []), ...(this.world.banks ?? []), ...(this.world.shows ?? []).filter(s => s.ort)].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
+    if ([...(this.world.hangs ?? []), ...(this.world.banks ?? []), ...(this.world.shows ?? []).filter(s => s.ort), ...(this.world.toys ?? []).filter(o => o.kind === 'katze')].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
     // In den Revieren der Überraschungen hat man anderes zu tun: Dort rollt sie gemächlich. Treffer kosten trotzdem Vorsprung.
     const w = this.world; if ((this.gang?.here && !this.gang.here.fled) || [w.gangs, w.raupen, w.storms, w.swings, w.ufos, w.balloons, w.pizzas, w.portals, w.whales].some(l => l?.some(z => r.x > z.x0 - 300 && r.x < z.x1 + 700))) { a.speed = Math.min(a.speed, CALM); this.slack = Math.max(this.slack, 1700); } // der Vorsprung daraus schmilzt danach nur langsam
     if (this.surfer) a.speed = this.surfer.pace(a.speed);

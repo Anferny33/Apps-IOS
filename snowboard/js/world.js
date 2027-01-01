@@ -10,7 +10,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['mouths', 'gangs', 'raupen', 'storms', 'swings', 'ufos', 'balloons', 'pizzas', 'portals', 'whales', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
+const LISTS = ['mouths', 'gangs', 'raupen', 'storms', 'swings', 'ufos', 'balloons', 'pizzas', 'portals', 'whales', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops', 'toys'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
@@ -62,7 +62,7 @@ export class World {
     this.nextHutX = course.huts ? 12000 + this.deckLuck() * 6000 : Infinity;
     this.nextPlungeX = course.plunge ? 28000 + this.deckLuck() * 16000 : Infinity;
     this.nextCloudX = course.hang || course.free ? 14000 + this.deckLuck() * 7000 : Infinity;
-    this.nextLoopX = course.loops ? 9000 : Infinity;
+    this.nextLoopX = course.loops ? 9000 : Infinity; this.nextCatX = course.katze ? gang === 'neu' ? 5000 : 11000 : Infinity;
     // foes: true = alle in zufälliger Reihenfolge, sonst nur die genannte Überraschung (Namen wie in GANG_RUN)
     const when = createRng(seed * 13 + 5); this.gangLuck = when; this.foes = gang === 'neu' ? true : gang; this.bag = gang === 'neu' ? ['portal', 'pizza', ...(course.whale ? ['whale'] : [])] : []; // 'neu': zuerst die neuesten, für den Entwickler-Modus, und dichter hintereinander; ein Portal überspringt etwa 8000
     this.fresh = this.bag.length;  this.foe = this.nextFoe(); this.nextGangX = gang ? 7000 + when() * 9000 : Infinity;
@@ -188,7 +188,7 @@ export class World {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextSecretX && x - this.lastFlight > 6500) { this.nextSecretX = Infinity; return 'secretSegment'; }
     if (x > this.quiet && x - this.lastFlight > 6500) { // Besonderes: was am längsten überfällig ist; danach erst einmal normale Piste
-      const due = [['gang', this.nextGangX - (this.fresh > 0 ? 60000 : 6000)], ['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX - (this.orte ? 9000 : 0)]].filter(d => x > d[1] && (d[0] !== 'gang' || x > this.nextGangX) && (d[0] !== 'show' || x > this.nextShowX)).sort((a, b) => a[1] - b[1])[0];
+      const due = [['katze', this.nextCatX - (x < 60000 ? 7000 : 0)], ['gang', this.nextGangX - (this.fresh > 0 ? 60000 : 6000)], ['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX - (this.orte ? 9000 : 0)]].filter(d => x > d[1] && (d[0] !== 'gang' || x > this.nextGangX) && (d[0] !== 'show' || x > this.nextShowX) && (d[0] !== 'katze' || x > this.nextCatX)).sort((a, b) => a[1] - b[1])[0];
       if (due) return `${due[0]}Segment`;
     }
     if (x > this.nextLoopX && x - this.lastFlight > 3000) return 'loopSegment';
@@ -210,7 +210,7 @@ export class World {
       ['railSegment', 2.2],
       ['gapSegment', x > (this.course.gapFrom ?? 5000) ? 1 + 1.6 * hard : 0],
       ['geyserSegment', 0],
-      ['duneSegment', 0],
+      ['duneSegment', 0], ['boxSegment', 0], ['drumSegment', 0], ['ringSegment', 0],
     ].map(([k, v]) => [k, v ? v * (own[k] ?? 1) : k === 'gapSegment' ? 0 : own[k] ?? 0]).filter(([k, v]) => v > 0 && k !== this.last && !(k === 'rocksSegment' && this.last === 'hangSegment') && !(k === 'gapSegment' && ['kickerSegment', 'geyserSegment'].includes(this.last)));
     let r = this.rng() * w.reduce((s, e) => s + e[1], 0);
     for (const [k, v] of w) if ((r -= v) <= 0) return k;
@@ -291,6 +291,22 @@ export class World {
   }
 
   /** Wüste: hohe Dünen hintereinander, manche mit scharfer Kante. */
+  /** Schneekugel: Schachtelteufel, der einen in hohem Bogen durch ein Glockenspiel wirft; dahinter freie Piste zum Landen. */
+  boxSegment() { this.emit(240, 0.36); this.toys.push({ kind: 'box', x: this.endX, y: this.h }); this.emit(200, 0.36); this.emit(1950, 0.44); this.coinLine(this.endX - 420, 7); this.lastLip = this.endX - 500; this.emit(160, 0.32); }
+  /** Vier Trommeln hintereinander, eine federt zur nächsten. */
+  drumSegment() {
+    this.emit(260, 0.3); const row = this.endX, of = 4;
+    for (let i = 0; i < of; i++) { this.toys.push({ kind: 'drum', x: this.endX, y: this.h, row, i, of }); this.emit(i < of - 1 ? 620 : 300, 0.3); if (i < of - 1) this.coinArc(this.endX - 560, this.groundAt(this.endX - 560) - 60, 0.3, 5, 520, 0.95); }
+    this.emit(1000, 0.42); this.coinLine(this.endX - 380, 6); this.lastLip = this.endX - 500; this.emit(140, 0.32);
+  }
+  /** Große Schanze mit drei Zuckerringen in der Luft. */
+  ringSegment() { this.emit(340, 0.7); this.emit(240, -0.36); this.emit(40, this.s); this.toys.push({ kind: 'ramp', x: this.endX - STEP, y: this.groundAt(this.endX - STEP) }); this.lastLip = this.endX; this.coinArc(this.endX, this.h, this.s, 6, 380); this.s = 0.85; this.emit(500, 0.5); this.emit(1000, 0.4); this.emit(160, 0.32); }
+  /** Lange, ruhige Wellen: Hier schaut die Riesenkatze herein und rüttelt an der Kugel. */
+  katzeSegment() {
+    const x0 = this.endX; for (let i = 0; i < 6; i++) { this.emit(460, 0.5); this.emit(440, 0.26); } this.emit(200, 0.32);
+    this.toys.push({ kind: 'katze', x0, x1: this.endX }); this.nextCatX = this.endX + (this.orte === 1 ? 11000 : 21000 + this.deckLuck() * 9000); this.rest();
+  }
+
   duneSegment(hard) {
     const n = 2 + Math.floor(this.rng() * 2);
     for (let i = 0; i < n; i++) {
@@ -324,7 +340,7 @@ export class World {
     const n = 1 + Math.floor(this.rng() * 2.2 + more);
     for (let i = 0; i < n; i++) {
       const slope = this.s, x0 = this.endX + 40, len = Math.round(this.range(min, max));
-      const y0 = this.h + slope * 40 - 50, y1 = y0 + slope * len;
+      const y0 = this.h + slope * 40 - (this.course.rail?.high ?? 50), y1 = y0 + slope * len;
       this.rails.push({ x0, y0, x1: x0 + len, y1 });
       if (this.rng() < 0.75) for (let c = 80; c < len - 40; c += 62) this.addCoin(x0 + c, y0 + slope * c - 30);
       const cut = hard > cutFrom && this.rng() < often && this.endX + 200 - this.lastLip >= RUNOUT;
@@ -699,6 +715,7 @@ export class World {
       const y = this.groundAt(x);
       if (y == null || Math.abs(this.slopeAt(x)) > 0.6 || this.decks.some(d => (x > d.x0 - 60 && x < d.lake + 60) || Math.abs(x - d.x1) < 170) || this.huts.some(h => Math.abs(x - h.x) < 230) || this.plunges.some(p => Math.abs(x - p.x) < 200) || [...this.towers, ...this.banks].some(t => x > t.x0 - 60 && x < t.x1 + 60) || this.leaps.some(l => x > l.x - 420 && x < l.x + 30)) continue;
       const near = o => Math.abs(o.x - x) < 90;
+      if (this.toys.some(o => o.x != null && Math.abs(o.x - x) < 130)) continue;
       if (this.mounts.some(near) || this.vents.some(near) || this.decor.some(d => d.kind === 'warning' && Math.abs(d.x - x) < 50)) continue;
       const r = this.rng();
       let at = r; const kind = this.course.decor?.find(([, part]) => (at -= part) <= 0)?.[0] ?? (r < 0.86 ? 'pine' : r < 0.91 ? 'cabin' : r < 0.96 ? 'snowman' : 'fence');

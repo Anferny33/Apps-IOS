@@ -155,6 +155,29 @@ export const MAPS = [
       flakes: { color: '#ffffff', fall: 1, size: 2, alpha: 1 },
     },
   },
+  {
+    id: 'globus', name: 'Schneekugel', price: 200, perk: 'Winzig klein in der Spielzeugwelt, und draußen lauert eine Riesenkatze',
+    caught: 'Die Lawine war schneller.', fell: 'Zwischen die Geschenke gepurzelt.', gap: 'Lebkuchen-Schlucht!',
+    // toys und katze: Dinge aus globus.js; die Schienen sind hier Spielzeugzüge (train)
+    course: { secret: 'globus', way: 'berg', katze: true, often: { tower: 0.5, deck: 0.8, canyon: 1.5, plunge: 1.4, hut: 1.2 }, feel: { air: 0.9, rail: 1.2 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['box', 'duck', 'ring', 'hang', 'rail', 'drum'], weights: { rollSegment: 0.35, kickerSegment: 0.8, rocksSegment: 0.8, railSegment: 1.3, gapSegment: 2.6, boxSegment: 2.1, drumSegment: 1.8, ringSegment: 2.3 }, gapFrom: 4500, rail: { min: 420, max: 740, more: 0.4, high: 62 }, spacing: 1.25,
+      decor: [['pine', 0.5], ['balloons', 0.13], ['cabin', 0.13], ['snowman', 0.09], ['fence', 0.15]] },
+    look: {
+      tower: 'Bauklotz-Brücken', train: true, dome: true,
+      deck: { warn: 'Dünner Zuckerguss!', enter: 'In der Spieluhr!', floor: ['#fff4e6', '#c98a4b', '#4a2416'] },
+      times: [
+        { top: '#4b9fe0', low: '#e6f4ff', sun: '#fffbe6', tint: '#ffffff', night: 0 },
+        { top: '#7b6cc0', low: '#ffc3a8', sun: '#ffeab8', tint: '#ffe2d4', night: 0.25 },
+        { top: '#131c5a', low: '#5b66b8', sun: '#f4f2ff', tint: '#a3aaee', night: 1 },
+        { top: '#6fb0ea', low: '#ffe0ea', sun: '#fff0dc', tint: '#fff2f6', night: 0.06 },
+      ],
+      mist: [226, 238, 252], aurora: true, shadow: '70,98,164',
+      dot: ['255,255,255', '246,250,255', '214,228,248'], mass: null, spray: ['snow'], rubble: '#d65a5a',
+      shade: '122,156,214', edge: ['rgba(140,170,222,.2)', '#ffffff'], track: 'rgba(126,160,216,.62)',
+      cliff: ['120,66,38', '172,104,60', '232,190,150'], abyss: ['64,24,40', '30,10,26'],
+      rail: { post: ['#3a2130', '#e04848', 7], beam: [['#3a2130', 11, 4], ['#e04848', 8.4, 4], ['#a82a3a', 2.6, 6.6], ['#ffffff', 2, 1.8]] },
+      flakes: { color: '#ffffff', fall: 0.75, size: 2.3, alpha: 1 },
+    },
+  },
 ];
 
 /** Eigene Strecke für Freeride, nicht im Shop. base: nicht vorhandene Bilder kommen vom Schneeberg. */

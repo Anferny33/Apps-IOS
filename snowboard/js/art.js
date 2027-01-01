@@ -9,6 +9,7 @@ import { WUNDER_ATLAS } from './wunder-atlas.js';
 import { SCHATZ_ATLAS } from './schatz-atlas.js';
 import { REISE_ATLAS } from './reise-atlas.js';
 import { KRAFT_ATLAS } from './kraft-atlas.js';
+import { GLOBUS_ATLAS } from './globus-atlas.js';
 import { SCHNEE_ATLAS } from './schnee-atlas.js';
 import { RUMMEL_ATLAS } from './rummel-atlas.js';
 import { PARK_ATLAS } from './park-atlas.js';
@@ -35,7 +36,7 @@ async function fetchImage(n) {
 export const fetchItem = id => images[id] ??= fetchImage(`item-${id}`).then(im => { images[id] = im; }).catch(() => { images[id] = null; });
 
 /** Kraftorte in den Farben der Map: Stein, Burg und Riese werden eingefärbt, Holz bleibt Holz. Farbe und wie stark. */
-const DYE = { vulkan: ['#8a4a3c', 0.6, '#9a8488'], wueste: ['#d9953c', 0.8, '#ffe9c8'], stadt: ['#7a55e0', 0.7, '#b8b4dc'], rummel: ['#f06ab4', 0.72, '#ffffff'] };
+const DYE = { vulkan: ['#8a4a3c', 0.6, '#9a8488'], wueste: ['#d9953c', 0.8, '#ffe9c8'], stadt: ['#7a55e0', 0.7, '#b8b4dc'], rummel: ['#f06ab4', 0.72, '#ffffff'], globus: ['#c98a4b', 0.62, '#ffeeda'] };
 function dye(im, id, sheet) {
   const d = DYE[id]; if (!d) return im; const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const c = cv.getContext('2d'); c.drawImage(im, 0, 0);
   for (const n of sheet === 'riese' ? ['kr-schlaf', 'kr-wach'] : ['kt-burg', 'kb-stein', 'kb-deck']) { let s = KRAFT_ATLAS[n]; if (n === 'kb-deck') s = { x: s.x + (s.ax - 52) * s.u, y: s.y + (s.ay + 17) * s.u, w: 104 * s.u, h: s.h - (s.ay + 17) * s.u }; // nur der Pfeilerkopf unter den Planken
@@ -51,7 +52,7 @@ export async function loadArt({ id, look }) {
   return () => {
     for (const n of Object.keys(images)) delete images[n];
     for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`], ['belly', `bauch-${like}`], ...(GANG_ATLAS[id] ? [['gang', `gang-${id}`], ['raupe', `raupe-${id}`], ['wunder', `wunder-${id}`], ['ufo', 'ufo'], ['ballon', `ballon-${id}`]] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
-    for (const n of ['reise', ...(id === 'gipfel' ? ['wal', 'walbauch'] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
+    for (const n of ['reise', ...(id === 'gipfel' ? ['wal', 'walbauch'] : id === 'globus' ? ['globus', 'katze'] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
     for (const n of ['kraft', 'riese']) fetchImage(n).then(im => { if (theme.id === id) images[n] = dye(im, id, n); }).catch(() => {});
     fetchImage('schatz').then(im => { if (theme.id === id) images.schatz = im; }).catch(() => {});
     fetchImage(`secret-${like}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
@@ -66,7 +67,7 @@ export function keepArt(look) { const kept = { ...images }, id = theme.id; retur
 export function useTheme(id, look) { theme.id = id; theme.cuts = id === 'park' ? PARK_ATLAS : id === 'rummel' ? { ...RUMMEL_ATLAS, ...MOUNT_ATLAS[id] } : SCHNEE_ATLAS[id] ? { ...SCHNEE_ATLAS[id], ...MOUNT_ATLAS[id] } : MAP_ATLAS[id] ? { ...MAP_ATLAS[id], ...MOUNT_ATLAS[id] } : null; theme.shadow = look.shadow; }
 
 /** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
-export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ALBUM_ATLAS[name] ?? FIGUREN_ATLAS[name] ?? REISE_ATLAS[name] ?? KRAFT_ATLAS[name] ?? BALLON_ATLAS[theme.id]?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
+export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ALBUM_ATLAS[name] ?? FIGUREN_ATLAS[name] ?? REISE_ATLAS[name] ?? KRAFT_ATLAS[name] ?? GLOBUS_ATLAS[name] ?? BALLON_ATLAS[theme.id]?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
 export function sprite(c, name, sx = 1, sy = sx) {
@@ -377,7 +378,7 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
 }
 
 /** Bauchrutscher: Breite in Spieleinheiten, Nullpunkt als Anteil der Breite, Sitz. */
-const BELLY_FIT = { berg: { wide: 156, at: 0.45, seat: [-16, -38] }, vulkan: { wide: 156, at: 0.45, seat: [-12, -39] }, wueste: { wide: 158, at: 0.45, seat: [2, -47] }, stadt: { wide: 156, at: 0.45, seat: [-12, -37] }, rummel: { wide: 156, at: 0.45, seat: [-18, -41] }, gipfel: { wide: 158, at: 0.45, seat: [-14, -41] }, ski: { wide: 158, at: 0.45, seat: [-14, -42] } };
+const BELLY_FIT = { berg: { wide: 156, at: 0.45, seat: [-16, -38] }, vulkan: { wide: 156, at: 0.45, seat: [-12, -39] }, wueste: { wide: 158, at: 0.45, seat: [2, -47] }, stadt: { wide: 156, at: 0.45, seat: [-12, -37] }, rummel: { wide: 156, at: 0.45, seat: [-18, -41] }, gipfel: { wide: 158, at: 0.45, seat: [-14, -41] }, ski: { wide: 158, at: 0.45, seat: [-14, -42] }, globus: { wide: 160, at: 0.45, seat: [-16, -42] } };
 
 /** Der Läufer auf dem Bauch; gibt zurück, wo man auf ihm sitzt, oder null, solange das Bild fehlt. */
 export function belly(c, t, id) {

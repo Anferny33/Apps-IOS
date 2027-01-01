@@ -144,7 +144,7 @@ test('Es gibt eine Aufgabe für den Glider', () => {
 
 test('Maps lassen sich kaufen, wählen und bleiben gespeichert; alte Spielstände starten am Schneeberg', () => {
   const m = mem(), s = loadSave(m);
-  assert.equal(MAPS.length, 7); assert.equal(MAPS[0].price, 0); assert.equal(s.map, 'berg'); assert.deepEqual(s.maps, ['berg']);
+  assert.equal(MAPS.length, 8); assert.equal(MAPS[0].price, 0); assert.equal(s.map, 'berg'); assert.deepEqual(s.maps, ['berg']);
   const v = MAPS[1], b = buyMap({ ...s, coins: v.price + 3 }, v.id);
   assert.equal(b.coins, 3); assert.equal(b.map, v.id); assert.equal(buyMap(b, v.id), b, 'schon im Besitz'); assert.equal(buyMap(s, v.id), s, 'zu teuer');
   writeSave(m, b); assert.equal(loadSave(m).map, v.id);

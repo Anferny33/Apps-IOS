@@ -26,6 +26,7 @@ def pack(d, W, name):
 H, P = load('huetten'), load('walport'); up = lambda x0, y0, x1, y1: (x0, y0 - 570, x1, y1 - 570)
 huts = {'berg': (5, 30, 249, 275), 'vulkan': (252, 40, 492, 275), 'wueste': (516, 40, 745, 275), 'stadt': (760, 25, 990, 275), 'rummel': (110, 295, 345, 540), 'gipfel': (385, 315, 612, 540), 'ski': (640, 295, 895, 540)}
 d = {f'pizza-{m}': take(H, b, 190, 2.1, 0.5, 0.985) for m, b in huts.items()}
+G = load('kg_pizza'); d['pizza-globus'] = take(G, (0, 0, G.shape[1] / F, G.shape[0] / F), 190, 2.1, 0.5, 0.985)
 d['portal'] = take(P, up(742, 628, 975, 862), 200, 2.1, 0.5, 0.5); d['ranzen'] = take(P, up(464, 900, 603, 1055), 62, 2.6); d['pizza'] = take(P, up(628, 925, 790, 1040), 44, 3, 0.5, 0.5)
 atlas = pack(d, 1400, 'reise')
 atlas |= pack({'wal': take(P, up(30, 655, 440, 1052), 470, 2, 0.5, 0.975), 'walrueck': take(P, up(440, 690, 728, 796), 330, 1.7)}, 960, 'wal')

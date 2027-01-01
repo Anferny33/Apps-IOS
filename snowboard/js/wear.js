@@ -41,6 +41,7 @@ export const WEAR = [
   { id: 'hat-zylinder', slot: 'hat', name: 'Direktorenhut', price: Infinity, found: 'rummel' },
   { id: 'hat-steinbock', slot: 'hat', name: 'Steinbock-Mütze', price: Infinity, found: 'gipfel' },
   { id: 'hat-tirol', slot: 'hat', name: 'Tirolerhut', price: Infinity, found: 'ski' },
+  { id: 'hat-nussknacker', slot: 'hat', name: 'Nussknacker-Hut', price: Infinity, found: 'globus' },
   { id: 'hat-pharao', slot: 'hat', name: 'Pharaonentuch', price: Infinity, found: 'wueste' },
   { id: 'goggles-visier', slot: 'goggles', name: 'Neon-Visier', price: Infinity, found: 'stadt' },
   // Belohnungen für volle Seiten im Sammelalbum (album.js), nicht zu kaufen
@@ -88,6 +89,7 @@ export const RIM = {
   'hat-zylinder': [-14.2, 4.6, 14.4, 0],
   'hat-steinbock': [-15.8, 1.7, 17.3, -3.6],
   'hat-tirol': [-15, 2.6, 15, -0.6],
+  'hat-nussknacker': [-14.6, 7.6, 13, 1.6],
   'hat-pharao': [-12, 1, 11.5, -0.5],
   'hat-pirat': [-14.7, 2.4, 13.3, -2.9],
   'hat-flieger': [-17.6, 1, 11.7, -2.9],

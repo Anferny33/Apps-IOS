@@ -66,8 +66,7 @@ solid = np.nonzero((al[..., 3] > 40).any(0))[0]; cuts = [solid[0], *[v for a, b 
 for m, (x0, x1) in zip(('berg', 'vulkan', 'wueste', 'stadt', 'rummel'), zip(cuts[::2], cuts[1::2])):
     box = tight(al, x0, 0, x1 + 1, al.shape[0]); u = (box[2] - box[0]) / 118; add('b', al, box, u, ((box[0] + box[2]) / 2, box[1] + 3 * u), 2.4); d = sprites.pop('b'); im = d.pop('img')
     im.save(OUT / f'assets/ballon-{m}.webp', quality=87, method=6); bal[m] = {'ballon': dict(**d, x=0, y=0, w=im.width, h=im.height, img='ballon')}; print(m, im.size)
-al = load('tore2')
-for m, b in (('gipfel', (100, 290, 330, 550)), ('ski', (500, 290, 740, 550))):
-    box = tight(al, *[v * 3 for v in b]); u = (box[2] - box[0]) / 118; add('b', al, box, u, ((box[0] + box[2]) / 2, box[1] + 3 * u), 2.4); d = sprites.pop('b'); im = d.pop('img'); im.save(OUT / f'assets/ballon-{m}.webp', quality=87, method=6); bal[m] = {'ballon': dict(**d, x=0, y=0, w=im.width, h=im.height, img='ballon')}
+for m, b in (('gipfel', (100, 290, 330, 550)), ('ski', (500, 290, 740, 550)), ('globus', (110, 290, 310, 545))):
+    al = load('tore3' if m == 'globus' else 'tore2'); box = tight(al, *[v * 3 for v in b]); u = (box[2] - box[0]) / 118; add('b', al, box, u, ((box[0] + box[2]) / 2, box[1] + 3 * u), 2.4); d = sprites.pop('b'); im = d.pop('img'); im.save(OUT / f'assets/ballon-{m}.webp', quality=87, method=6); bal[m] = {'ballon': dict(**d, x=0, y=0, w=im.width, h=im.height, img='ballon')}
 rows = ',\n'.join(f'  {json.dumps(n)}: {json.dumps(v)}' for n, v in sorted(atlas.items()))
 (OUT / 'js/figuren-atlas.js').write_text('// Von tools/build-figuren.py erzeugt, nicht von Hand ändern.\nexport const FIGUREN_ATLAS = {\n' + rows + ',\n};\nexport const BALLON_ATLAS = ' + json.dumps(bal, indent=1) + ';\n')

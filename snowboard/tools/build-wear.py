@@ -140,6 +140,7 @@ add('hat-zylinder', load('r_bauch'), (1556, 548, 2212, 1084), 16.5, (1880, 990))
 K1, K2 = load('gi_bauch'), load('sk_bauch')
 add('hat-steinbock', cut(K1, [(1660, 1010), (1700, 960), (1800, 920), (1950, 885), (2100, 850), (2165, 855), (2165, 1010), (1900, 1100), (1660, 1110)]), (1538, 538, 2180, 1100), 16.5, (1900, 905)); add('hat-steinbock-back', K1, (1538, 538, 2180, 1100), 16.5, (1900, 905))
 add('hat-tirol', K2, (1506, 618, 2230, 1070), 16.5, (1890, 1000))
+add('hat-nussknacker', load('kg_bauch'), (1570, 410, 2174, 1126), 16.5, (1880, 1000))  # aus der Spielzeugwerkstatt
 
 # ---- Zusammenlegen ----
 W, x, y, row, atlas = 1400, 2, 2, 0, {}

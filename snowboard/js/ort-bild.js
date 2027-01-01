@@ -3,8 +3,8 @@ import * as art from './art.js';
 import { ORT, PLACES } from './ort.js';
 
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), out = t => 1 - (1 - clamp(t, 0, 1)) ** 3;
-const CASTLE = { berg: 'Schneeburg', vulkan: 'Felsenburg', wueste: 'Sandburg', stadt: 'Neonburg', rummel: 'Zuckerburg', gipfel: 'Eisburg', ski: 'Schneeburg' };
-const GIANT = { berg: 'Eisriese', vulkan: 'Lavariese', wueste: 'Sandriese', stadt: 'Nachtriese', rummel: 'Zuckerriese', gipfel: 'Eisriese', ski: 'Schneeriese' };
+const CASTLE = { berg: 'Schneeburg', vulkan: 'Felsenburg', wueste: 'Sandburg', stadt: 'Neonburg', rummel: 'Zuckerburg', gipfel: 'Eisburg', ski: 'Schneeburg', globus: 'Spielzeugburg' };
+const GIANT = { berg: 'Eisriese', vulkan: 'Lavariese', wueste: 'Sandriese', stadt: 'Nachtriese', rummel: 'Zuckerriese', gipfel: 'Eisriese', ski: 'Schneeriese', globus: 'Plüschriese' };
 export const placeName = (ort, map) => ort === 'tor' ? `${CASTLE[map] ?? CASTLE.berg}` : ort === 'riese' ? `${GIANT[map] ?? GIANT.berg}` : PLACES.bruecke.name;
 const LAUGH = ['Hihi!', 'Hohoho!', 'Haaatschi!'], ARROW = { up: '▲', down: '▼', left: '◀', right: '▶' };
 const state = (game, s) => game.ort?.here?.show === s ? game.ort.here : s.over ? { ...s.over, past: true, beats: s.over.beats } : null;

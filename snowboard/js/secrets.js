@@ -6,5 +6,6 @@ export const SECRETS = {
   stadt: { name: 'Spielhalle', wear: 'goggles-visier', glitter: ['#ff4fd8', '#3fe6ff'] },
   gipfel: { name: 'Eiskathedrale', wear: 'hat-steinbock', glitter: ['#8dffd8', '#c9a6ff'] },
   ski: { name: 'Hüttenkeller', wear: 'hat-tirol', glitter: ['#ffd98a', '#ffb04a'] },
+  globus: { name: 'Spielzeugwerkstatt', wear: 'hat-nussknacker', glitter: ['#ffe066', '#8df0ff'] },
   rummel: { name: 'Süßigkeitenfabrik', wear: 'hat-zylinder', glitter: ['#ff9ad2', '#ffe066'] },
 };

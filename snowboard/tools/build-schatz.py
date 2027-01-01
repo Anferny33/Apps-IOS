@@ -19,6 +19,7 @@ for m, (box, cx, low) in TORE.items():
 tore = Image.open(SRC / 'tore2.png').convert('RGBA')
 for m, (box, cx, low) in NEU.items():
     im, x0, y0 = tight(tore, box); u, px = 3 * 350 / 260 / 1.15, 2; pieces[f'tor-{m}'] = (im.resize((round(im.width / u * px), round(im.height / u * px)), Image.LANCZOS), dict(u=px, ax=round((cx * 3 - x0) / u, 2), ay=round((low * 3 - y0) / u, 2)))
+tore = Image.open(SRC / 'tore3.png').convert('RGBA'); im, x0, y0 = tight(tore, (40, 24, 388, 264)); u = 3 * 350 / 260 / 1.15; pieces['tor-globus'] = (im.resize((round(im.width / u * 2), round(im.height / u * 2)), Image.LANCZOS), dict(u=2, ax=round((187 * 3 - x0) / u, 2), ay=round((250 * 3 - y0) / u, 2)))
 for i, box in enumerate(GEMS):
     im, _, _ = tight(gems, box); size, px = (30, 30, 34, 33, 40)[i], 4; u = im.height / size; w, h = im.width / u, im.height / u; pieces[f'gem{i}'] = (im.resize((round(w * px), round(h * px)), Image.LANCZOS), dict(u=px, ax=round(w / 2, 2), ay=round(h / 2, 2)))
 canvas, x, y, row, atlas = Image.new('RGBA', (1700, 1600)), 2, 2, 0, {}

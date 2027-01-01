@@ -234,5 +234,17 @@ export const BALLON_ATLAS = {
    "h": 439,
    "img": "ballon"
   }
+ },
+ "globus": {
+  "ballon": {
+   "u": 2.4,
+   "ax": 60.57,
+   "ay": 4.57,
+   "x": 0,
+   "y": 0,
+   "w": 291,
+   "h": 448,
+   "img": "ballon"
+  }
  }
 };
