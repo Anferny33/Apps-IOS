@@ -114,7 +114,7 @@ export const MAPS = [
     id: 'gipfel', name: 'Gletscherwelt', price: 150, perk: 'Nichts als Natur: weite Hänge, Gletscher, Steinböcke und Polarlicht',
     caught: 'Die Lawine war schneller.', fell: 'Ab in die Gletscherspalte.', gap: 'Gletscherspalte!',
     // way: So ist der Eingang des geheimen Orts versteckt, wie auf der genannten Map
-    course: { secret: 'gipfel', way: 'berg', often: { canyon: 0.45, plunge: 0.45, tower: 1.9, deck: 1, hut: 1.5 }, feel: { air: 0.84, pace: 1.03 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['roll', 'kicker', 'hang', 'duck', 'rocks', 'dune', 'glider'], weights: { rollSegment: 1.8, duneSegment: 1.5, kickerSegment: 0.9, rocksSegment: 0.7, railSegment: 0.7, gapSegment: 1.1 }, gapFrom: 6500, spacing: 2.9,
+    course: { secret: 'gipfel', whale: true, way: 'berg', often: { canyon: 0.45, plunge: 0.45, tower: 1.9, deck: 1, hut: 1.5 }, feel: { air: 0.84, pace: 1.03 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['roll', 'kicker', 'hang', 'duck', 'rocks', 'dune', 'glider'], weights: { rollSegment: 1.8, duneSegment: 1.5, kickerSegment: 0.9, rocksSegment: 0.7, railSegment: 0.7, gapSegment: 1.1 }, gapFrom: 6500, spacing: 2.9,
       decor: [['pine', 0.44], ['balloons', 0.22], ['cabin', 0.05], ['snowman', 0.11], ['fence', 0.18]] },
     look: {
       tower: 'Eisbrücken',

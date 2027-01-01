@@ -1,6 +1,6 @@
 // Verbindet Eingabe, Spielschleife, Oberfläche und Speicher.
 import { Game, POWERS, powerAt } from './game.js';
-import { loadArt, fetchItem, sprite, cut, rider, head, tail, restTail, petSprite } from './art.js';
+import { loadArt, keepArt, fetchItem, sprite, cut, rider, head, tail, restTail, petSprite } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
 import { SECRETS } from './secrets.js';
 import { PAGES, STICKERS, stickerFor, stickerOf, pageOf, countOf, foundOn, foundAll, stick, reward } from './album.js';
@@ -59,12 +59,26 @@ const finish = () => ride ? finishFree(save, game.stats, game.score, ride < Infi
 const store = () => writeSave(storage, settled ? save : finish().save, test ? TEST_KEY : undefined);
 const persist = s => { save = s; store(); };
 
+// Portale: Bilder der anderen Map laden, sobald eines ansteht; `trek.home` stellt am Ende die eigenen wieder her.
+let trek = null;
+const homeMap = () => trek?.home ?? view.map;
+function packTrek() {
+  const g = game; if (ride || !g.portal?.soon || g.portal.ready || g.packing) return; g.packing = true;
+  const others = MAPS.filter(m => m.id !== view.map.id), to = others[Math.floor(Math.random() * others.length)];
+  loadArt(to).then(swap => { if (g === game && !g.over) { g.trek = { to, swap }; g.portal.ready = to.id; } }).catch(() => {}); // ohne Netz bleibt das Portal einfach weg
+}
+function beam(e) {
+  if (e.type === 'portalIn') { const { to, swap } = game.trek, home = view.map, back = keepArt(home.look); trek = { home, back }; swap(); view.setMap(to); tune(); }
+  else if (e.type === 'portalOut') { goHome(); tune(); game.trek = null; game.packing = false; }
+}
+function goHome() { if (!trek) return; const { home, back } = trek; trek = null; back(); view.setMap(home); }
+
 function newGame() {
+  goHome();
   const seed = Number(query.get('seed')) || (Date.now() ^ (Math.random() * 1e9)) >>> 0;
-  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: ride ? TRICKS.map(t => t.id) : save.tricks, pet: save.pet, rescue: !ride && stockOf(save, 'rettung') > 0, helmet: !ride && stockOf(save, 'helm') > 0, gang: !ride, map: view.map.id, free: ride && { time: ride } });
+  game = new Game({ seed, board: board().mods, power: hero().power, level: levelOf(save, save.hero), tricks: ride ? TRICKS.map(t => t.id) : save.tricks, pet: save.pet, rescue: !ride && stockOf(save, 'rettung') > 0, helmet: !ride && stockOf(save, 'helm') > 0, gang: !ride && (test ? 'neu' : true), map: view.map.id, free: ride && { time: ride } });
   document.body.classList.toggle('free', !!ride);
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
-  if (!ride) $('ball').src = `assets/ball-${view.map.id}.webp`;
   if (game.rescue) fetchItem('rettung'); if (game.helmet) fetchItem('helm'); renderKit();
   view.reset(); overTime = 0; notes.length = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
@@ -248,10 +262,10 @@ $('albumBack').onclick = () => { $('toast').classList.remove('on'); toMenu(); };
 const notes = []; // Meldungen im Lauf, eine nach der anderen, damit keine die andere verdeckt
 /** Nach jedem Ereignis: neuer Sticker, volle Seite? */
 function collect(e, before) {
-  const id = stickerFor(e, view.map.id); let next = save, fresh = [];
+  const id = stickerFor(e, homeMap().id); let next = save, fresh = [];
   if (id && !ride) { const r = stick(save, id); next = r.save; if (r.fresh) fresh.push(stickerOf(id).name); }
   for (const s of STICKERS) if (!s.art || s.id.startsWith('ort-')) { if (!countOf(before, s.id) && countOf(next, s.id)) fresh.push(s.name); }
-  const star = !ride && !test && deedDone(next, view.map.id, game.stats); if (star) { next = freeHero(next, star.id); notes.push(`Geheime Figur entdeckt: ${star.name}!`); }
+  const star = !ride && !test && deedDone(next, homeMap().id, game.stats); if (star) { next = freeHero(next, star.id); notes.push(`Geheime Figur entdeckt: ${star.name}!`); }
   const paid = reward(next); if (next === save && !paid.full.length && !fresh.length) return;
   persist({ ...paid.save, albumNew: paid.save.albumNew || fresh.length > 0 || paid.full.length > 0 });
   for (const n of fresh) notes.push(`Neu im Album: ${n}`);
@@ -329,7 +343,7 @@ function updateHud(dt) {
   const s = game.stats, lead = Math.max(0, game.rider.x - game.avalanche.x);
   put('score', num(game.score)); put('meters', !ride ? `${num(s.distance)} m` : ride < Infinity ? clock(game.left) : 'Freeride'); $('meters').classList.toggle('hurry', !!ride && game.left < 10); put('coins', num(s.coins)); put('mult', `×${game.mult}`);
   $('kit').classList.toggle('on', !ride && !game.over && game.time > 0.3); $('kit').classList.toggle('late', game.time > 8);
-  const gang = game.gang, armed = !!gang?.ready && !game.over; if (shown.armed !== armed) { shown.armed = armed; $('throw').classList.toggle('on', armed); } if (armed) put('ammo', gang.ammo); $('kit').classList.toggle('foes', !!gang?.prey);
+  const gang = game.gang, pizza = !!game.pizza?.ready, home = homeMap().id, armed = (pizza || !!gang?.ready) && !game.over; if (shown.armed !== armed) { shown.armed = armed; $('throw').classList.toggle('on', armed); } if (armed) put('ammo', pizza ? game.pizza.ammo : gang.ammo); if (shown.ball !== (pizza ? 'pizza' : home)) { shown.ball = pizza ? 'pizza' : home; $('ball').src = `assets/${pizza ? 'pizza' : `ball-${home}`}.webp`; $('throw').setAttribute('aria-label', pizza ? 'Pizza werfen' : 'Ball zurückwerfen'); } $('kit').classList.toggle('foes', !!gang?.prey);
   const streak = game.fever ? 9 : Math.min(3, game.streak); if (shown.streak !== streak) { shown.streak = streak; $('streak').classList.toggle('on', streak > 0); $('streak').classList.toggle('fever', streak === 9); [...$('streak').querySelectorAll('b')].forEach((e, i) => e.classList.toggle('lit', i < streak)); }
   $('combo').classList.toggle('on', game.mult > 1);
   $('comboBar').style.setProperty('--p', `${game.comboTime / (game.comboMax || 1) * 100}%`);
@@ -369,7 +383,7 @@ function showResult() {
   const s = game.stats, before = save.missions, r = finish(), old = save.bestFree;
   settled = true; $('toast').classList.remove('on');
   persist(r.save);
-  $('reason').textContent = { avalanche: view.map.caught, gap: view.map.fell }[game.overReason] ?? 'Lauf beendet.';
+  $('reason').textContent = { avalanche: homeMap().caught, gap: homeMap().fell }[game.overReason] ?? 'Lauf beendet.';
   $('total').textContent = num(game.score);
   if (ride) $('reason').textContent = game.over ? 'Zeit um!' : 'Freeride beendet.';
   $('record').textContent = ride ? (r.newBest ? 'Neuer Freeride-Rekord!' : ride < Infinity ? `Freeride-Rekord ${num(old)}` : 'Endlos zählt nicht als Rekord') : r.newBest ? 'Neuer Rekord!' : `Rekord ${num(save.best)}`;
@@ -446,7 +460,7 @@ let pointer = null, from = null; // from: Anfang der Wischbewegung; rückt nach,
 // Sofort beim Berühren auslösen, auch wenn ein anderer Finger gerade den Backflip hält
 function power() { if (screen === 'run' && game.usePower() && !save.powerSeen) persist({ ...save, powerSeen: true }); }
 $('power').addEventListener('pointerdown', power); $('power').addEventListener('click', e => { if (e.detail === 0) power(); }); // nur Tastatur und VoiceOver
-const toss = () => { if (screen === 'run') game.gang?.throw(); };
+const toss = () => { if (screen === 'run' && !(game.pizza?.ready && game.pizza.throw())) game.gang?.throw(); };
 $('throw').addEventListener('pointerdown', toss); $('throw').addEventListener('click', e => { if (e.detail === 0) toss(); });
 addEventListener('pointerdown', e => {
   if (screen !== 'run' || pointer !== null || e.target.closest?.('button')) return;
@@ -500,9 +514,9 @@ function frame(now) {
   stale = false;
   if (screen === 'run') {
     for (let i = 0; i < n; i++) game.step(h);
-    if (pace.struggles()) view.lighten();
-    for (const e of game.drainEvents()) { const before = save; if (e.type === 'rescue') persist(useItem(save, 'rettung')); if (e.type === 'helmet') persist(useItem(save, 'helm')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { notes.push(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } collect(e, before); }
-    if (!ride && !test && deedDone(save, view.map.id, game.stats)) collect({ type: 'deed' }, save); // Schienenmeter haben kein eigenes Ereignis
+    if (pace.struggles()) view.lighten(); packTrek();
+    for (const e of game.drainEvents()) { const before = save; beam(e); if (e.type === 'rescue') persist(useItem(save, 'rettung')); if (e.type === 'helmet') persist(useItem(save, 'helm')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { notes.push(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } collect(e, before); }
+    if (!ride && !test && deedDone(save, homeMap().id, game.stats)) collect({ type: 'deed' }, save); // Schienenmeter haben kein eigenes Ereignis
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }

@@ -10,7 +10,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['mouths', 'gangs', 'raupen', 'storms', 'swings', 'ufos', 'balloons', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
+const LISTS = ['mouths', 'gangs', 'raupen', 'storms', 'swings', 'ufos', 'balloons', 'pizzas', 'portals', 'whales', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
@@ -41,9 +41,9 @@ const FREE_LAND = 1.1;
 
 /** Die geheimen Kräfte nutzen die Paradestrecke, die am besten zu ihnen passt. */
 const SHOW_LIKE = { kugel: 'rakete', glut: 'werfer', griff: 'schirm', duese: 'schirm', feder: 'mond', bahn: 'schirm', glocke: 'werfer' };
-const GANG_RUN = { gang: 11000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500, balloon: 7400 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
+const GANG_RUN = { gang: 11000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500, balloon: 7400, pizza: 8200, portal: 6200, whale: 3600 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
 const FOE_GAP = [24000, 14000]; // so viel gewöhnliche Strecke liegt mindestens zwischen zwei Überraschungen, plus Zufall: rund 35 bis 60 Sekunden
-const FOE_LIST = { gang: 'gangs', raupe: 'raupen', storm: 'storms', swing: 'swings', ufo: 'ufos', balloon: 'balloons' };
+const FOE_LIST = { gang: 'gangs', raupe: 'raupen', storm: 'storms', swing: 'swings', ufo: 'ufos', balloon: 'balloons', pizza: 'pizzas', portal: 'portals', whale: 'whales' };
 /** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */
 export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, often: { ...course.often, tower: 1.7, plunge: 1.3 }, intro: ['park', 'hang', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
 
@@ -62,7 +62,8 @@ export class World {
     this.nextCloudX = course.hang || course.free ? 14000 + this.deckLuck() * 7000 : Infinity;
     this.nextLoopX = course.loops ? 9000 : Infinity;
     // foes: true = alle in zufälliger Reihenfolge, sonst nur die genannte Überraschung (Namen wie in GANG_RUN)
-    const when = createRng(seed * 13 + 5); this.gangLuck = when; this.foes = gang; this.bag = []; this.foe = this.nextFoe(); this.nextGangX = gang ? 7000 + when() * 9000 : Infinity;
+    const when = createRng(seed * 13 + 5); this.gangLuck = when; this.foes = gang === 'neu' ? true : gang; this.bag = gang === 'neu' ? ['portal', 'pizza', ...(course.whale ? ['whale'] : [])] : []; // 'neu': zuerst die neuesten, für den Entwickler-Modus, und dichter hintereinander; ein Portal überspringt etwa 8000
+    this.fresh = this.bag.length;  this.foe = this.nextFoe(); this.nextGangX = gang ? 7000 + when() * 9000 : Infinity;
     this.nextTowerX = course.tower ? 7500 + this.deckLuck() * 2500 : Infinity;
     this.nextCanyonX = course.canyon ? 14000 + this.deckLuck() * 5000 : Infinity;
     this.gemLuck = createRng(seed * 23 + 11); this.nextGemX = course.free ? Infinity : 2500 + this.gemLuck() * 3000;
@@ -185,7 +186,7 @@ export class World {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextSecretX && x - this.lastFlight > 6500) { this.nextSecretX = Infinity; return 'secretSegment'; }
     if (x > this.quiet && x - this.lastFlight > 6500) { // Besonderes: was am längsten überfällig ist; danach erst einmal normale Piste
-      const due = [['gang', this.nextGangX - 6000], ['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1] && (d[0] !== 'gang' || x > this.nextGangX)).sort((a, b) => a[1] - b[1])[0];
+      const due = [['gang', this.nextGangX - (this.fresh > 0 ? 60000 : 6000)], ['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1] && (d[0] !== 'gang' || x > this.nextGangX)).sort((a, b) => a[1] - b[1])[0];
       if (due) return `${due[0]}Segment`;
     }
     if (x > this.nextLoopX && x - this.lastFlight > 3000) return 'loopSegment';
@@ -227,7 +228,7 @@ export class World {
   /** Welche Überraschung als Nächstes kommt: erst alle einmal in zufälliger Reihenfolge, dann neu gemischt. */
   nextFoe() {
     if (typeof this.foes === 'string') return this.foes;
-    if (!this.bag.length) { this.bag = Object.keys(GANG_RUN); for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.gangLuck() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } if (this.bag[0] === this.foe) this.bag.push(this.bag.shift()); }
+    if (!this.bag.length) { this.bag = Object.keys(GANG_RUN).filter(k => k !== 'whale' || this.course.whale); for (let i = this.bag.length - 1; i > 0; i--) { const j = Math.floor(this.gangLuck() * (i + 1)); [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]]; } if (this.bag[0] === this.foe) this.bag.push(this.bag.shift()); }
     return this.bag.shift();
   }
 
@@ -240,7 +241,7 @@ export class World {
       this.emit(this.range(380, 480), this.range(0.24, 0.32));
     }
     this.emit(200, 0.32); this[FOE_LIST[this.foe]].push({ x0, x1: this.endX }); this.foe = this.nextFoe();
-    this.nextGangX = this.endX + FOE_GAP[0] + this.gangLuck() * FOE_GAP[1]; this.rest();
+    this.nextGangX = this.endX + (this.fresh-- > 1 ? 12000 : FOE_GAP[0] + this.gangLuck() * FOE_GAP[1]); this.rest();
   }
 
   kickerSegment(hard) {
@@ -762,4 +763,19 @@ export class Cave extends World {
   }
 
   ensure(x) { while (this.endX < x + 400) this.emit(400, 0.32); }
+}
+
+/** Ein Stück einer anderen Map hinter dem Portal: ihre Eigenheiten, aber ohne Abgründe, Höhlen und Lawine. Beginnt bei `from` und endet bei `exit`. */
+export class Beyond extends World {
+  constructor(from, course, seed = 1) {
+    const safe = ['kicker', 'rocks', 'duck', 'rail', 'geyser', 'dune'], own = (course.intro ?? []).filter(k => safe.includes(k));
+    super(seed, { weights: course.weights, feel: course.feel, rail: { ...course.rail, cutFrom: 2 }, spacing: course.spacing, decor: course.decor, gapFrom: Infinity, intro: [] });
+    for (const k of LISTS) this[k] = [];
+    this.base = Math.round((from - 2000) / STEP); this.h = 0; this.s = 0.3; this.heights = [0]; this.slopes = [0.3]; this.last = ''; this.lastLip = this.lastFlight = -Infinity; this.intro = own.length ? own.slice(0, 4) : ['kicker', 'duck', 'rail'];
+    this.nextMountX = from + 2600; this.nextDuckX = from + 3000; this.nextGliderX = this.nextHangX = this.nextLoopX = this.nextGangX = Infinity; this.nextGemX = from + 900;
+    this.emit(2600, 0.34); this.coinLine(this.endX - 420, 8); this.exit = Infinity; this.ensure(from + 6600);
+    const x = this.endX; this.emit(1300, 0.32); this.coinLine(x + 300, 12); this.exit = this.endX - 500; this.ring = { x: this.exit, y: this.groundAt(this.exit) }; this.plain = true; this.ensure(this.exit + 3000);
+  }
+
+  addSegment() { if (this.plain) { const from = this.endX; this.emit(400, 0.32); this.scatter(from); } else super.addSegment(); }
 }

@@ -117,7 +117,7 @@ export class Sound {
     const set = (l, val) => l.g.gain.setTargetAtTime(val, now, 0.07);
     // Aufnahme, wenn sie da ist, sonst der künstliche Ton
     const either = (name, vol, synth, val) => { const l = this.loops[name]; if (l) set(l, vol); set(synth, l ? 0 : val); };
-    const ground = r.state === 'ground' ? 1 : 0, grind = r.state === 'grind' ? 1 : 0, near = Math.max(0, 1 - lead / 800);
+    const ground = r.state === 'ground' ? 1 : 0, grind = r.state === 'grind' ? 1 : 0, near = game.surfer?.here ? 0.75 : Math.max(0, 1 - lead / 800);
     either('wind', 0.12 + v * 0.45, this.wind, 0.05 + v * 0.13); this.wind.f.frequency.setTargetAtTime(350 + v * 900, now, 0.1);
     this.loops.wind?.s.playbackRate.setTargetAtTime(0.85 + v * 0.4, now, 0.1);
     either('schnee', ground * (0.12 + v * 0.35), this.carve, ground * (0.02 + v * 0.05)); either('gleiten', grind * 0.5, this.rail, grind * 0.35);
@@ -155,7 +155,7 @@ export class Sound {
     switch (e.type) {
       case 'jump': this.tone('sine', 260, 620, 0.16, 0.22); this.burst('highpass', 1800, 0.12, 0.12); break;
       case 'land': this.burst('lowpass', 520, 0.2, 0.25 + Math.min(0.5, e.impact / 1200)); break;
-      case 'gem': [0, 7, 12, 19].forEach((n, i) => { const f = 784 * 2 ** ((n + (e.gem ?? 0) * 2) / 12); this.tone('triangle', f, f, 0.22, 0.17, i * 0.055); this.tone('sine', f * 2, f * 2, 0.3, 0.06, i * 0.055 + 0.03); }); break;
+      case 'pizzaFed': case 'gem': [0, 7, 12, 19].forEach((n, i) => { const f = 784 * 2 ** ((n + (e.gem ?? 0) * 2) / 12); this.tone('triangle', f, f, 0.22, 0.17, i * 0.055); this.tone('sine', f * 2, f * 2, 0.3, 0.06, i * 0.055 + 0.03); }); break;
       case 'coin': {
         const now = this.ctx.currentTime; this.coinStreak = now - this.coinAt < 0.45 ? this.coinStreak + 1 : 0; this.coinAt = now;
         const f = note(this.coinStreak % 8) * 1.5; this.tone('triangle', f, f, 0.12, 0.16); this.tone('sine', f * 2, f * 2, 0.16, 0.07, 0.04); break;

@@ -45,6 +45,9 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 
 - Geheime Figuren stehen mit `secret: { map, stat, goal }` in `HEROES` (`js/progress.js`). Ihre Bilder und Kräfte-Symbole baut `tools/build-figuren.py`, die Kräfte selbst stehen in `js/game.js` (`kugel`, `glut`, `griff`, `duese`, `feder`, `bahn`, `glocke`).
 - `js/ballon.js`: Überraschung wie Gang oder Gondel, im Wechsel mit ihnen. `js/taxi.js`: Mitfahrer auf dem Schneemobil, höchstens drei je Ritt, sonst werden die Läufe zu lang.
+- Lawinen-Surfen: `js/surf.js`, `open` sagt, wann ein Sprung auf den Kamm führt; danach 45 Sekunden Pause.
+- Portale: `js/portal.js` und `Beyond` in `js/world.js`. `js/main.js` lädt die Bilder der anderen Map vorher (`packTrek`) und stellt am Ende die eigenen wieder her (`goHome`). Ohne Netz erscheint kein Portal.
+- Riesenwal (`js/wal.js`, nur Gletscherwelt) und Pizzabote (`js/pizza.js`). Bilder für alle vier: `tools/build-reise.py`. Im Entwickler-Modus kommen Portal, Pizza und Wal zuerst dran (`gang: 'neu'`).
 - Punkterausch: `judge()` in `js/game.js`, drei gerade Landungen mit Salto oder Trick in Folge verdoppeln die Punkte.
 
 ## Gletscherwelt und Skigebiet

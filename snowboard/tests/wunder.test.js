@@ -44,7 +44,7 @@ test('Ufo: Eine Rakete des Sprengmeisters holt es herunter', () => { const { g }
 test('In den Revieren der Überraschungen holt die Lawine nicht auf, und dazwischen liegt genug gewöhnliche Strecke', () => {
   for (const { id } of MAPS) {
     const g = new Game({ seed: 3, map: id, gang: true }), w = g.world; w.ensure(200000);
-    const zones = ['gangs', 'raupen', 'storms', 'swings', 'ufos'].flatMap(k => w[k]).sort((a, b) => a.x0 - b.x0); assert.ok(zones.length >= 3, `${id} ${zones.length}`);
+    const zones = ['gangs', 'raupen', 'storms', 'swings', 'ufos', 'balloons', 'pizzas', 'portals', 'whales'].flatMap(k => w[k]).sort((a, b) => a.x0 - b.x0); assert.ok(zones.length >= 3, `${id} ${zones.length}`);
     for (let i = 1; i < zones.length; i++) assert.ok(zones[i].x0 - zones[i - 1].x1 > 23000, `${id}: ${zones[i].x0 - zones[i - 1].x1}`);
     const z = zones[1], r = g.rider; g.time = 200; g.stats.distance = z.x0 / 25; Object.assign(r, { x: z.x0 + 100, state: 'ground', speed: 600, vx: 600 }); r.y = w.groundAt(r.x); g.avalanche.x = r.x - 700; g.stepAvalanche(DT); assert.ok(g.avalanche.speed <= 560, id);
   }

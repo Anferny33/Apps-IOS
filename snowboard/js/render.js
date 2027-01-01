@@ -8,6 +8,9 @@ import { GONDEL } from './gondel.js';
 import { BALLON } from './ballon.js';
 import { railAt } from './game.js';
 import { UFO } from './ufo.js';
+import { SURF } from './surf.js';
+import { PORTAL } from './portal.js';
+import { mapOf } from './maps.js';
 import { STEP, LOOP } from './world.js';
 import { petOf } from './pets.js';
 import { Puppet, trailPoint, STUNT_POSE } from './pose.js';
@@ -170,6 +173,25 @@ export class Renderer {
     if (e.type === 'chime') { this.tolls.push({ age: 0 }, { age: -0.1 }); this.toll = 0.4; this.shake = Math.max(this.shake, 0.3); say('Dong!', `Multiplikator ×${e.mult}`, '#ffe066'); }
     if (e.type === 'melt') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10 - Math.random() * 30, (Math.random() - 0.5) * 260, -80 - Math.random() * 240, 0.5 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 500); }
     if (e.type === 'boing') { this.puff(e.x, e.y, 8, 160); this.squash = Math.max(this.squash, 0.8); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 50 + game.rider.vx * 0.5, -140 - Math.random() * 220, 0.7, 2.5 + Math.random() * 2, ['#ff6b9d', '#ffe066', '#5fd6ff', '#7dff8a'][i % 4], 420); }
+    if (e.type === 'surfNear') say('Spring auf die Lawine!', 'Jetzt tippen', '#ffe066');
+    if (e.type === 'surfOn') { this.texts = []; this.turbo = 1; this.shake = 0.5; this.puff(e.x, e.y, 30, 420); }
+    if (e.type === 'surfFlip') { this.pops.push({ x: e.x, y: e.y - 50, text: `+${e.points}`, color: '#ffe066', age: 0 }); this.puff(e.x, e.y + 6, 16, 260); }
+    if (e.type === 'surfMiss') this.pops.push({ x: e.x, y: e.y - 50, text: 'Zu früh!', color: '#ffd9d9', age: 0.2 });
+    if (e.type === 'surfDone') { this.turbo = 1; this.shake = 0.6; this.puff(e.x, e.y, 40, 520); }
+    if (e.type === 'walAhead') { say('Was rumpelt da?', 'Das Eis knackt …', '#8df0ff'); this.shake = 0.9; }
+    if (e.type === 'walUp') { this.shake = 1; this.puff(e.x, e.y, 60, 620); this.shards(e.x, e.y, 30, 700); }
+    if (e.type === 'walIn') { this.flash = 1; say('Verschluckt!', 'Im Bauch des Riesenwals', '#ffb3e6'); }
+    if (e.type === 'walOut') { this.flash = 0.9; this.turbo = 1; this.shake = 0.8; say('Hatschi!', 'Der Wal pustet dich hinaus', '#8df0ff'); }
+    if (e.type === 'portalAhead') say('Ein Portal!', `Spring hindurch: ${e.name}`, '#c9a6ff');
+    if (e.type === 'portalMiss') say('Knapp vorbei!', 'Gleich kommt noch eins', '#ffd9d9');
+    if (e.type === 'portalIn') { this.flash = 1.2; say(`${e.name}!`, 'Kleiner Ausflug', '#c9a6ff'); }
+    if (e.type === 'portalOut') { this.flash = 1.2; say('Wieder zu Hause!', this.map.name, '#8df0ff'); }
+    if (e.type === 'pizzaAhead') say('Pizzabote!', 'Schnapp dir die Tasche', '#ffe066');
+    if (e.type === 'pizzaBag') { say('Vier Lieferungen!', 'Vor jeder Hütte rechts auf die Pizza tippen', '#ffe066'); this.puff(e.x, e.y, 14, 200); }
+    if (e.type === 'pizzaFed') { this.pops.push({ x: e.x, y: e.y - 60, text: `${e.good ? 'Perfekt! ' : ''}+${e.tip}`, color: '#ffe066', age: 0 }); for (let i = 0; i < 12; i++) this.add(e.x, e.y, (Math.random() - 0.5) * 260, -Math.random() * 260, 0.7, 3 + Math.random() * 3, i % 2 ? '#ffd25a' : '#ff6b5a', 420); }
+    if (e.type === 'pizzaMiss') this.pops.push({ x: e.x, y: e.y - 190, text: 'Hunger!', color: '#ffd9d9', age: 0 });
+    if (e.type === 'pizzaLost') this.puff(e.x, e.y, 10, 160);
+    if (e.type === 'pizzaDone') say(e.fed === e.of ? 'Alle satt!' : `${e.fed} von ${e.of} beliefert`, `${e.tip} Münzen Trinkgeld`, e.fed ? '#ffe066' : '#ffd9d9');
     if (e.type === 'ballonAhead') say('Ballon-Hüpfen!', 'Spring auf den ersten Ballon', '#ffe066');
     if (e.type === 'ballonHop') { if (!e.i) { this.texts = []; say('Boing!', 'Dazwischen ist Zeit für einen Salto', '#8df0ff'); } this.puff(e.x, e.y, 10, 170); this.squash = Math.max(this.squash, 0.7); }
     if (e.type === 'ballonDone') { this.turbo = 1; this.puff(e.x, e.y, 20, 320); }
@@ -204,13 +226,13 @@ export class Renderer {
     const c = this.c, r = game.rider, w = game.surface;
     this.t += dt; this.dt = dt;
     const pal = this.pal = paletteAt(game.stats.distance, timesOf(this.look));
-    if (game.hidden) { pal.tint = [255, 255, 255]; pal.night = 0; }
+    const inside = game.hidden && game.hidden.kind !== 'portal'; if (inside) { pal.tint = game.hidden.kind === 'wal' ? [255, 214, 232] : [255, 255, 255]; pal.night = 0; }
     this.updateCamera(game, dt, mode);
     const { x: cx, y: cy, viewH } = this.cam, scale = this.h / viewH, viewW = this.w / scale;
 
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.moon += clamp((game.active?.kind === 'mond' && !game.over ? 1 : 0) - this.moon, -dt * 0.8, dt * 1.6);
-    if (game.hidden) this.cave(pal, cx);
+    if (inside) this.cave(pal, cx, game.hidden.kind === 'wal');
     else { this.sky(pal); this.mountains(pal, cx); }
     if (this.moon > 0) { const g = c.createLinearGradient(0, this.h * 0.3, 0, this.h * 0.75); g.addColorStop(0, 'rgba(43,35,112,0)'); g.addColorStop(1, `rgba(43,35,112,${0.5 * this.moon})`); c.fillStyle = g; c.fillRect(0, 0, this.w, this.h); }
 
@@ -223,6 +245,7 @@ export class Renderer {
     this.decor(w, pal, cx, viewW);
     this.shows(w, cx, viewW);
     this.omens(w, cx, viewW);
+    this.whale(game, cx, viewW); this.pizzaHuts(game, cx, viewW);
     this.terrain(w, pal, cx, viewW, cy, viewH);
     this.objects(w, pal, cx, viewW);
     this.ramps(w, cx, viewW);
@@ -237,35 +260,36 @@ export class Renderer {
     if (game.ballons?.here) this.balloons(game.ballons, cx, viewW); this.taxi(game, dt);
     if (game.fever && dt && r.state !== 'dead' && Math.random() < dt * 46) this.add(r.x - 10 + (Math.random() - 0.5) * 40, r.y - 10 - Math.random() * 60, r.vx * 0.4, -30 - Math.random() * 60, 0.7, 2 + Math.random() * 3, Math.random() < 0.5 ? '#ff9df0' : '#ffe066', 30);
     if (game.gondel?.here) this.gondolas(game.gondel, cx, viewW); if (game.ufo) this.ufo(game.ufo, r, dt); if (game.sturm?.here) this.twister(game.sturm, r, false);
-    this.gates(w, cx, viewW, false); this.player(game, dt, board.id, mode, hero); this.gates(w, cx, viewW, true); this.pops = this.pops.filter(p => (p.age += dt) < 0.9); for (const p of this.pops) { c.globalAlpha = clamp((0.9 - p.age) * 4, 0, 1); this.tag(p.x, p.y - 30 - p.age * 60, p.text, p.color, 30); c.globalAlpha = 1; }
+    if (game.surfer?.here) this.avalanche(game, cx, cy, viewH, dt); this.portals(game, cx, viewW, false); this.spout(w, game, dt);
+    this.gates(w, cx, viewW, false); this.player(game, dt, board.id, mode, hero); this.gates(w, cx, viewW, true); this.portals(game, cx, viewW, true); this.pizzas(game, dt); this.pops = this.pops.filter(p => (p.age += dt) < 0.9); for (const p of this.pops) { c.globalAlpha = clamp((0.9 - p.age) * 4, 0, 1); this.tag(p.x, p.y - 30 - p.age * 60, p.text, p.color, 30); c.globalAlpha = 1; }
     if (game.gang) this.gangBalls(game.gang);
     if (game.sturm?.here) this.twister(game.sturm, r, true); if (game.ufo) this.ufoRings(game.ufo, r);
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
     this.particles(pal, dt);
     if (r.plunge && !r.plunge.sky) this.clouds(r, true); this.skyClouds(w, cx, cy, viewW, viewH, true);
-    if (!game.hidden && !game.free) this.avalanche(game, cx, cy, viewH, dt);
+    if (!game.hidden && !game.free && !game.surfer?.here) this.avalanche(game, cx, cy, viewH, dt);
 
     const world = c.getTransform();
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (Math.min(...pal.tint) < 254) { c.globalCompositeOperation = 'multiply'; c.fillStyle = rgb(pal.tint); c.fillRect(0, 0, this.w, this.h); c.globalCompositeOperation = 'source-over'; }
     if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
     this.streaks(game, dt);
-    if (!game.hidden && !game.above) this.snowfall(dt, r, mode);
+    if (!inside && !game.above) this.snowfall(dt, r, mode);
     if (this.flash > 0) { this.flash -= dt * 1.6; c.fillStyle = `rgba(255,255,255,${clamp(this.flash, 0, 1)})`; c.fillRect(0, 0, this.w, this.h); }
     this.smears(dt);
     if (mode === 'run') this.captions(dt);
   }
 
   /** Hintergrund eines geheimen Orts: ein breites Bild, das langsam vorbeizieht und sich am Rand spiegelt. */
-  cave(pal, cx) {
-    const c = this.c, im = art.images.secret, { w, h } = this;
+  cave(pal, cx, belly) {
+    const c = this.c, im = belly ? art.images.walbauch : art.images.secret, { w, h } = this;
     c.fillStyle = '#1a1430'; c.fillRect(0, 0, w, h);
     if (im) {
       const k = h * 1.04 / im.height, step = im.width * k, x = cx * 0.12, first = Math.floor(x / step);
       for (let i = first; i * step - x < w; i++) { c.save(); c.translate(i * step - x + (i % 2 ? step : 0), -h * 0.02); c.scale(i % 2 ? -k : k, k); c.drawImage(im, 0, 0); c.restore(); }
     }
     const g = c.createLinearGradient(0, h * 0.45, 0, h); g.addColorStop(0, 'rgba(10,8,30,0)'); g.addColorStop(1, 'rgba(10,8,30,.45)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
-    const tones = SECRETS[this.map.id].glitter;
+    const tones = belly ? ['#7ff6ff', '#ffb3e6'] : SECRETS[this.map.id].glitter;
     for (let i = 0; i < 36; i++) { // Funkeln
       const a = Math.sin(this.t * (1.2 + hash(i) * 2) + i * 5); if (a < 0) continue;
       const px = ((hash(i + 9) * w * 1.3 - cx * (0.1 + hash(i) * 0.2)) % w + w) % w, py = hash(i + 31) * h * 0.8, s = (1 + hash(i + 4) * 2.4) * a;
@@ -319,6 +343,7 @@ export class Renderer {
     if (wind && !wind.over && wind.x - r.x < 800) wantH = Math.max(wantH, 640);
     if (lift && lift.phase !== 'gone' && lift.x - r.x < 1100) wantH = Math.max(wantH, 600);
     const bal = game.ballons?.here; if (bal && bal.phase !== 'gone' && bal.x - r.x < 1000) wantH = Math.max(wantH, 660);
+    if (game.surfer?.here) wantH = Math.max(wantH, 620); if (game.wal?.here && game.wal.here.x - r.x < 1000) wantH = Math.max(wantH, 640); if (game.portal?.here && game.portal.here.x - r.x < 1000) wantH = Math.max(wantH, 520); if (game.pizza?.ammo) wantH = Math.max(wantH, 540);
     if (saucer?.lead < 900) wantH = Math.max(wantH, 500, Math.min(660, (UFO.lead + 130) / (0.8 * this.w / this.h)));
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
     if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge && !r.plunge.sky ? 660 : 900);
@@ -653,6 +678,67 @@ export class Renderer {
 
   /** Text mit dunklem Rand in der Spielwelt. */
   tag(x, y, text, color, size = 26, rot = 0) { const c = this.c; this.at(x, y, () => { c.font = `900 italic ${size}px ${FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size * 0.27; c.strokeStyle = '#3a2130'; c.fillStyle = color; c.strokeText(text, 0, 0); c.fillText(text, 0, 0); }, rot); }
+
+  /** Riesenwal: steckt hinter der Piste im Eis, kommt hoch, und später schaut nur noch der Rücken mit dem Blasloch heraus. */
+  whale(game, cx, vw) {
+    const c = this.c, h = game.wal?.here, o = game.wal?.out; if (game.hidden || !art.images.wal) return;
+    if (h && h.x < cx + vw + 400 && h.x > cx - 400) {
+      const u = h.up, p = u < 1 ? 1 - (1 - u) ** 3 : 1, k = game.world.slopeAt(h.x);
+      if (u) this.at(h.x, h.y + 46 + (1 - p) * 440 + Math.sin(this.t * 2) * 5, () => art.sprite(c, 'wal'), Math.atan(k) * 0.5);
+    }
+    if (o && o.x < cx + vw + 300 && o.x > cx - 300) { const q = Math.min(1, o.age * 4) * clamp((5 - o.age) * 1.2, 0, 1); this.at(o.x, o.y + 30 + (1 - q) * 130, () => art.sprite(c, 'walrueck'), Math.atan(game.world.slopeAt(o.x)) * 0.8); if (o.age < 1.4) this.jet(o.x, o.y - 50, 330 * Math.sin(Math.min(1, o.age / 1.4) * Math.PI), 34); }
+  }
+
+  /** Wasserstrahl nach oben. */
+  jet(x, y, high, wide) {
+    const c = this.c; if (high < 4) return;
+    for (const [w, col] of [[1, 'rgba(120,205,245,.75)'], [0.55, 'rgba(225,250,255,.95)']]) { c.fillStyle = col; c.beginPath(); c.moveTo(x - wide * w * 0.5, y); for (let i = 0; i <= 8; i++) c.lineTo(x - wide * w * (0.5 + i * 0.05) + Math.sin(this.t * 22 + i) * 4, y - high * i / 8); c.quadraticCurveTo(x, y - high - wide * 1.3, x + wide * w * 0.9, y - high); for (let i = 8; i >= 0; i--) c.lineTo(x + wide * w * (0.5 + i * 0.05) + Math.sin(this.t * 24 + i * 2) * 4, y - high * i / 8); c.fill(); }
+  }
+  /** Ausgang aus dem Walbauch: eine Fontäne, die einen mitnimmt. */
+  spout(w, game, dt) {
+    const s = w.spout; if (!s || game.hidden?.kind !== 'wal') return;
+    this.jet(s.x, s.y + 6, 560 + Math.sin(this.t * 9) * 24, 74); if (dt && Math.random() < 0.9) this.add(s.x + (Math.random() - 0.5) * 60, s.y, (Math.random() - 0.5) * 300, -200 - Math.random() * 400, 0.7, 3 + Math.random() * 6, Math.random() < 0.5 ? '#c9f4ff' : '#7fd6f6', 700);
+    this.tag(s.x - 20, s.y - 230 + Math.sin(this.t * 6) * 6, 'Ausgang ▲', '#ffe066', 30);
+  }
+
+  /** Portale: vor dem Fahrer der Ring zum Hindurchspringen, drüben am Ende der große zurück und hinter ihm der, aus dem er kam. */
+  portals(game, cx, vw, front) {
+    const p = game.portal; if (!p || !art.images.reise) return;
+    const list = [], w = game.world;
+    if (p.here && !game.hidden) list.push({ x: p.here.x, y: p.here.y, s: 1, look: mapOf(p.here.to).look, tag: '▼' });
+    if (p.back && !game.hidden) list.push({ x: p.back.x, y: p.back.y, s: clamp((5 - p.back.age) * 1.5, 0, 1), look: this.look });
+    if (game.hidden?.kind === 'portal' && w.ring) list.push({ x: w.ring.x, y: w.ring.y - 120, s: 1.75, look: mapOf(p.home).look, tag: 'Nach Hause' });
+    const c = this.c;
+    for (const g of list) {
+      if (g.s <= 0 || g.x < cx - 260 || g.x > cx + vw + 260) continue;
+      this.at(g.x, g.y, () => {
+        c.scale(g.s * 0.62, g.s); c.beginPath(); if (front) c.rect(0, -160, 160, 320); else c.rect(-160, -160, 320, 320); c.clip();
+        if (!front) { // im Ring schimmert der Himmel der anderen Map
+          const [top, low] = [g.look.times[0].top, g.look.times[0].low], f = c.createRadialGradient(0, 0, 4, 0, 0, 84); f.addColorStop(0, '#ffffff'); f.addColorStop(0.3, low); f.addColorStop(0.85, top); f.addColorStop(1, 'rgba(160,120,255,.2)'); c.globalAlpha = 0.9; c.fillStyle = f; c.beginPath(); c.arc(0, 0, 82, 0, TAU); c.fill();
+          c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 4; c.lineCap = 'round'; for (let i = 0; i < 5; i++) { c.beginPath(); for (let j = 0; j < 12; j++) { const a = this.t * -3 + i * TAU / 5 + j * 0.17, d = 76 - j * 5.6; c.lineTo(Math.cos(a) * d, Math.sin(a) * d); } c.stroke(); } c.globalAlpha = 1;
+        }
+        c.rotate(this.t * 0.5); art.sprite(c, 'portal');
+      }, 0);
+      if (front && g.tag) this.tag(g.x, g.y - 128 * g.s + Math.sin(this.t * 7) * 6, g.tag, '#ffe066', 30);
+    }
+  }
+
+  /** Pizzahütten und die Tasche am Rand. */
+  pizzaHuts(game, cx, vw) {
+    const h = game.pizza?.here, c = this.c, w = game.world; if (!h || game.hidden || !art.images.reise) return;
+    const target = game.pizza.target;
+    for (const o of h.huts) {
+      if (o.x < cx - 200 || o.x > cx + vw + 200) continue;
+      const low = Math.max(o.y, w.groundAt(o.x + 78) ?? o.y), hop = o.fed && o.fed < 1.6 ? Math.abs(Math.sin(o.fed * 9)) * 0.06 * (1.6 - o.fed) : 0;
+      this.at(o.x, low + 4, () => art.sprite(c, `pizza-${game.map}`, 1 - hop * 0.6, 1 + hop));
+      if (o === target) this.tag(o.x + 10, low - 205 + Math.sin(this.t * 9) * 7, '▼', '#ffe066', 38); else if (o.fed) this.tag(o.x + 10, low - 205, '♥', '#ff8fa3', 34);
+    }
+  }
+  pizzas(game) {
+    const p = game.pizza, c = this.c; if (!p || game.hidden || !art.images.reise) return;
+    if (p.here && !p.here.on) { const b = p.here.bag; this.at(b.x, b.y - 8 - Math.abs(Math.sin(this.t * 4)) * 12, () => art.sprite(c, 'ranzen'), Math.sin(this.t * 4) * 0.08); this.tag(b.x, b.y - 96 + Math.sin(this.t * 8) * 6, '▼', '#ffe066', 30); }
+    for (const s of p.shots) { const f = clamp(s.t / s.time, 0, 1); this.at(s.from.x + (s.to.x - s.from.x) * f, s.from.y + (s.to.y - s.from.y) * f - Math.sin(f * Math.PI) * 70, () => art.sprite(c, 'pizza'), f * 9); }
+  }
 
   /** Heißluftballons: Der Nullpunkt der Bilder ist die Kuppe, auf der man federt. */
   balloons(b, cx, vw) {
@@ -1018,7 +1104,7 @@ export class Renderer {
     this.squash = Math.max(0, this.squash - dt * 3.2);
     this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
     const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', fly = r.mount === 'glider', big = ['yeti', 'snowmobile', 'racer'].includes(r.mount);
-    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host === game.surfer ? game.surfer.here?.flip > 0 ? 'grab' : 'surf' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
     const stunt = r.stunt && !r.mount ? { id: r.stunt.id, phase: clamp(1 - r.stunt.left / r.stunt.time, 0, 1) } : null;
     // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
     const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};
@@ -1181,13 +1267,13 @@ export class Renderer {
     if (ax < cx - 330) return;
     const gy = x => w.groundAt(x) ?? (w.gapAt(x)?.y0 ?? 0);
     // Die Front lehnt nach hinten: jede höhere Reihe liegt weiter zurück.
-    const base = gy(ax), rows = clamp(Math.ceil((base - cy) / 74) + 1, 3, 9), back = row => ax - 150 - row * 34;
+    const base = gy(ax), full = clamp(Math.ceil((base - cy) / 74) + 1, 3, 9), crest = this.crest = clamp((this.crest ?? 0) + (game.surfer?.here ? dt * 2.4 : -dt * 1.5), 0, 1), rows = Math.round(lerp(full, 3, crest)), ceiling = lerp(cy - 60, Math.max(cy - 60, base - 118), crest), back = row => ax - 150 - row * 34;
     const { mass, spray } = this.look;
-    c.fillStyle = mass ?? this.snow; c.beginPath(); c.moveTo(back(rows), cy - 60); c.lineTo(cx - 60, cy - 60);
+    c.fillStyle = mass ?? this.snow; c.beginPath(); c.moveTo(back(rows), ceiling); for (let x = back(rows); crest > 0.01 && x > cx - 60; x -= 60) c.lineTo(x, ceiling + (gy(x) - base) * crest); c.lineTo(cx - 60, ceiling + (gy(cx - 60) - base) * crest);
     for (let x = cx - 60; x < ax - 150; x += 24) c.lineTo(x, gy(x) + 14);
     c.lineTo(ax - 150, gy(ax - 150) + 14); c.fill();
     for (let row = rows - 1; row >= 0; row--) {
-      for (let col = 2; col >= 0; col--) {
+      for (let col = crest > 0.01 ? 6 : 2; col >= 0; col--) {
         const i = row * 3 + col, x = back(row) - col * 120 + 50 + Math.sin(t * 3.1 + i * 2.3) * 14;
         if (x < cx - 220) continue;
         const y = Math.min(gy(x), base + 80) - row * 74 + 18 + Math.sin(t * 4.2 + i * 1.9) * 12, s = 0.95 + hash(i + 3) * 0.35 + Math.sin(t * 5 + i) * 0.04;

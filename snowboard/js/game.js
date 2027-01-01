@@ -12,6 +12,10 @@ import { Gondel } from './gondel.js';
 import { Ballons } from './ballon.js';
 import { Taxi } from './taxi.js';
 import { Ufo } from './ufo.js';
+import { Surf } from './surf.js';
+import { Wal } from './wal.js';
+import { Portal } from './portal.js';
+import { Pizza } from './pizza.js';
 
 export const UNITS_PER_M = 25;
 const G = 1300;
@@ -130,6 +134,7 @@ export class Game {
     this.raupe = gang && !free ? new Raupe(this, dice(seed ^ 0xBA66)) : null; // die wilde Pistenraupe
     this.sturm = gang && !free ? new Sturm(this) : null; this.gondel = gang && !free ? new Gondel(this) : null; this.ufo = gang && !free ? new Ufo(this, dice(seed ^ 0x0F0)) : null; this.ballons = gang && !free ? new Ballons(this) : null;
     this.taxi = free ? null : new Taxi(this, dice(seed ^ 0x7A1)); this.streak = 0; this.fever = false; // Tier-Taxi; perfekte Landungen in Folge und der Punkterausch danach
+    this.surfer = gang && !free ? new Surf(this) : null; this.wal = gang && !free ? new Wal(this) : null; this.portal = gang && !free ? new Portal(this) : null; this.pizza = gang && !free ? new Pizza(this) : null;
     this.host = null; // was den Fahrer im Zustand 'roof' gerade trägt: Raupe, Wirbelsturm, Gondel oder Ufo
     this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? { air: FREE.air } : mapOf(map).course.feel) }; // Fahrgefühl der Map
     this.mods = { ...NO_MODS, ...board };
@@ -162,7 +167,7 @@ export class Game {
     this.shots = []; // fliegende Raketen des Rocket Launchers
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
-      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, raupen: 0, storms: 0, swings: 0, ufos: 0, balloons: 0, guests: 0, splats: 0, geysers: 0, stars: 0, fevers: 0, gems: 0, combos: 0, loops: 0,
+      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, raupen: 0, storms: 0, swings: 0, ufos: 0, balloons: 0, guests: 0, surfs: 0, whales: 0, portals: 0, pizzas: 0, splats: 0, geysers: 0, stars: 0, fevers: 0, gems: 0, combos: 0, loops: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, secrets: 0,
     };
     this.cleanStart = 0;
@@ -198,6 +203,7 @@ export class Game {
     }
     if (r.state === 'roof') return this.host.push();
     if (r.state === 'loop') { if (!r.loop.star && Math.abs(r.turn - Math.PI) < 0.62) { r.loop.star = true; this.stats.coins += 3; this.emit('loopStar'); } return; }
+    if (r.state === 'ground' && this.surfer?.open) return this.surfer.take(); // dicht vor der Lawine: hinauf auf ihren Kamm
     this.grip = { angle: r.angle, rot: r.rot, at: this.time };
     if (r.state === 'grind' && !r.mount && (r.stunt || this.tricks.includes('schiene'))) this.wait = RAIL_WAIT;
     else if (r.state === 'ground' && this.onKicker()) this.onKicker().tap = true; // die Schanze wirft selbst, nie zu früh
@@ -317,24 +323,36 @@ export class Game {
 
   /** Hinein in den geheimen Ort der Map. Die Lawine wartet draußen. */
   enterSecret(kind) {
-    const r = this.rider, outer = this.world, cave = new Cave(r.x, Math.round(r.x));
+    this.goInside(kind, new Cave(this.rider.x, Math.round(this.rider.x))); this.stats.secrets++;
+    this.emit('secret', { kind });
+  }
+
+  /** Hinein in eine andere Welt; die Strecke draußen bleibt stehen. */
+  goInside(kind, cave) {
+    const r = this.rider, outer = this.world;
     r.done.push(...(r.stunt ? [r.stunt.id] : [])); r.stunt = null; this.settle();
     if (r.mount === 'glider') r.mount = null;
     this.hidden = { kind, outer, lead: clamp(r.x - this.avalanche.x, 700, 1000) };
     this.world = cave; this.shots = [];
     this.drop(cave.groundAt(r.x) - 230, clamp(r.vx, 480, 620));
-    this.stats.secrets++;
-    this.emit('secret', { kind });
+  }
+
+  /** Name und Fahrgefühl der Map, auf der man gerade fährt. */
+  setPlace(map) { this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...mapOf(map).course.feel }; }
+
+  /** Eine gute Stelle ab x für die Rückkehr auf die Piste: ohne Fels, Abgrund und Kanten. */
+  clearing(outer, x) {
+    const clear = () => { outer.ensure(x + 2400); return outer.groundAt(x) != null && !outer.gaps.some(g => g.x1 > x - 200 && g.x0 < x + 1100) && !outer.rocks.some(k => k.x > x - 50 && k.x < x + 700) && !outer.rails.some(k => k.x1 > x - 50 && k.x0 < x + 300) && !outer.decks.some(d => d.x1 > x - 200 && d.x0 < x + 1100) && !outer.plunges.some(p => p.x > x - 200 && p.x < x + 1100); };
+    const smooth = () => clear() && outer.slopeAt(x) > 0.12 && outer.slopeAt(x) < 0.46 && !outer.hangs.some(h => h.x1 > x - 200 && h.x0 < x + 700) && !outer.banks.some(b => b.x1 > x - 200 && b.x0 < x + 700) && outer.groundAt(x - 260) != null && Math.abs(outer.slopeAt(x - 120) - outer.slopeAt(x + 120)) < 0.3 && !outer.towers.some(t => t.x1 > x - 300 && t.x0 < x + 500) && !outer.loops.some(l => Math.abs(l.x - x) < 700) && !outer.huts.some(h => Math.abs(h.x - x) < 400);
+    while (!smooth()) x += 60;
+    for (const g of outer.gaps) if (g.x1 < x) g.counted = true; // nicht selbst übersprungen
+    return x;
   }
 
   /** Zurück auf die Piste, an eine Stelle ohne Fels und Abgrund. */
   leaveSecret() {
     const r = this.rider, { outer, lead, kind } = this.hidden;
-    let x = r.x;
-    const clear = () => { outer.ensure(x + 2400); return outer.groundAt(x) != null && !outer.gaps.some(g => g.x1 > x - 200 && g.x0 < x + 1100) && !outer.rocks.some(k => k.x > x - 50 && k.x < x + 700) && !outer.rails.some(k => k.x1 > x - 50 && k.x0 < x + 300) && !outer.decks.some(d => d.x1 > x - 200 && d.x0 < x + 1100) && !outer.plunges.some(p => p.x > x - 200 && p.x < x + 1100); };
-    const smooth = () => clear() && outer.slopeAt(x) > 0.12 && outer.slopeAt(x) < 0.46 && !outer.hangs.some(h => h.x1 > x - 200 && h.x0 < x + 700) && !outer.banks.some(b => b.x1 > x - 200 && b.x0 < x + 700) && outer.groundAt(x - 260) != null && Math.abs(outer.slopeAt(x - 120) - outer.slopeAt(x + 120)) < 0.3 && !outer.towers.some(t => t.x1 > x - 300 && t.x0 < x + 500) && !outer.loops.some(l => Math.abs(l.x - x) < 700) && !outer.huts.some(h => Math.abs(h.x - x) < 400);
-    while (!smooth()) x += 60;
-    for (const g of outer.gaps) if (g.x1 < x) g.counted = true; // nicht selbst übersprungen
+    const x = this.clearing(outer, r.x);
     this.hidden = null; this.world = outer; r.x = x - TUNNEL;
     // Draußen steht das Gegenstück zum Tor: Man fährt einfach aus ihm heraus auf die Piste
     outer.mouths.push({ x, y: outer.groundAt(x), kind }); outer.decor = outer.decor.filter(d => Math.abs(d.x - x) > 190); outer.mounts = outer.mounts.filter(m => Math.abs(m.x - x) > 260);
@@ -351,6 +369,8 @@ export class Game {
 
   stepSecrets() {
     const r = this.rider;
+    if (this.hidden?.kind === 'portal') { if (r.x > this.world.exit) this.portal.leave(); return; }
+    if (this.hidden?.kind === 'wal' && r.x > this.world.exit - 20) return this.wal.blow();
     if (this.hidden) { // kurz vor dem Tor geht es für jeden hinunter auf den Boden, damit man hineinfährt
       const w = this.world, near = w.exit - r.x; if (near < 520 && r.state === 'air') { r.stunt = null; r.vy += 2600 / 120; if (near < 120) r.y = Math.max(r.y, w.groundAt(r.x) - 70); }
       if (near < -TUNNEL) this.leaveSecret(); return;
@@ -860,7 +880,7 @@ export class Game {
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
-    if (!this.over) { this.gang?.step(dt); this.raupe?.step(dt); this.sturm?.step(dt); this.gondel?.step(dt); this.ufo?.step(dt); this.ballons?.step(dt); this.taxi?.step(); if (r.saucer && r.mount !== 'glider') r.saucer = false; }
+    if (!this.over) { this.gang?.step(dt); this.raupe?.step(dt); this.sturm?.step(dt); this.gondel?.step(dt); this.ufo?.step(dt); this.ballons?.step(dt); this.taxi?.step(); this.surfer?.step(); this.wal?.step(dt); this.portal?.step(dt); this.pizza?.step(dt); if (r.saucer && r.mount !== 'glider') r.saucer = false; }
     if (this.double) { this.stats.coins += this.stats.coins - this.counted; this.counted = this.stats.coins; } // Münz-Verdoppler
     if (!this.over) this.stepAvalanche(dt);
 
@@ -1347,13 +1367,14 @@ export class Game {
       if (this.time > this.free.time && (r.state === 'ground' || r.state === 'crash' || this.time > this.free.time + OVERTIME)) this.end('time');
       return;
     }
+    if (this.surfer?.here) return; // er reitet auf ihr
     if (this.hidden) { a.speed = 0; a.x = r.x - this.hidden.lead; return; }
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
     a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : this.active?.kind === 'glut' ? MELT.slow : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
     if ([...(this.world.hangs ?? []), ...(this.world.banks ?? [])].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
     // In den Revieren der Überraschungen hat man anderes zu tun: Dort rollt sie gemächlich. Treffer kosten trotzdem Vorsprung.
-    const w = this.world; if ((this.gang?.here && !this.gang.here.fled) || [w.gangs, w.raupen, w.storms, w.swings, w.ufos, w.balloons].some(l => l?.some(z => r.x > z.x0 - 300 && r.x < z.x1 + 700))) { a.speed = Math.min(a.speed, CALM); this.slack = Math.max(this.slack, 1700); } // der Vorsprung daraus schmilzt danach nur langsam
+    const w = this.world; if ((this.gang?.here && !this.gang.here.fled) || [w.gangs, w.raupen, w.storms, w.swings, w.ufos, w.balloons, w.pizzas, w.portals, w.whales].some(l => l?.some(z => r.x > z.x0 - 300 && r.x < z.x1 + 700))) { a.speed = Math.min(a.speed, CALM); this.slack = Math.max(this.slack, 1700); } // der Vorsprung daraus schmilzt danach nur langsam
     a.x += a.speed * dt;
     if (r.plunge) a.x = Math.min(a.x, r.x - 700);
     if (r.state === 'roof' || this.raupe?.here?.phase === 'ramp') a.x = Math.min(a.x, r.x - 480);
