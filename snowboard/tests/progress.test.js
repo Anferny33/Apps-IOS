@@ -233,3 +233,10 @@ test('Glücksticket: bringt im Schnitt etwas mehr als es kostet, wird verbraucht
   assert.deepEqual([redeem(s, { coins: 35 }).coins, redeem(s, { coins: 35 }).items.glueck], [135, 0]);
   assert.equal(redeem(s, { item: 'pfeife' }).items.pfeife, 1); assert.equal(redeem(s, { item: 'helm' }).coins, 135); assert.equal(redeem({ ...s, items: {} }, { coins: 35 }).coins, 100);
 });
+
+test('Entwickler-Modus: Items und Stufen kosten nichts, im echten Spielstand schon', () => {
+  const m = mem(), t = unlockAll(loadSave(m, TEST_KEY)), real = loadSave(m); assert.equal(t.coins, 0);
+  for (const i of ITEMS) { const s = buyItem(t, i.id); assert.equal(stockOf(s, i.id), 1, i.id); assert.equal(s.coins, 0); assert.equal(buyItem(real, i.id), real); }
+  for (const h of HEROES) { let s = t; while (levelPrice(s, h.id) !== null) { assert.equal(levelPrice(s, h.id), 0); s = levelUp(s, h.id); } assert.ok(levelOf(s, h.id) > 1); assert.equal(s.coins, 0); }
+  assert.equal(levelUp(real, HEROES[0].id), real); writeSave(m, t, TEST_KEY); assert.ok(!loadSave(m).free && !loadSave(m, TEST_KEY).free, 'gilt nur, solange der Modus an ist');
+});

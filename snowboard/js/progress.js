@@ -157,8 +157,8 @@ export function finishFree(save, stats, score, timed) {
 
 export function buyBoard(save, id) {
   const b = BOARDS.find(x => x.id === id);
-  if (!b || save.owned.includes(id) || save.coins < b.price) return save;
-  return { ...save, coins: save.coins - b.price, owned: [...save.owned, id], board: id };
+  if (!b || save.owned.includes(id) || save.coins < costOf(save, b.price)) return save;
+  return { ...save, coins: save.coins - costOf(save, b.price), owned: [...save.owned, id], board: id };
 }
 
 export function selectBoard(save, id) {
@@ -167,8 +167,8 @@ export function selectBoard(save, id) {
 
 export function buyHero(save, id) {
   const h = HEROES.find(x => x.id === id);
-  if (!h || save.heroes.includes(id) || save.coins < h.price) return save;
-  return { ...save, coins: save.coins - h.price, heroes: [...save.heroes, id], hero: id };
+  if (!h || save.heroes.includes(id) || save.coins < costOf(save, h.price)) return save;
+  return { ...save, coins: save.coins - costOf(save, h.price), heroes: [...save.heroes, id], hero: id };
 }
 
 export function selectHero(save, id) {
@@ -177,8 +177,8 @@ export function selectHero(save, id) {
 
 export function buyMap(save, id) {
   const m = MAPS.find(x => x.id === id);
-  if (!m || save.maps.includes(id) || save.coins < m.price) return save;
-  return { ...save, coins: save.coins - m.price, maps: [...save.maps, id], map: id };
+  if (!m || save.maps.includes(id) || save.coins < costOf(save, m.price)) return save;
+  return { ...save, coins: save.coins - costOf(save, m.price), maps: [...save.maps, id], map: id };
 }
 
 export function selectMap(save, id) {
@@ -193,14 +193,14 @@ export function findSecret(save, kind) {
 
 export function buyTrick(save, id) {
   const t = TRICKS.find(x => x.id === id);
-  if (!t || save.tricks.includes(id) || save.coins < t.price || (t.twice && !save.tricks.includes(t.twice))) return save; // erst den einfachen, dann den großen Trick
-  return { ...save, coins: save.coins - t.price, tricks: [...save.tricks, id] };
+  if (!t || save.tricks.includes(id) || save.coins < costOf(save, t.price) || (t.twice && !save.tricks.includes(t.twice))) return save; // erst den einfachen, dann den großen Trick
+  return { ...save, coins: save.coins - costOf(save, t.price), tricks: [...save.tricks, id] };
 }
 
 export function buyPet(save, id) {
   const p = PETS.find(x => x.id === id);
-  if (!p || save.pets.includes(id) || save.coins < p.price) return save;
-  return { ...save, coins: save.coins - p.price, pets: [...save.pets, id], pet: id };
+  if (!p || save.pets.includes(id) || save.coins < costOf(save, p.price)) return save;
+  return { ...save, coins: save.coins - costOf(save, p.price), pets: [...save.pets, id], pet: id };
 }
 
 /** Mitnehmen; noch einmal gewählt bleibt er zu Hause. */
@@ -211,8 +211,8 @@ export function selectPet(save, id) {
 export const stockOf = (save, id) => save.items[id] ?? 0;
 export function buyItem(save, id) {
   const i = ITEMS.find(x => x.id === id);
-  if (!i || stockOf(save, id) >= ITEM_MAX || save.coins < i.price) return save;
-  return { ...save, coins: save.coins - i.price, items: { ...save.items, [id]: stockOf(save, id) + 1 } };
+  if (!i || stockOf(save, id) >= ITEM_MAX || save.coins < costOf(save, i.price)) return save;
+  return { ...save, coins: save.coins - costOf(save, i.price), items: { ...save.items, [id]: stockOf(save, id) + 1 } };
 }
 /** Glücksticket einlösen: der Gewinn aus draw() kommt dazu, bei vollem Vorrat gibt es Münzen dafür. */
 export function redeem(save, prize) {
@@ -227,7 +227,7 @@ export function useItem(save, id) {
 
 export const levelOf = (save, hero) => save.levels[hero] ?? 1;
 /** Preis der nächsten Stufe, null bei der höchsten. */
-export const levelPrice = (save, hero) => LEVELS[levelOf(save, hero) - 1] ?? null;
+export const levelPrice = (save, hero) => { const p = LEVELS[levelOf(save, hero) - 1]; return p === undefined ? null : costOf(save, p); };
 
 export function levelUp(save, hero) {
   const price = levelPrice(save, hero);
@@ -247,11 +247,14 @@ export function putOn(save, hero, slot, id) {
 /** Kaufen und gleich anziehen. Danach passt es allen Figuren. */
 export function buyWear(save, hero, id) {
   const w = wearOf(id);
-  if (!w || save.wear.includes(id) || !save.heroes.includes(hero) || save.coins < w.price) return save;
-  return putOn({ ...save, coins: save.coins - w.price, wear: [...save.wear, id] }, hero, w.slot, id);
+  if (!w || save.wear.includes(id) || !save.heroes.includes(hero) || save.coins < costOf(save, w.price)) return save;
+  return putOn({ ...save, coins: save.coins - costOf(save, w.price), wear: [...save.wear, id] }, hero, w.slot, id);
 }
 
-/** Testmodus: alles, was man freischalten kann. Neue Inhalte aus den Listen sind automatisch dabei. */
+/** Was etwas wirklich kostet: im Entwickler-Modus nichts. */
+export const costOf = (save, price) => save.free ? 0 : price;
+
+/** Entwickler-Modus: alles, was man freischalten kann, und jeder Kauf ist gratis. Neue Inhalte aus den Listen sind automatisch dabei. */
 export function unlockAll(save) {
-  return { ...save, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id), wear: WEAR.map(w => w.id), tricks: TRICKS.map(t => t.id), pets: PETS.map(p => p.id) };
+  return { ...save, free: true, owned: BOARDS.map(b => b.id), heroes: HEROES.map(h => h.id), maps: MAPS.map(m => m.id), wear: WEAR.map(w => w.id), tricks: TRICKS.map(t => t.id), pets: PETS.map(p => p.id) };
 }

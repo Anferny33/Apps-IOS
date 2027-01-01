@@ -12,7 +12,7 @@ import { MAPS, PARK, mapOf } from './maps.js';
 import { Pace } from './pace.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
-import { BOARDS, loadSave, writeSave, deedDone, freeHero, missionProgress, missionText, finishRun, buyItem, useItem, redeem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
+import { BOARDS, loadSave, writeSave, deedDone, freeHero, missionProgress, missionText, finishRun, buyItem, useItem, redeem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, costOf, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
 import { ITEMS, ITEM_MAX, draw } from './items.js';
 import { PETS } from './pets.js';
 
@@ -202,8 +202,8 @@ function renderShop() {
     else if (own && tab === 'tricks') { btn.textContent = 'Gelernt'; btn.className = 'own'; btn.disabled = true; }
     else if (own) { btn.textContent = on ? 'Ausgewählt' : 'Auswählen'; btn.className = 'own'; btn.disabled = on; if (on && tab === 'pets') { btn.textContent = 'Fährt mit'; btn.disabled = false; btn.setAttribute('aria-label', `${b.name} zu Hause lassen`); } }
     else {
-      const c = document.createElement('span'); c.className = 'coin'; btn.append(c, num(b.price)); btn.disabled = save.coins < b.price;
-      btn.setAttribute('aria-label', `${b.name} für ${b.price} Münzen kaufen`);
+      btn.append(...tagged(b.price)); btn.disabled = save.coins < costOf(save, b.price);
+      btn.setAttribute('aria-label', `${b.name} ${save.free ? 'gratis nehmen' : `für ${b.price} Münzen kaufen`}`);
       if (b.twice && !save.tricks.includes(b.twice)) { btn.textContent = `Erst ${trickOf(b.twice).name} lernen`; btn.disabled = true; btn.removeAttribute('aria-label'); btn.classList.add('need'); }
     }
     if (tab === 'items') { const n = stockOf(save, b.id), s = document.createElement('b'); s.className = 'stock'; s.textContent = `${n} dabei`; s.classList.toggle('none', !n); deck.append(s); if (n >= ITEM_MAX) { btn.textContent = 'Vorrat voll'; btn.disabled = true; } }
@@ -261,7 +261,9 @@ function collect(e, before) {
 // ---- Seite einer Figur: Stufe und Kleidung ----
 
 const dress = { hero: HEROES[0].id, slot: 'hat', trial: null }; // trial: anprobiert, aber nicht gekauft
-const priced = (btn, text, price) => { const c = document.createElement('span'); c.className = 'coin'; btn.replaceChildren(text, c, num(price)); btn.disabled = save.coins < price; };
+/** Preisschild: Münze und Zahl, im Entwickler-Modus „Gratis“. */
+const tagged = price => { if (!costOf(save, price)) return ['Gratis']; const c = document.createElement('span'); c.className = 'coin'; return [c, num(price)]; };
+const priced = (btn, text, price) => { btn.replaceChildren(text, ...tagged(price)); if (!costOf(save, price)) btn.replaceChildren(`${text}: gratis`); btn.disabled = save.coins < costOf(save, price); };
 function openDress(id) { Object.assign(dress, { hero: id, slot: 'hat', trial: null }); sound.play({ type: 'ui' }); renderDress(); show('hero'); }
 
 /** Bild auf der Kachel: das Teil allein, bei „Original“ das, was die Figur von Haus aus trägt. */
@@ -285,7 +287,7 @@ function renderDress() {
   $('levelDots').replaceChildren(...Array.from({ length: LEVELS.length + 1 }, (_, i) => { const d = document.createElement('i'); d.classList.toggle('on', i < level); return d; }));
   $('levelText').textContent = price === null ? `${power.name} wirkt ${sec(level)} s, mehr geht nicht.` : `${power.name}: ${sec(level)} s → ${sec(level + 1)} s, lädt schneller`;
   const up = $('levelUp'); up.hidden = price === null;
-  if (price !== null) { priced(up, 'Aufleveln', price); up.setAttribute('aria-label', `Auf Stufe ${level + 1} für ${price} Münzen`); }
+  if (price !== null) { priced(up, 'Aufleveln', price); up.setAttribute('aria-label', `Auf Stufe ${level + 1} ${save.free ? 'gratis' : `für ${price} Münzen`}`); }
 
   $('slots').replaceChildren(...SLOTS.map(s => { const b = document.createElement('button'); b.textContent = s.name; b.setAttribute('aria-pressed', s.id === dress.slot); b.onclick = () => { dress.slot = s.id; dress.trial = null; sound.play({ type: 'ui' }); renderDress(); $('tiles').scrollLeft = 0; }; return b; }));
   $('tiles').replaceChildren(...[null, ...WEAR.filter(w => w.slot === dress.slot)].map(w => {
@@ -293,7 +295,7 @@ function renderDress() {
     name.textContent = w ? w.name : 'Original'; b.className = `tile${on ? ' on' : ''}`; b.setAttribute('aria-pressed', on);
     if (!own && w.album) { b.classList.add('locked'); name.textContent = '???'; tag.textContent = 'Album'; b.append(wearPicture(h, dress.slot, w), name, tag); b.onclick = () => { sound.play({ type: 'ui' }); toast(`Belohnung für die volle Seite „${pageOf(w.album).name}“ im Sammelalbum`); setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 2800); }; return b; }
     if (!own && w.found) { b.classList.add('locked'); name.textContent = '???'; tag.textContent = 'geheim'; b.append(wearPicture(h, dress.slot, w), name, tag); b.onclick = () => { sound.play({ type: 'ui' }); toast(`Versteckt auf der Map ${mapOf(w.found).name}`); setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 2500); }; return b; }
-    if (own) tag.textContent = worn === (w?.id ?? null) ? 'angezogen' : 'gehört dir'; else { const c = document.createElement('span'); c.className = 'coin'; tag.append(c, num(w.price)); }
+    if (own) tag.textContent = worn === (w?.id ?? null) ? 'angezogen' : 'gehört dir'; else { tag.append(...tagged(w.price)); }
     b.append(wearPicture(h, dress.slot, w), name, tag);
     b.onclick = () => {
       dress.trial = own ? null : w.id;
@@ -306,7 +308,7 @@ function renderDress() {
   const deal = $('deal'), active = save.hero === h.id;
   deal.className = trial ? '' : 'own';
   if (trial) {
-    priced(deal, 'Kaufen', trial.price); deal.setAttribute('aria-label', `${trial.name} für ${trial.price} Münzen kaufen`);
+    priced(deal, 'Kaufen', trial.price); deal.setAttribute('aria-label', `${trial.name} ${save.free ? 'gratis nehmen' : `für ${trial.price} Münzen kaufen`}`);
     if (deal.disabled) deal.textContent = `Es fehlen ${num(trial.price - save.coins)} Münzen`;
   } else { deal.textContent = active ? 'Aktive Figur' : 'Figur wählen'; deal.disabled = active; deal.removeAttribute('aria-label'); }
 }
