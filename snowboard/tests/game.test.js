@@ -457,7 +457,9 @@ test('Rakete und Gleitschirm ziehen Münzen an', () => {
   }
 });
 
-test('Eisbrücke bremst die Lawine', () => {
+test('Eiszauber: Die Lawine steht still, Felsen werden zu Münzen, danach liegt sie weit zurück', () => {
+  const f = hero('eis', { rocks: [700, 900, 1100].map(x => ({ x, y: x * 0.32, size: 1, hit: false })) }); run(f, 0.4); f.avalanche.x = f.rider.x - 300; f.usePower(); run(f, 0.1); const at = f.avalanche.x; const ev = run(f, 2.5); assert.ok(f.avalanche.x - at < 5); assert.ok(f.world.rocks.every(k => k.hit) && has(ev, 'frost') && !has(ev, 'crash')); assert.ok(f.rider.speed > 700, `${f.rider.speed}`);
+  f.avalanche.x = f.rider.x - 200; const end = run(f, 6); assert.ok(has(end, 'thaw') && f.rider.x - f.avalanche.x > 1000);
   const a = hero('eis'), b = hero('eis'); a.usePower(); for (const g of [a, b]) { g.stats.distance = 1000; g.avalanche.x = -300; g.rider.x = 0; run(g, 0.5); }
   assert.ok(a.avalanche.speed < b.avalanche.speed * 0.9);
 });

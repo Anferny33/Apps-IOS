@@ -90,7 +90,7 @@ for look, sheet, neck, sole in (('ice-', 'ice', (372, 470), 1084), ('kid-', 'yet
         d = sheets[sheet + n].copy()
         d[..., :3] *= np.array([0.8, 0.78, 0.86], np.float32)
         sheets[sheet + n + '2'] = d
-    add(look + 'head', sheet, {'ice': (119, 53, 544, 517), 'yetikid': (153, 89, 528, 518),
+    if look != 'ice-': add(look + 'head', sheet, {'ice': (119, 53, 544, 517), 'yetikid': (153, 89, 528, 518),
                                'oma': (129, 82, 532, 511), 'astro': (135, 65, 547, 518), 'spreng': (136, 74, 514, 528)}[sheet], 21.8 * Q, neck)
     add(look + 'torso', sheet, (849, 100, 1197, 513), B * Q, q(1365, 640), neck=q(1372, 205), rear=q(1205, 335), front=q(1530, 310))
     for k in ('', '2'):

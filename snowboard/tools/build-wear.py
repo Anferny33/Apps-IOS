@@ -1,6 +1,6 @@
 """Baut assets/wear.webp und js/wear-atlas.js: Kleidung und Köpfe ohne Mütze oder Brille.
 
-python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, k_hinten, k_hintenbar, k_cool, k_coolbar, hats, hats2, hats3, hats4, hats5, schal1, schal2, gogs, gogs2, jack, jack2 als .png
+python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, k_hinten, k_hintenbar, k_cool, k_coolbar, ice, hats, hats2, hats3, hats4, hats5, schal1, schal2, gogs, gogs2, jack, jack2 als .png
 Köpfe: gleiches Raster wie die Vorlage (3 x 2 Zellen), Nullpunkt ist der Hals wie bei den Köpfen in build-art.py.
 Mützen: Nullpunkt ist die Mitte des vorderen Rands, `-back` liegt hinter dem Kopf. Brillen: Nullpunkt zwischen den Augen.
 Wie sie auf jedem Kopf sitzen, steht in FIT in js/wear.js.
@@ -8,6 +8,7 @@ Wie sie auf jedem Kopf sitzen, steht in FIT in js/wear.js.
 import json, sys
 from pathlib import Path
 import numpy as np
+from blond import blond
 from PIL import Image, ImageDraw
 
 SRC, OUT, PX = Path(sys.argv[1]), Path(__file__).resolve().parent.parent, 4
@@ -36,8 +37,10 @@ def cut(a, poly):
 
 # ---- Köpfe: 41,6 Bildpunkte je Einheit ----
 U, LOOKS = 41.6, ['', 'ice-', 'kid-', 'oma-', 'astro-', 'spreng-']
+def heads(n): a = load(n); a[:1664, 1664:3328] = blond(a[:1664, 1664:3328]); return a  # zweite Zelle: die Eisprinzessin
+ice = load('ice'); ice[:560, :600] = blond(ice[:560, :600]); add('ice-head', ice, (119, 53, 544, 517), 21.8 * 2048 / 2720, (372, 470))
 for sheet, kind in (('k_bare', 'bare'), ('k_hat', 'plain'), ('k_gog', 'eyes')):
-    a = load(sheet)
+    a = heads(sheet)
     for i, look in enumerate(LOOKS):
         if (look, kind) in (('astro-', 'plain'), ('astro-', 'eyes'), ('spreng-', 'eyes')): continue
         cx, cy = i % 3 * 1664, i // 3 * 1664; cell = a[cy:cy + 1664, cx:cx + 1664]
@@ -48,7 +51,7 @@ for sheet, kind in (('k_bare', 'bare'), ('k_hat', 'plain'), ('k_gog', 'eyes')):
 
 # von hinten, für Drehungen: rear mit der eigenen Kopfbedeckung, rearbare ohne; cool und coolbare grinsen in die Kamera
 for sheet, kind in (('k_hinten', 'rear'), ('k_hintenbar', 'rearbare'), ('k_cool', 'cool'), ('k_coolbar', 'coolbare')):
-    a = load(sheet)
+    a = heads(sheet)
     for i, look in enumerate(LOOKS):
         cx, cy = i % 3 * 1664, i // 3 * 1664; cell = a[cy:cy + 1664, cx:cx + 1664]
         ys, xs = np.nonzero(cell[..., 3] > 40); box = (cx + xs.min(), cy + ys.min(), cx + xs.max(), cy + ys.max())

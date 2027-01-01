@@ -22,7 +22,7 @@ function recorder() {
   });
   return { c, used };
 }
-const cuts = new Set(Object.values(ATLAS).map(s => `${s.x},${s.y},${s.w},${s.h}`));
+const cuts = new Set([...Object.values(ATLAS), WEAR_ATLAS['ice-head']].map(s => `${s.x},${s.y},${s.w},${s.h}`));
 
 test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
   const { c, used } = recorder();

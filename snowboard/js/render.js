@@ -171,6 +171,8 @@ export class Renderer {
     if (e.type === 'gondelDrop') say(e.early ? 'Losgelassen!' : 'Abgerutscht!', 'Beim Schwung nach vorn loslassen', '#ffd9d9');
     if (e.type === 'burst') { say('Bumm!', 'Die Lawine fliegt zurück', '#8df0ff'); this.shake = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 40, 60, 620, game.rider.vx * 0.8); this.puff(e.x, e.y - 20, 50, 520); }
     if (e.type === 'chime') { this.tolls.push({ age: 0 }, { age: -0.1 }); this.toll = 0.4; this.shake = Math.max(this.shake, 0.3); say('Dong!', `Multiplikator ×${e.mult}`, '#ffe066'); }
+    if (e.type === 'frost') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 16, (Math.random() - 0.3) * 360 + 120, -Math.random() * 360, 0.8, 3 + Math.random() * 5, ['#e4fbff', '#8fe6f5', '#ffffff'][i % 3], 800); }
+    if (e.type === 'thaw') { this.shake = Math.max(this.shake, 0.7); say('Klirr!', 'Die Lawine zerspringt', '#9ff0ff'); }
     if (e.type === 'melt') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10 - Math.random() * 30, (Math.random() - 0.5) * 260, -80 - Math.random() * 240, 0.5 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 500); }
     if (e.type === 'boing') { this.puff(e.x, e.y, 8, 160); this.squash = Math.max(this.squash, 0.8); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 50 + game.rider.vx * 0.5, -140 - Math.random() * 220, 0.7, 2.5 + Math.random() * 2, ['#ff6b9d', '#ffe066', '#5fd6ff', '#7dff8a'][i % 4], 420); }
     if (e.type === 'surfNear') say('Spring auf die Lawine!', 'Jetzt tippen', '#ffe066', this.texts = []);
@@ -252,7 +254,7 @@ export class Renderer {
     this.kickers(w, cx, viewW);
     this.rings(w, cx, viewW); this.on = r; this.high(w, cx, viewW);
     this.decks(w, pal, cx, viewW, cy, viewH);
-    this.updateTrails(game, dt, board.colors);
+    if (game.active?.kind === 'eis') this.rink(w, cx, viewW, game); this.updateTrails(game, dt, board.colors);
     this.roar(r, dt); this.bell(game, dt);
     if (r.plunge && !r.plunge.sky) this.clouds(r, false); this.skyClouds(w, cx, cy, viewW, viewH, false); this.hangClouds(w, cx, viewW);
     if (game.gang) this.gang(game.gang, r, dt);
@@ -1062,6 +1064,15 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
+  /** Eiszauber: Die Piste glänzt als Eisbahn, der Glanz breitet sich vom Fahrer aus. */
+  rink(w, cx, vw, game) {
+    const c = this.c, a = game.active, r = game.rider, k = Math.min(1, (a.time - a.left) * 3, a.left * 2), reach = (a.time - a.left) * 2600, x0 = Math.max(cx - 20, r.x - reach), x1 = Math.min(cx + vw + 20, r.x + reach); c.lineJoin = 'round'; c.lineCap = 'butt'; c.globalAlpha = k;
+    const line = (dy, lw, col) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); let on = false; for (let x = x0; x <= x1; x += 12) { const y = w.groundAt(x); if (y == null) { on = false; continue; } on ? c.lineTo(x, y + dy) : c.moveTo(x, y + dy); on = true; } c.stroke(); };
+    line(17, 34, 'rgba(120,215,240,.5)'); line(7, 14, 'rgba(190,243,255,.85)'); line(1, 3, '#ffffff');
+    c.fillStyle = '#fff'; for (let x = Math.floor(x0 / 46) * 46; x < x1; x += 46) { const s = Math.sin(this.t * 5 + x), y = w.groundAt(x); if (s < 0.2 || y == null) continue; const q = s * 5; c.beginPath(); c.moveTo(x, y + 12 - q * 2); c.lineTo(x + q * 0.6, y + 12); c.lineTo(x, y + 12 + q * 2); c.lineTo(x - q * 0.6, y + 12); c.fill(); }
+    c.globalAlpha = 1;
+  }
+
   /** Polarlicht-Bahn: unter der hellen Kante wehen grüne und violette Schleier. */
   polar(r, cx, vw) {
     const c = this.c, a = Math.max(r.x0, cx - 20), b = Math.min(r.x1, cx + vw + 20), t = this.t; if (b <= a) return;
@@ -1264,7 +1275,7 @@ export class Renderer {
   avalanche(game, cx, cy, vh, dt) {
     // Wird sie zurückgeworfen, rollt die Front sichtbar zurück statt zu springen.
     const real = game.avalanche.x, ax = this.front = this.front == null || real > this.front ? real : Math.max(real, this.front - 1500 * dt);
-    const c = this.c, w = game.surface, t = this.t;
+    const c = this.c, w = game.surface, frozen = game.active?.kind === 'eis', t = this.still = frozen ? this.still ?? this.t : this.t;
     if (ax < cx - 330) return;
     const gy = x => w.groundAt(x) ?? (w.gapAt(x)?.y0 ?? 0);
     // Die Front lehnt nach hinten: jede höhere Reihe liegt weiter zurück.
@@ -1281,6 +1292,7 @@ export class Renderer {
         this.at(x, y, () => art.sprite(c, `puff${i % 4}`, s), Math.sin(t * 2.4 + i * 1.3) * 0.09);
       }
     }
+    if (frozen) { c.globalAlpha = 0.95; for (let i = 0; i < 4; i++) { const x = ax - 30 - i * 74; this.at(x, gy(x) + 12 - (i % 2) * 40 - i * 16, () => art.sprite(c, 'crystals', 1.5 + hash(i) * 0.8), -0.25 + hash(i + 5) * 0.5); } c.globalAlpha = 1; return; } // erstarrt
     if (dt && Math.random() < 0.8) this.add(ax + 40, gy(ax + 40) - Math.random() * 160, 260 + Math.random() * 320, -Math.random() * 220, 0.5 + Math.random() * 0.5, (4 + Math.random() * 9) * (this.look.lava ? 0.5 : 1), spray[Math.floor(Math.random() * spray.length)], 420);
   }
 

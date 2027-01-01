@@ -21,7 +21,7 @@ export const BOARDS = [
 // look: Kürzel der gemalten Einzelteile im Bildbogen; scarf: Kennung des eigenen Schals
 export const HEROES = [
   { id: 'kind', name: 'Rotmütze', price: 0, power: 'rakete', look: '', perk: 'Raketenschub: Höchsttempo, saugt Münzen an, rammt Felsen', scarf: 'scarf-kind' },
-  { id: 'eis', name: 'Eisprinzessin', price: 500, power: 'eis', look: 'ice-', perk: 'Eisbrücke: Abgründe frieren zu, die Lawine wird langsam', scarf: 'scarf-eis' },
+  { id: 'eis', name: 'Eisprinzessin', price: 500, power: 'eis', look: 'ice-', perk: 'Eiszauber: Die Lawine erstarrt, Abgründe frieren zu, Felsen zerspringen zu Münzen', scarf: 'scarf-eis' },
   { id: 'yeti', name: 'Yeti-Kind', price: 900, power: 'bruell', look: 'kid-', perk: 'Brüller: wirft die Lawine weit zurück, sprengt Felsen', scarf: 'scarf-yeti' },
   { id: 'oma', name: 'Erfinder-Oma', price: 1300, power: 'schirm', look: 'oma-', perk: 'Gleitschirm: schwebt über alles und saugt Münzen an', scarf: 'scarf-oma' },
   { id: 'astro', name: 'Astronaut', price: 1700, power: 'mond', look: 'astro-', perk: 'Mondsprung: riesige Sprünge, Landung sprengt Felsen', scarf: 'scarf-astro' },

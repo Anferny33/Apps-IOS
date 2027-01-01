@@ -59,7 +59,7 @@ const FLY = { time: 6, speed: 720, top: 620, low: 70, climb: 300, sink: 230, fla
 /** Superkräfte der Figuren; time = Wirkdauer in Sekunden, cost = Trickpunkte (ohne Multiplikator) bis zur vollen Anzeige. */
 export const POWERS = {
   rakete: { name: 'Raketenschub', time: 3.5, cost: 1000 },
-  eis: { name: 'Eisbrücke', time: 7, cost: 1000 },
+  eis: { name: 'Eiszauber', time: 7, cost: 1000 },
   bruell: { name: 'Yeti-Brüller', time: 3, cost: 900 },
   schirm: { name: 'Gleitschirm', time: 5, cost: 1000 },
   mond: { name: 'Mondsprung', time: 6, cost: 900 },
@@ -81,11 +81,12 @@ const CLOSE = 600;        // ab hier sitzt die Lawine spürbar im Nacken
 const GLIDE = { height: 185, speed: 640 };
 const MOON_TOP = 380;     // ab hier bremst der Mondsprung den Aufstieg
 const MOON = 0.3;         // Anteil der Schwerkraft beim Mondsprung
-const CARRIES = ['rakete', 'schirm', 'mond', 'kugel', 'griff', 'duese', 'feder', 'bahn']; // tragen weiter, als man sehen kann
+const CARRIES = ['rakete', 'eis', 'schirm', 'mond', 'kugel', 'griff', 'duese', 'feder', 'bahn']; // tragen weiter, als man sehen kann
 const ROCKET = 900;
 const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const ROLL = { speed: 800, throw: 1500, blast: 800 }; // Riesenschneeball: Tempo; so weit fliegt die Lawine zurück und so weit zerspringen Felsen, wenn er platzt
 const MELT = { far: 850, pause: 0.16, coins: 4, slow: 0.5 }; // Goldglut: Reichweite, Takt, Münzen je Fels; so zäh kommt die Lawine voran
+const FROST = { speed: 790, far: 620, pause: 0.12, coins: 3, throw: 1300 }; // Eiszauber: Tempo auf dem Eis, Reichweite und Takt für Felsen, Münzen je Fels; so weit liegt die Lawine zurück, wenn ihr Eis zerspringt
 const JET = { up: 400, down: 250, top: 430, low: 75, speed: 700 }; // Raketenrucksack: Steigen beim Halten, Sinken beim Loslassen, größte und kleinste Höhe
 const LIGHTS = { speed: 790, high: 175, wave: 70, step: 20 }; // Polarlicht-Bahn: Tempo, mittlere Höhe über der Piste, Wellen, Abstand der Stützpunkte
 const BELL = { every: 0.8, far: 560, push: 150, pull: 420 }; // Kuhglocke: Takt, so weit zerspringen Felsen, so weit weicht die Lawine, so weit fliegen Münzen heran
@@ -630,11 +631,12 @@ export class Game {
   }
 
   /** Goldglut: Der nächste Fels schmilzt zu Münzen. */
-  melt() {
-    const r = this.rider, w = this.world, k = w.rocks.find(k => !k.hit && k.x > r.x + 30 && k.x < r.x + MELT.far); if (!k) return false;
+  /** Ein Fels wird zu Münzen: geschmolzen von der Goldglut oder zersprungen im Eiszauber. */
+  melt(how = MELT, name = 'melt') {
+    const r = this.rider, w = this.world, k = w.rocks.find(k => !k.hit && k.x > r.x + 30 && k.x < r.x + how.far); if (!k) return false;
     k.hit = true; this.stats.smashed++; this.gold = (this.gold ?? 0) + 1;
-    for (let i = 0; i < MELT.coins; i++) { const x = k.x + (i - (MELT.coins - 1) / 2) * 30; w.coins.push({ x, y: (w.groundAt(x) ?? k.y) - 28 - Math.sin((i + 0.5) / MELT.coins * Math.PI) * 26, taken: false }); }
-    w.coins.sort((a, b) => a.x - b.x); this.emit('melt', { x: k.x, y: k.y }); return true;
+    for (let i = 0; i < how.coins; i++) { const x = k.x + (i - (how.coins - 1) / 2) * 30; w.coins.push({ x, y: (w.groundAt(x) ?? k.y) - 28 - Math.sin((i + 0.5) / how.coins * Math.PI) * 26, taken: false }); }
+    w.coins.sort((a, b) => a.x - b.x); this.emit(name, { x: k.x, y: k.y }); return true;
   }
 
   moonJump() {
@@ -658,6 +660,11 @@ export class Game {
     }
     if (a.kind === 'glocke' && (a.next -= dt) <= 0) { a.next = BELL.every; this.chime(); }
     if (a.kind === 'bahn' && r.state === 'grind' && r.rail === a.rail) { r.speed = toward(r.speed, LIGHTS.speed, 900 * dt); a.left = Math.max(a.left, 0.05); }
+    if (a.kind === 'eis') { // alles wird zur Eisbahn, und die Lawine steht still
+      r.invuln = Math.max(r.invuln, 0.3); r.speed = Math.max(r.speed, Math.min(FROST.speed, r.speed + 700 * dt)); if (r.state === 'air' && !r.plunge) r.vx = Math.max(r.vx, Math.min(FROST.speed, r.vx + 600 * dt));
+      if ((a.next -= dt) <= 0) a.next = this.melt(FROST, 'frost') ? FROST.pause : 0.04;
+      if (a.left <= dt) { this.avalanche.x = Math.min(this.avalanche.x, r.x - FROST.throw); this.slack = Math.max(this.slack, 1900); this.emit('thaw'); }
+    }
     if (a.kind === 'glut' && (a.next -= dt) <= 0) a.next = this.melt() ? MELT.pause : 0.05;
     if (a.kind === 'feder') {
       if (r.state === 'ground' && !r.mount) { const k = this.slopeAt(r.x); r.speed = Math.max(r.speed, 540); r.vx = Math.max(r.vx, 540); this.takeOff(); r.jumped = true; r.floor = null; r.vy = Math.min(0, k * r.vx) + Math.max(0, k * r.vx) * 0.6 - SPRING.lift; this.stats.coins += SPRING.coins; this.emit('boing', { coins: SPRING.coins }); for (const o of this.world.rocks) if (!o.hit && Math.abs(o.x - r.x) < 90) this.smash(o); }
@@ -1320,7 +1327,7 @@ export class Game {
   touchObjects(dt) {
     if (this.pet) this.stepPet(dt);
     const r = this.rider, w = this.world, cy = r.y - 26;
-    const pull = { rakete: 170, schirm: 260, mond: 110, kugel: 130, glut: 150, bahn: 110, griff: 430, duese: 120, feder: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
+    const pull = { rakete: 170, eis: 150, schirm: 260, mond: 110, kugel: 130, glut: 150, bahn: 110, griff: 430, duese: 120, feder: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {
       if (c.x > r.x + 300) break;
       if (c.taken) continue;
@@ -1370,7 +1377,7 @@ export class Game {
     if (this.surfer?.here) return; // er reitet auf ihr
     if (this.hidden) { a.speed = 0; a.x = r.x - this.hidden.lead; return; }
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
-    a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : this.active?.kind === 'glut' ? MELT.slow : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
+    a.speed = this.active?.kind === 'eis' ? 0 : this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'glut' ? MELT.slow : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
     if ([...(this.world.hangs ?? []), ...(this.world.banks ?? [])].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
     // In den Revieren der Überraschungen hat man anderes zu tun: Dort rollt sie gemächlich. Treffer kosten trotzdem Vorsprung.
