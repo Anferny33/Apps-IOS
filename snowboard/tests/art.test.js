@@ -30,13 +30,13 @@ test('Jede Figur in jeder Haltung und Größe findet ihr Bild im Bogen', () => {
   for (const [i, name] of Object.keys(POSES).entries()) {
     let neck; art.rider(c, POSES[name], { board: BOARDS[i % BOARDS.length].id, seated: name === 'sit', scarf: HEROES[0].scarf, tail: (_, n) => { neck = n; } });
     assert.ok(Number.isFinite(neck.x) && Number.isFinite(neck.y), name);
-    for (const h of HEROES.filter(x => !x.secret)) art.rider(c, POSES[name], { ...h, rocket: i * 0.05 });
+    for (const h of HEROES.filter(x => !FIGUREN_ATLAS[`${x.look}head`])) art.rider(c, POSES[name], { ...h, rocket: i * 0.05 });
   }
   for (let i = 0; i < 12; i++) assert.ok(art.duck(c, i * 0.37 - 2) < 0);
   art.herd(c, 1, 0.3);
   for (let i = 0; i < 8; i++) art.glider(c, i * 0.2);
   art.rider(c, POSES.ride, { launcher: 0.5 }); art.shell(c, 0.3); art.boom(c, 0.3);
-  for (const h of HEROES.filter(x => !x.secret)) art.sprite(c, `power-${h.power}`);
+  for (const h of HEROES.filter(x => !FIGUREN_ATLAS[`${x.look}head`])) art.sprite(c, `power-${h.power}`);
   art.canopy(c, 0.5); art.sprite(c, 'moon');
   art.iceBridge(c, { x0: 0, y0: 0, x1: 200, y1: 90 }, 0.5);
   art.yeti(c, null, 1); art.snowmobile(c, 1);
@@ -111,13 +111,13 @@ test('Drehung: beginnt und endet von vorn, zeigt dazwischen den Rücken und wird
 });
 
 test('Geheime Figuren: alle Teile, jede Haltung, jede Mütze; Ballon auf jeder Map', () => {
-  const { c, used } = recorder(), own = new Set(Object.values(FIGUREN_ATLAS).map(s => `${s.x},${s.y},${s.w},${s.h}`)), secret = HEROES.filter(h => h.secret);
-  assert.equal(secret.length, 7); assert.ok(existsSync(new URL('../assets/figuren.webp', import.meta.url)));
+  const { c, used } = recorder(), own = new Set(Object.values(FIGUREN_ATLAS).map(s => `${s.x},${s.y},${s.w},${s.h}`)), secret = HEROES.filter(h => FIGUREN_ATLAS[`${h.look}head`]);
+  assert.equal(secret.length, 8); assert.ok(existsSync(new URL('../assets/figuren.webp', import.meta.url)));
   for (const h of secret) {
-    assert.ok(FIT[h.look], h.id); assert.ok(h.riddle && h.price === Infinity); assert.ok(MAPS.some(m => m.id === h.secret.map));
+    assert.ok(FIT[h.look], h.id); if (h.secret) { assert.ok(h.riddle && h.price === Infinity); assert.ok(MAPS.some(m => m.id === h.secret.map)); } else assert.ok(h.price < 5000);
     for (const pose of Object.values(POSES)) for (const hat of [undefined, 'hat-cowboy']) for (const cool of [0, 0.4]) for (const back of [false, true]) art.rider(c, pose, { look: h.look, scarf: h.scarf, outfit: { hat }, cool, back });
   }
-  for (const h of secret) { art.sprite(c, `power-${h.power}`); art.sprite(c, `${h.look}rear`); } art.sprite(c, 'schneeball'); art.sprite(c, 'glocke'); art.sprite(c, 'feder'); art.rider(c, POSES.air, { look: 'robo-', jet: { t: 1, full: true } });
+  for (const h of secret) { art.sprite(c, `power-${h.power}`); art.sprite(c, `${h.look}rear`); } art.sprite(c, 'schneeball'); art.sprite(c, 'glocke'); art.sprite(c, 'feder'); art.rider(c, POSES.air, { look: 'robo-', jet: { t: 1, full: true } }); art.rider(c, POSES.wings, { look: 'ikarus-', wings: { open: 1, beat: 0.5 } });
   const seen = new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`)); for (const k of own) assert.ok(seen.has(k), k);
   for (const { id } of MAPS) { assert.ok(BALLON_ATLAS[id].ballon.w > 100); assert.ok(existsSync(new URL(`../assets/ballon-${id}.webp`, import.meta.url))); }
 });

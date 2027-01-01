@@ -26,6 +26,7 @@ export const HEROES = [
   { id: 'oma', name: 'Erfinder-Oma', price: 1300, power: 'schirm', look: 'oma-', perk: 'Gleitschirm: schwebt über alles und saugt Münzen an', scarf: 'scarf-oma' },
   { id: 'astro', name: 'Astronaut', price: 1700, power: 'mond', look: 'astro-', perk: 'Mondsprung: riesige Sprünge, Landung sprengt Felsen', scarf: 'scarf-astro' },
   { id: 'spreng', name: 'Sprengmeister', price: 1500, power: 'werfer', look: 'spreng-', perk: 'Rocket Launcher: sprengt Felsen und die Lawine, jeder Treffer schiebt dich an', scarf: 'scarf-spreng' },
+  { id: 'ikarus', name: 'Ikarus', price: 2000, power: 'flug', look: 'ikarus-', perk: 'Ikarusflug: Halten steigt bis zur Sonne, Loslassen gleitet, Wischen macht Flugmanöver', scarf: 'scarf-feuer' },
   // Geheime Figuren: nicht zu kaufen, sondern durch eine verrückte Tat in einem Lauf auf ihrer Map. riddle steht im Shop, solange sie fehlt
   { id: 'schnee', name: 'Schneemann Flocke', price: Infinity, power: 'kugel', look: 'schnee-', perk: 'Riesenschneeball: überrollt alles und schleudert am Ende die Lawine zurück', scarf: 'scarf-kind', secret: { map: 'berg', stat: 'splats', goal: 4 }, riddle: 'Auf dem Schneeberg: Wer sich viermal einseifen lässt, wird selbst zu Schnee.' },
   { id: 'lava', name: 'Lavakind Magmo', price: Infinity, power: 'glut', look: 'lava-', perk: 'Goldglut: schmilzt Felsen zu Münzen und taut die Lawine an', scarf: 'scarf-feuer', secret: { map: 'vulkan', stat: 'geysers', goal: 5 }, riddle: 'Auf dem Vulkan: Fünfmal in die Luft gepustet, und die Glut erwacht.' },

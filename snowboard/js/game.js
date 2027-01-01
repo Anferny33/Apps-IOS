@@ -13,6 +13,7 @@ import { Ballons } from './ballon.js';
 import { Taxi } from './taxi.js';
 import { Ufo } from './ufo.js';
 import { Surf } from './surf.js';
+import { takeWing, maneuver, fly } from './flug.js';
 import { Wal } from './wal.js';
 import { Portal } from './portal.js';
 import { Pizza } from './pizza.js';
@@ -72,6 +73,7 @@ export const POWERS = {
   feder: { name: 'Sprungfedern', time: 6, cost: 950 },
   bahn: { name: 'Polarlicht-Bahn', time: 7, cost: 850 },
   glocke: { name: 'Riesen-Kuhglocke', time: 6, cost: 1000 },
+  flug: { name: 'Ikarusflug', time: 9, cost: 1000 },
 };
 /** Mit jeder Stufe der Figur wirkt die Superkraft länger und braucht weniger Punkte. */
 export const powerAt = (kind, level = 1) => ({ time: POWERS[kind].time * (1 + 0.12 * (level - 1)), cost: POWERS[kind].cost * (1 - 0.07 * (level - 1)) });
@@ -81,7 +83,7 @@ const CLOSE = 600;        // ab hier sitzt die Lawine spürbar im Nacken
 const GLIDE = { height: 185, speed: 640 };
 const MOON_TOP = 380;     // ab hier bremst der Mondsprung den Aufstieg
 const MOON = 0.3;         // Anteil der Schwerkraft beim Mondsprung
-const CARRIES = ['rakete', 'eis', 'schirm', 'mond', 'kugel', 'griff', 'duese', 'feder', 'bahn']; // tragen weiter, als man sehen kann
+const CARRIES = ['rakete', 'eis', 'schirm', 'mond', 'kugel', 'griff', 'duese', 'feder', 'bahn', 'flug']; // tragen weiter, als man sehen kann
 const ROCKET = 900;
 const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const ROLL = { speed: 800, throw: 1500, blast: 800 }; // Riesenschneeball: Tempo; so weit fliegt die Lawine zurück und so weit zerspringen Felsen, wenn er platzt
@@ -99,7 +101,7 @@ const SPRING = { lift: 640, flip: 1.3, coins: 1 }; // Sprungfedern: Schwung nach
 const RELOAD = 0.4;       // Rocket Launcher: Sekunden zwischen zwei Schüssen
 const SHOW = { coins: 25, points: 300, boost: 1.6 }; // Lohn einer Paradestrecke
 const SURGE = 560;        // so nah rückt die Lawine auf der Paradestrecke des Brüllers heran
-const HOLD = { glut: 0.5, bahn: 0.3, griff: 0.25 }; // so zäh kommt die Lawine während dieser Kräfte voran: angetaut, geblendet, gefesselt
+const HOLD = { flug: 0.15, glut: 0.5, bahn: 0.3, griff: 0.25 }; // so zäh kommt die Lawine während dieser Kräfte voran: angetaut, geblendet, gefesselt, unter ihm verloren
 const DAZZLE = 1500;      // so weit liegt sie nach der Polarlicht-Bahn zurück
 const WHIP = { far: 240, speed: 660 }; // Bandagen: so weit räumen sie Felsen weg, so schnell ziehen sie
 const KNOCK = 200;        // so weit wirft ein Treffer die Lawine zurück
@@ -247,6 +249,7 @@ export class Game {
   stunt(dir, fresh = false) {
     const r = this.rider, onRail = r.state === 'grind';
     if (this.drawing) return false;
+    if (this.active?.kind === 'flug' && r.state === 'air' && !this.over) return maneuver(this, dir);
     if (dir === 'up' && r.sky && r.mount === 'glider' && !this.over) { r.sky = false; r.rise = SKY.rise; r.more = 0; this.holding = false; this.emit('skyUp'); return true; }
     const one = r.stunt ?? (r.ended && this.time - r.ended.over < AGAIN ? r.ended : null); // läuft noch oder ist gerade erst zu Ende
     const big = one && !r.mount && !r.ghost && !this.over && !this.floating && (r.state === 'air' || onRail) && (fresh || this.grip?.at > one.at) && TRICKS.find(x => x.twice === one.id && (x.dir === 'rail' || x.dir === dir) && this.tricks.includes(x.id));
@@ -454,7 +457,7 @@ export class Game {
   }
 
   /** Trägt eine Kraft den Fahrer gerade dauerhaft durch die Luft? */
-  get floating() { return ['schirm', 'duese'].includes(this.active?.kind); }
+  get floating() { return ['schirm', 'duese', 'flug'].includes(this.active?.kind); }
 
   get gravity() { return this.active?.kind === 'mond' ? G * MOON : G * (this.rider.soar ? Math.min(SOAR, this.feel.air) : this.feel.air) * (this.rider.wing === 2 ? WING.pull : 1); }
 
@@ -554,6 +557,7 @@ export class Game {
     }
     if (kind === 'mond' && r.state !== 'crash') this.moonJump();
     if (kind === 'duese') this.ignite();
+    if (kind === 'flug') takeWing(this);
     if (kind === 'bahn') { this.lights(); this.slack = Math.max(this.slack, 1900); }
     return true;
   }
@@ -703,6 +707,7 @@ export class Game {
       for (const o of this.world.rocks) { if (o.x > r.x + WHIP.far) break; if (!o.hit && o.x > r.x) this.smash(o); }
       if (r.state === 'ground') r.speed = Math.max(r.speed, Math.min(WHIP.speed, r.speed + 600 * dt)); else if (r.state === 'air') r.vx = Math.max(r.vx, Math.min(WHIP.speed, r.vx + 500 * dt));
     }
+    if (a.kind === 'flug') { r.invuln = Math.max(r.invuln, 0.3); if (['ground', 'grind'].includes(r.state) && !r.mount) { if (r.state === 'grind') this.endGrind(); this.takeOff(); r.jumped = true; r.vy -= 380; } }
     if (a.kind === 'eis') { // sie zeichnet ihre Strecke selbst, und die Lawine steht still
       r.invuln = Math.max(r.invuln, 0.3);
       if (!this.drawing && ['ground', 'air', 'grind', 'crash'].includes(r.state) && !r.ghost && !r.plunge) this.startTrack();
@@ -736,7 +741,7 @@ export class Game {
     }
     if (a.kind === 'werfer' && (a.next -= dt) <= 0) this.shoot();
     if (a.kind === 'eis') for (const g of this.world.gaps) if (!g.ice && g.x1 > r.x && g.x0 < r.x + 1400) { this.world.freeze(g); this.emit('freeze', { x: g.x0, y: g.y0 }); }
-    if ((a.left -= dt) <= 0) { this.active = null; if (a.kind === 'bahn') { this.avalanche.x = Math.min(this.avalanche.x, r.x - DAZZLE); this.slack = Math.max(this.slack, 2100); this.boost = Math.max(this.boost, 2); r.invuln = Math.max(r.invuln, 1.5); this.emit('dazzle'); } this.emit('powerEnd', { kind: a.kind }); }
+    if ((a.left -= dt) <= 0) { this.active = null; if (a.kind === 'flug') { r.angle = wrap(r.angle); r.invuln = Math.max(r.invuln, 2); this.safeUntil = Math.max(this.safeUntil, this.time + 4); this.slack = Math.max(this.slack, 1900); r.airTime = 0; this.armed = false; } if (a.kind === 'bahn') { this.avalanche.x = Math.min(this.avalanche.x, r.x - DAZZLE); this.slack = Math.max(this.slack, 2100); this.boost = Math.max(this.boost, 2); r.invuln = Math.max(r.invuln, 1.5); this.emit('dazzle'); } this.emit('powerEnd', { kind: a.kind }); }
   }
 
   /** Feuert auf das nächste Hindernis; ist keines in Sicht, nach hinten auf die Lawine. */
@@ -1012,6 +1017,7 @@ export class Game {
     const px = r.x, py = r.y;
     r.floor = null; r.airTime += dt;
     if (r.mount === 'glider') return this.stepGlider(dt);
+    if (this.active?.kind === 'flug' && !r.plunge && !r.ghost) return fly(this, dt);
     const glide = this.active?.kind === 'schirm' && !r.plunge && this.line(r.x), jet = this.active?.kind === 'duese' && !r.plunge && !r.ghost && this.line(r.x);
     if (glide) r.vy = toward(r.vy, glide.k * r.vx + clamp((glide.y - GLIDE.height - r.y) * 4, -620, 260), 3000 * dt);
     else if (jet) { const up = this.holding ? -JET.up : JET.down; r.vy = toward(r.vy, jet.k * r.vx + clamp(up, (jet.y - r.y - JET.top) * 4, (jet.y - r.y - JET.low) * 4), 2600 * dt); }
@@ -1372,7 +1378,7 @@ export class Game {
   touchObjects(dt) {
     if (this.pet) this.stepPet(dt);
     const r = this.rider, w = this.world, cy = r.y - 26;
-    const pull = { rakete: 170, eis: 64, schirm: 260, mond: 110, kugel: 130, glut: 150, bahn: 110, griff: 430, duese: 120, feder: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
+    const pull = { rakete: 170, eis: 64, flug: 120, schirm: 260, mond: 110, kugel: 130, glut: 150, bahn: 110, griff: 430, duese: 120, feder: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {
       if (c.x > r.x + 300) break;
       if (c.taken) continue;

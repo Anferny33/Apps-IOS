@@ -80,6 +80,21 @@ export class Renderer {
   /** Kommt das Gerät nicht mit, etwas gröber zeichnen (höchstens zweimal). */
   lighten() { if ((this.fine ?? 1) > 0.6) { this.fine = (this.fine ?? 1) * 0.8; this.resize(); } }
 
+  /** Ikarus nahe der Sonne: Sie wird riesig, und der Bildrand glüht, je weicher das Wachs wird. */
+  sunny(game, dt) {
+    const a = game.active?.kind === 'flug' && !game.over ? game.active : null, l = a && game.line(game.rider.x), near = a ? clamp((l.y - game.rider.y - 450) / 650, 0, 1) : 0; this.sunUp = (this.sunUp ?? 0) + (near - (this.sunUp ?? 0)) * (1 - Math.exp(-dt * 3)); if (this.sunUp < 0.02) return;
+    const c = this.c, { w, h } = this, k = this.sunUp, x = w * 0.72, y = h * (0.3 - 0.22 * k), rad = h * (0.12 + 0.24 * k), g = c.createRadialGradient(x, y, rad * 0.5, x, y, rad * 2.6);
+    c.save(); c.globalAlpha = k; g.addColorStop(0, 'rgba(255,214,100,.85)'); g.addColorStop(0.3, 'rgba(255,190,80,.4)'); g.addColorStop(1, 'rgba(255,170,60,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+    c.translate(x, y); c.rotate(this.t * 0.15); c.fillStyle = '#ffc43d'; for (let i = 0; i < 14; i++) { c.rotate(TAU / 14); const long = rad * (i % 2 ? 1.5 : 1.32) + Math.sin(this.t * 4 + i) * rad * 0.05; c.beginPath(); c.moveTo(-rad * 0.17, rad * 0.94); c.quadraticCurveTo(rad * 0.1, rad * 1.2, 0, long); c.quadraticCurveTo(rad * 0.2, rad * 1.15, rad * 0.17, rad * 0.94); c.fill(); }
+    const d = c.createRadialGradient(-rad * 0.25, -rad * 0.3, rad * 0.1, 0, 0, rad); d.addColorStop(0, '#fffbe0'); d.addColorStop(0.55, '#ffe27a'); d.addColorStop(1, '#ffb52e'); c.fillStyle = d; c.beginPath(); c.arc(0, 0, rad, 0, TAU); c.fill(); c.restore();
+  }
+
+  /** Der Bildrand glüht, je weicher das Wachs wird. */
+  heat(game) {
+    const c = this.c, { w, h } = this, hot = game.active?.kind === 'flug' && !game.over ? game.active.heat ?? 0 : 0;
+    if (hot > 0.05) { const e = c.createRadialGradient(w / 2, h / 2, h * 0.45, w / 2, h / 2, w * 0.62); e.addColorStop(0, 'rgba(255,90,20,0)'); e.addColorStop(1, `rgba(255,90,20,${hot * (0.5 + 0.15 * Math.sin(this.t * 14))})`); c.fillStyle = e; c.fillRect(0, 0, w, h); }
+  }
+
   /** Höhe in der Spielwelt zu einer Stelle auf dem Bildschirm. */
   worldY(py) { return this.cam ? this.cam.y + py * this.cam.viewH / this.h : 0; }
 
@@ -174,6 +189,11 @@ export class Renderer {
     if (e.type === 'gondelDrop') say(e.early ? 'Losgelassen!' : 'Abgerutscht!', 'Beim Schwung nach vorn loslassen', '#ffd9d9');
     if (e.type === 'burst') { say('Bumm!', 'Die Lawine fliegt zurück', '#8df0ff'); this.shake = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 40, 60, 620, game.rider.vx * 0.8); this.puff(e.x, e.y - 20, 50, 520); }
     if (e.type === 'chime') { this.tolls.push({ age: 0 }, { age: -0.1 }); this.toll = 0.4; this.shake = Math.max(this.shake, 0.3); say('Dong!', `Multiplikator ×${e.mult}`, '#ffe066'); }
+    if (e.type === 'skim') say('Tiefflug!', 'Dicht über dem Schnee bist du am schnellsten', '#8df0ff');
+    if (e.type === 'sunWarn') { say('Zu nah an der Sonne!', 'Das Wachs wird weich, flieg tiefer', '#ffb04a'); this.shake = Math.max(this.shake, 0.3); }
+    if (e.type === 'molten') { say('Die Flügel schmelzen!', 'Halten für Saltos', '#ff9a5a'); this.shake = 0.7; for (let i = 0; i < 40; i++) this.add(e.x - 20 + (Math.random() - 0.5) * 60, e.y - 40 + (Math.random() - 0.5) * 50, game.rider.vx * 0.5 + (Math.random() - 0.5) * 420, -Math.random() * 300, 1.3, 3 + Math.random() * 5, ['#fff8e2', '#ffd25a', '#ff9a2e'][i % 3], 260); }
+    if (e.type === 'maneuver') { this.turbo = Math.max(this.turbo, 0.7); this.texts = []; }
+    if (e.type === 'maneuverDone') for (let i = 0; i < 22; i++) { const a = i / 22 * TAU; this.add(e.x, e.y - 30, game.rider.vx * 0.6 + Math.cos(a) * 260, Math.sin(a) * 260, 0.6, 3 + i % 3, i % 2 ? '#ffe066' : '#ffffff', 60); }
     if (e.type === 'dazzle') { this.shake = Math.max(this.shake, 0.5); this.turbo = 1; say('Lichtblitz!', 'Die Lawine ist geblendet', '#8dffd8'); for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; this.add(e.x, e.y - 20, Math.cos(a) * 420, Math.sin(a) * 420, 0.7, 3 + i % 4, ['#5dffc0', '#b48cff', '#ffffff'][i % 3], 40); } }
     if (e.type === 'iceTrack') { this.puff(e.x + 60, e.y + 10, 10, 160); say('Zeichne deine Bahn!', 'Mit dem Finger hoch und runter', '#9ff0ff'); }
     if (e.type === 'thaw') { this.shake = Math.max(this.shake, 0.7); say('Klirr!', 'Die Lawine zerspringt', '#9ff0ff'); }
@@ -239,7 +259,7 @@ export class Renderer {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.moon += clamp((game.active?.kind === 'mond' && !game.over ? 1 : 0) - this.moon, -dt * 0.8, dt * 1.6);
     if (inside) this.cave(pal, cx, game.hidden.kind === 'wal');
-    else { this.sky(pal); this.mountains(pal, cx); }
+    else { this.sky(pal); this.sunny(game, dt); this.mountains(pal, cx); }
     if (this.moon > 0) { const g = c.createLinearGradient(0, this.h * 0.3, 0, this.h * 0.75); g.addColorStop(0, 'rgba(43,35,112,0)'); g.addColorStop(1, `rgba(43,35,112,${0.5 * this.moon})`); c.fillStyle = g; c.fillRect(0, 0, this.w, this.h); }
 
     let sx = 0, sy = 0;
@@ -280,7 +300,7 @@ export class Renderer {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (Math.min(...pal.tint) < 254) { c.globalCompositeOperation = 'multiply'; c.fillStyle = rgb(pal.tint); c.fillRect(0, 0, this.w, this.h); c.globalCompositeOperation = 'source-over'; }
     if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
-    this.streaks(game, dt);
+    this.heat(game); this.streaks(game, dt);
     if (!inside && !game.above) this.snowfall(dt, r, mode);
     if (this.flash > 0) { this.flash -= dt * 1.6; c.fillStyle = `rgba(255,255,255,${clamp(this.flash, 0, 1)})`; c.fillRect(0, 0, this.w, this.h); }
     this.smears(dt);
@@ -351,6 +371,7 @@ export class Renderer {
     if (lift && lift.phase !== 'gone' && lift.x - r.x < 1100) wantH = Math.max(wantH, 600);
     const bal = game.ballons?.here; if (bal && bal.phase !== 'gone' && bal.x - r.x < 1000) wantH = Math.max(wantH, 660);
     if (game.surfer?.here) wantH = Math.max(wantH, 620); if (game.wal?.here && game.wal.here.x - r.x < 1000) wantH = Math.max(wantH, 640); if (game.portal?.here && game.portal.here.x - r.x < 1000) wantH = Math.max(wantH, 520); if (game.pizza?.ammo) wantH = Math.max(wantH, 540);
+    if (game.active?.kind === 'flug') wantH = clamp(wantH, 600, 820);
     if (game.drawing) wantH = Math.max(wantH, 680); // Platz zum Zeichnen
     if (saucer?.lead < 900) wantH = Math.max(wantH, 500, Math.min(660, (UFO.lead + 130) / (0.8 * this.w / this.h)));
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
@@ -367,7 +388,7 @@ export class Renderer {
     cam.focus += (focus - cam.focus) * ease(11);
     cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.24);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
-    cam.dip = lerp(cam.dip, ring || nearRing ? -0.32 : r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : game.gang?.here?.lead < 900 ? 0.1 : big ? beast.phase === 'ride' ? 0 : 0.08 : lift && lift.phase !== 'gone' && lift.x - r.x < 1100 ? -0.12 : 0, ease(3));
+    cam.dip = lerp(cam.dip, game.active?.kind === 'flug' ? -0.16 * clamp((alt - 150) / 350, 0, 1) : ring || nearRing ? -0.32 : r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : game.gang?.here?.lead < 900 ? 0.1 : big ? beast.phase === 'ride' ? 0 : 0.08 : lift && lift.phase !== 'gone' && lift.x - r.x < 1100 ? -0.12 : 0, ease(3));
     cam.y = cam.focus - cam.viewH * ((mode === 'menu' ? 0.62 : 0.5) - cam.dip);
     if (cam.dip) cam.y = clamp(cam.y, r.y - cam.viewH * 0.84, r.y - cam.viewH * 0.2);
   }
@@ -1057,9 +1078,10 @@ export class Renderer {
     if (kind === 'glut') { colors = ['#ff6a1f', '#ffd94f']; if (dt) for (let i = 0; i < 2; i++) this.add(r.x - 10 - Math.random() * 40, r.y - 2, r.vx * 0.15, -40 - Math.random() * 130, 0.5 + Math.random() * 0.4, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][(Math.random() * 3) | 0], -40); }
     if (kind === 'duese') { colors = ['#3fe6ff', '#ffffff']; if (dt) for (let i = 0; i < (game.holding ? 3 : 1); i++) this.add(r.x - 22, r.y - 18, r.vx * 0.5 - 60 * Math.random(), r.vy * 0.4 + 120 + Math.random() * 160, 0.35 + Math.random() * 0.2, 2.5 + Math.random() * 3.5, ['#8df0ff', '#ffffff', '#3fb6ff'][i], -60); }
     if (kind === 'bahn') { colors = ['#5dffc0', '#b48cff']; if (dt && Math.random() < 0.7) this.add(r.x - 20, r.y - 2, r.vx * 0.3, 20 + Math.random() * 90, 0.8, 2 + Math.random() * 3, Math.random() < 0.5 ? '#8dffd8' : '#c9a6ff', -20); }
+    if (kind === 'flug') { colors = ['#ffe066', '#fff3c4']; const hot = game.active.heat ?? 0; if (dt && Math.random() < 0.25 + hot) this.add(r.x - 30 - Math.random() * 30, r.y - 40 + Math.random() * 30, r.vx * 0.35, 30 + Math.random() * 80, 1, 2 + Math.random() * 3, Math.random() < hot ? '#ff9a2e' : '#fff8e2', hot > 0.3 ? 420 : 60); }
     if (kind === 'feder') colors = ['#ff8fc7', '#ffe066'];
     // Farbband bei Extratempo
-    if (dt) { this.ribbon.push((game.boost > 0 || r.mount === 'racer' || kind === 'rakete' || ['eis', 'mond', 'glut', 'duese', 'feder', 'bahn'].includes(kind)) && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
+    if (dt) { this.ribbon.push((game.boost > 0 || r.mount === 'racer' || kind === 'rakete' || ['eis', 'mond', 'glut', 'duese', 'feder', 'bahn', 'flug'].includes(kind)) && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
     const c = this.c, rb = this.ribbon; c.lineCap = 'round';
     for (let i = 1; i < rb.length; i++) {
       const a = rb[i - 1], b = rb[i]; if (!a || !b) continue;
@@ -1138,7 +1160,7 @@ export class Renderer {
     this.squash = Math.max(0, this.squash - dt * 3.2);
     this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
     const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', fly = r.mount === 'glider', big = ['yeti', 'snowmobile', 'racer'].includes(r.mount);
-    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host === game.surfer ? game.surfer.here?.flip > 0 ? 'grab' : 'surf' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : !crash && game.active?.kind === 'eis' && !r.mount ? 'cast' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host === game.surfer ? game.surfer.here?.flip > 0 ? 'grab' : 'surf' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : !crash && game.active?.kind === 'eis' && !r.mount ? 'cast' : !crash && game.active?.kind === 'flug' && !r.mount ? game.active.man?.id === 'sturz' ? 'super' : game.active.man?.id === 'looping' ? 'tuck' : 'wings' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
     const stunt = r.stunt && !r.mount ? { id: r.stunt.id, phase: clamp(1 - r.stunt.left / r.stunt.time, 0, 1) } : null;
     // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
     const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};
@@ -1152,7 +1174,7 @@ export class Renderer {
     const world = c.getTransform();
     if (this.proud > 0) this.proud = r.state === 'crash' || r.state === 'dead' || stunt || flip || fly ? 0 : this.proud - dt;
     const cool = this.proud > 0 ? 1 - this.proud / 1.35 : 0;
-    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : cool && !big && name === 'ride' ? 'cool' : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, jet = game.active?.kind === 'duese' ? { t, full: game.holding } : null, launcher = (game.active?.kind === 'werfer' || this.tube > 0) && !crash ? this.recoil : null, figure = opts => art.rider(c, pose, { tail: (_, neck) => this.drawScarf(world, neck, r, dt, scarf), look, scarf, outfit, rocket, jet, launcher, back: this.aimBack, stunt, cool, ...opts });
+    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : cool && !big && name === 'ride' ? 'cool' : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, jet = game.active?.kind === 'duese' ? { t, full: game.holding } : null, launcher = (game.active?.kind === 'werfer' || this.tube > 0) && !crash ? this.recoil : null, figure = opts => art.rider(c, pose, { tail: (_, neck) => this.drawScarf(world, neck, r, dt, scarf), look, scarf, outfit, rocket, jet, launcher, wings: this.wing > 0.01 ? { open: this.wing, beat: Math.sin(this.beat) * (game.holding ? 1 : 0.28) } : null, back: this.aimBack, stunt, cool, ...opts });
     this.recoil = Math.max(0, this.recoil - dt * 5); this.tube = Math.max(0, (this.tube ?? 0) - dt);
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet
@@ -1161,6 +1183,7 @@ export class Renderer {
     if (r.invuln > 0 && !r.mount && !r.plunge && !r.loop && r.state !== 'roof' && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt); this.buddy(game, dt);
     const pivot = big ? 40 : 28; this.airbag(r, dt); this.coil(dt); this.helmet(dt);
+    this.wing = clamp((this.wing ?? 0) + (game.active?.kind === 'flug' && !crash ? dt * 5 : -dt * 3), 0, 1); this.beat = (this.beat ?? 0) + dt * (game.holding ? 15 : 4);
     this.chute = clamp(this.chute + ((game.active?.kind === 'schirm' || r.wing === 2) && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
     if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
     c.save(); if (r.loop) { c.translate(r.x, r.y); c.rotate(r.angle); } else { c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot); }
@@ -1195,6 +1218,10 @@ export class Renderer {
         c.save(); c.translate(0, -rad + 2); c.rotate(this.rolled); art.sprite(c, 'schneeball', s); c.restore(); c.translate(Math.sin(t * 9) * 2, -rad * 2 + 5); c.rotate(Math.sin(t * 9) * 0.06);
         if (dt && r.state === 'ground') for (let i = 0; i < 2; i++) this.add(r.x - rad * 0.6, r.y - 4, r.vx * 0.3, -60 - Math.random() * 160, 0.4, 3 + Math.random() * 5, 'snow', 420);
       } else if (own === 'feder') { const gap = clamp((ground ?? r.y) - r.y + 7, 9, 30); c.translate(0, -5); c.save(); c.scale(1, gap / 30); art.sprite(c, 'feder'); c.restore(); }
+      const man = own === 'flug' && game.active.man; if (man) { // Rolle und Schraube drehen sich um die Längsachse
+        const p = clamp(man.t / man.time, 0, 1), s = p * p * (3 - 2 * p), turns = man.id === 'rolle' ? 1 : man.id === 'schraube' ? 2 : 0;
+        if (turns) { const k = Math.cos(s * TAU * turns), orbit = man.id === 'schraube' ? 34 * Math.sin(p * Math.PI) : 0; c.translate(Math.cos(s * TAU * 2) * orbit * 0.4, Math.sin(s * TAU * 2) * orbit - 28); c.scale(1, Math.abs(k) < 0.14 ? 0.14 * (Math.sign(k) || 1) : k); c.translate(0, 28); }
+      }
       if (own === 'griff') this.bandages(game);
       figure({ board });
     }

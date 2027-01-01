@@ -370,6 +370,7 @@ function updateHud(dt) {
   const fresh = !ride && save.tricks.find(id => !save.landed.includes(id));
   if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
+  if (game.active?.kind === 'flug' && !game.over && game.active.time - game.active.left < 3.2) hint = 'Halten: steigen. Loslassen: gleiten. Wischen: Flugmanöver!';
   if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
   if (game.drawing && !game.over && game.active.time - game.active.left < 3) hint = 'Finger hoch und runter bewegen: So zeichnest du die Eisbahn';
   if (game.active?.kind === 'bahn' && game.rider.state === 'grind' && !game.over) hint = 'Abspringen, Trick machen, wieder landen!';

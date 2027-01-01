@@ -308,7 +308,7 @@ function tornado(c, turns, front, power) {
  * stunt: laufender Trick { id, phase von 0 bis 1 }.
  * scarf: Kennung des Schals; tail(c, hals): malt das lose Ende, es liegt hinter der Figur.
  */
-export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, jet = null, launcher = null, back: rear = false, stunt = null, cool = 0, tail: loose = null } = {}) {
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, jet = null, launcher = null, back: rear = false, wings = null, stunt = null, cool = 0, tail: loose = null } = {}) {
   const p1 = stunt ? stunt.phase : 0, storm = stunt?.id === 'wirbel', id = stunt?.id, spin3 = id === 'kreisel', glow = stunt ? Math.min(1, p1 * 7, (1 - p1) * 5) : 0, turns = p1 * p1 * (3 - 2 * p1) * 3, w = storm || spin3 ? whirl(p1 >= 1 ? 1 : turns % 1) : stunt && ['dreher', 'schiene'].includes(stunt.id) ? whirl(p1) : null, blaze = Math.sin(p1 * Math.PI) ** 0.5;
   // Beim Drehen verkürzen sich Board, Arme und Beine, Rumpf und Kopf bleiben rund und zeigen den Rücken
   const turned = (k, f) => { if (!w) return f(); c.save(); c.scale(k, 1); f(); c.restore(); }, limbs = f => turned(w && Math.sign(w.flat) * Math.max(0.56, Math.abs(w.flat)), f), body = f => { if (!w) return f(); c.save(); c.scale(w.face * w.wide, 1); f(); c.restore(); };
@@ -339,6 +339,10 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
     c.save(); c.translate(...on([-17, -12])); c.rotate(p.torso + 0.12); const J = cut('jetpack'), f = (jet.full ? 1.5 : 0.75) + Math.sin(jet.t * 61) * 0.14;
     for (const [x, y] of J.jets) { c.save(); c.translate(x, y - 2); c.scale(0.62, 0.62 * f); sprite(c, `flame${Math.floor(jet.t * 22) & 1}`); c.restore(); }
     sprite(c, 'jetpack'); c.restore();
+  }
+  if (look === 'ikarus-') { // Flügel: eingeklappt auf dem Rücken, im Flug weit offen und schlagend
+    const o = wings?.open ?? 0, beat = wings?.beat ?? 0, size = 0.4 + 0.5 * o, turn = -1.05 * (1 - o) + (0.12 + beat * 0.5) * o;
+    for (const [far, dx] of [[true, 5], [false, 0]]) { c.save(); c.translate(...on([-9 + dx, -13])); c.rotate(p.torso * 0.5 + turn + (far ? 0.34 * o + 0.18 : 0)); c.scale(size * (far ? 0.9 : 1), size * (far ? 0.9 : 1) * (1 - 0.16 * Math.abs(beat) * o)); sprite(c, 'fluegel'); c.restore(); }
   }
   const [nx, ny] = on(T.neck), nape = { x: nx - 5, y: ny + 1 };
   if (scarf) loose?.(c, nape);
