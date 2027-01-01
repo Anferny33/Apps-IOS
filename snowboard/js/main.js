@@ -135,7 +135,7 @@ const facePicture = h => picture(30, 30, 30, 14, 27, c => { if (h.outfit?.hat) c
 function heroPicture(h) { const cv = picture(150, 72, 80, 38, 78, c => rider(c, undefined, h)); cv.style.width = 'auto'; cv.style.height = ''; return cv; }
 
 function refresh() {
-  $('dev').hidden = !test;
+  $('dev').hidden = $('devRun').hidden = !test;
   const b = board();
   $('best').textContent = save.best ? `Rekord ${num(save.best)}` : 'Fahr der Lawine davon.';
   $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero())); $('place').style.backgroundImage = `url(assets/map-${shownMap()}.webp)`;
@@ -396,8 +396,15 @@ function developer() {
   toast(test ? 'Entwickler-Modus: Alles ist freigeschaltet!' : 'Entwickler-Modus aus, dein Spielstand ist wieder da.');
   clearTimeout(developer.timer); developer.timer = setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 3000);
 }
-let taps = [];
-$('title').onclick = () => { const now = performance.now(); taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; sound.unlock(); developer(); } };
+// Jede Berührung zählt sofort: Auf das Klick-Signal ist beim schnellen Tippen auf dem iPhone kein Verlass. Ausschalten geht nur über das Schild.
+let taps = 0, tapAt = -1e9;
+addEventListener('pointerdown', e => {
+  if (screen !== 'menu' || test || e.target.closest?.('button')) return;
+  const b = $('title').getBoundingClientRect(), m = 14; if (e.clientX < b.left - m || e.clientX > b.right + m || e.clientY < b.top - m || e.clientY > b.bottom + m) return;
+  const now = performance.now(); taps = now - tapAt < 1500 ? taps + 1 : 1; tapAt = now;
+  if (taps >= 5) { taps = 0; return developer(); }
+  if (taps >= 3) { toast(`Noch ${taps === 4 ? 'einmal' : 'zweimal'} tippen …`); clearTimeout(developer.timer); developer.timer = setTimeout(() => { if (screen === 'menu') $('toast').classList.remove('on'); }, 1500); }
+});
 $('dev').onclick = () => { sound.unlock(); developer(); };
 $('start').onclick = () => { ride = null; start(); }; $('again').onclick = start;
 $('toFree').onclick = () => { sound.play({ type: 'ui' }); $('freeBest').textContent = save.bestFree ? `Rekord ${num(save.bestFree)}` : 'Hol den ersten Rekord'; fetchPark().catch(() => {}); show('free'); };

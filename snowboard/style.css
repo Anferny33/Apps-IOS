@@ -174,3 +174,5 @@ body[data-screen=album] .toast { left: 50%; transform: translateX(-50%); max-wid
 /* Entwickler-Modus: Schild im Startbild, Tippen schaltet ihn aus */
 #title { width: max-content; max-width: 100%; touch-action: manipulation; }
 .dev { margin-top: 8px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 3px solid var(--ink); background: var(--sun); font-weight: 800; font-size: 16px; } .dev b { margin-left: 6px; } .dev[hidden] { display: none; }
+.dev { display: inline-flex; align-items: center; gap: 8px; } .dev svg, .devrun svg { width: 24px; height: 24px; fill: var(--sun); stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } .dev svg { fill: var(--paper); }
+.devrun { position: absolute; right: calc(var(--r) + 8px); top: calc(var(--t) + 58px); display: grid; } .devrun svg { width: 34px; height: 34px; } .devrun[hidden] { display: none; }
