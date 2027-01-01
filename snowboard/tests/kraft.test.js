@@ -72,13 +72,17 @@ test('Bandagen räumen Felsen weg, und Raketen auf die Lawine schieben an', () =
 
 /** Eisprinzessin auf einer ruhigen Strecke, mit gezündeter Kraft. */
 const ice = (map = 'berg', seed = 1) => { const g = new Game({ seed, map, power: 'eis', gang: false }); for (let i = 0; i < 480; i++) { if (g.rider.state === 'crash') { g.press(); g.release(); } g.step(DT); } g.avalanche.x = g.rider.x - 900; g.charge = 1; g.usePower(); return g; };
-test('Eiszauber: Nach jedem Absprung entsteht unter ihr genau eine Bahn, auf der sie weich landet und wieder abspringen kann', () => {
-  for (const { id } of MAPS) { const g = ice(id), r = g.rider; let tracks = 0, slid = 0, last = null, wait = 0; g.world.hangs = [];
-    while (g.active) { wait -= DT; if (wait < 0 && (r.state === 'ground' || r.rail?.frost && r.x > r.rail.x0 + 300)) { g.press(); g.step(DT); g.release(); wait = 0.3; } g.step(DT); if (r.rail?.frost && r.rail !== last) { last = r.rail; slid++; } for (const e of g.drainEvents()) { assert.notEqual(e.type, 'crash', id); if (e.type === 'iceTrack') tracks++; } }
-    assert.ok(tracks >= 1 && tracks <= 9 && slid >= 1, `${id} ${tracks} ${slid}`); assert.ok(!g.over); }
+test('Eiszauber: Sie fährt von Anfang bis Ende auf ihrer Bahn, auf jeder Map und ohne Zutun', () => {
+  for (const { id } of MAPS) for (const seed of [1, 2, 3]) { const g = ice(id, seed), r = g.rider; let on = 0, all = 0;
+    while (g.active && !g.over) { g.step(DT); all++; on += g.drawing; for (const e of g.drainEvents()) assert.notEqual(e.type, 'crash', id); if (g.drawing) { assert.ok(r.rail.x1 > r.x + 200, 'die Bahn ist immer voraus'); assert.ok(g.line(r.x).y - r.y > (all > 60 ? 5 : -6), `${id} ${seed} ${all} ${g.line(r.x).y - r.y}`); } }
+    assert.ok(on / all > 0.9, `${id} ${seed} ${on / all}`); const c = g.stats.crashes; for (let i = 0; i < 180 && !g.over; i++) g.step(DT); assert.ok(!g.over && g.stats.crashes === c, id); }
 });
-test('Eiszauber: Die Bahn beginnt dicht unter ihr und endet kurz über der Piste; wer hält, dreht erst seinen Salto', () => {
-  const g = ice(), r = g.rider; while (r.state !== 'ground') g.step(DT); g.press(); g.release(); let t = null; while (!t) { g.step(DT); t = g.active.track; } assert.ok(railAt(t, r.x).y - r.y >= 0 && railAt(t, r.x).y - r.y < 20); assert.ok(g.line(t.x1).y - railAt(t, t.x1).y < 40); for (let x = t.x0; x < t.x1; x += 20) assert.ok(g.line(x).y - railAt(t, x).y > 5, `${x}`);
-  const h = ice(); while (h.rider.state !== 'ground') h.step(DT); h.press(); for (let i = 0; i < 70; i++) h.step(DT); assert.equal(h.active.track, undefined, 'beim Drehen entsteht keine');
-  const before = g.stats.grind; while (r.state === 'air') g.step(DT); for (let i = 0; i < 40; i++) g.step(DT); assert.equal(g.stats.grind, before, 'zählt nicht als Schiene');
+test('Eiszauber: Die Bahn folgt dem Finger nach oben und unten, und Münzen hängen auf dem Weg', () => {
+  const ride = want => { const g = ice(), h = [], n = g.stats.coins; while (g.active) { const l = g.line(g.rider.x + 300); g.aim = l.y - want(g); g.step(DT); if (g.drawing) h.push(g.line(g.rider.x).y - g.rider.y); } return { max: Math.max(...h), end: h.slice(200), coins: g.stats.coins - n }; };
+  const high = ride(() => 480), low = ride(() => 60); assert.ok(high.max > 360 && high.max < 560, `${high.max}`); assert.ok(Math.max(...low.end) < 150, `${Math.max(...low.end)}`);
+  const along = ride(g => { const c = g.world.coins.find(o => !o.taken && o.x > g.rider.x + 290); return c ? g.line(c.x).y - c.y - 26 : 190; }); assert.ok(along.coins > low.coins + 6 && along.coins > high.coins + 20, `${along.coins} ${low.coins} ${high.coins}`);
+});
+test('Eiszauber: Tippen und Wischen werfen sie nicht von der Bahn; am Ende springt sie ab, und Schienenmeter zählen nicht', () => {
+  const g = ice(), before = g.stats.grind; g.tricks = ['grab', 'schiene']; for (let i = 0; i < 300; i++) { if (i % 40 === 0) { g.press(); g.stunt('down', true); } if (i % 40 === 15) g.release(); g.step(DT); assert.ok(g.drawing); } g.release();
+  while (g.active) g.step(DT); assert.equal(g.rider.state, 'air'); assert.ok(g.rider.vy < g.line(g.rider.x).k * g.rider.vx - 200); assert.equal(g.stats.grind, before); assert.ok(g.rider.x - g.avalanche.x >= 1290);
 });

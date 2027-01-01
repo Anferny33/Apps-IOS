@@ -121,7 +121,7 @@ async function retry() {
 }
 addEventListener('online', retry);
 
-function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } tune(); }
+function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = finger = null; sound.quiet(); } tune(); }
 const tune = () => sound.setTune(['menu', 'guide', 'free', 'shop', 'hero', 'album'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
 
 // ---- Oberfläche ----
@@ -371,7 +371,7 @@ function updateHud(dt) {
   if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
   if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
-  if (game.active?.kind === 'eis' && !game.over && game.active.time - game.active.left > 0.8) hint = 'Spring: In der Luft entsteht eine neue Eisbahn!';
+  if (game.drawing && !game.over && game.active.time - game.active.left < 3) hint = 'Finger hoch und runter bewegen: So zeichnest du die Eisbahn';
   if (game.active?.kind === 'bahn' && game.rider.state === 'grind' && !game.over) hint = 'Abspringen, Trick machen, wieder landen!';
   if (game.rider.sky) { hint = 'Nach oben wischen: über die Wolken!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.surfer?.open) { hint = 'Jetzt tippen: auf die Lawine springen!'; toastTime = 0; $('toast').classList.remove('on'); }
@@ -458,6 +458,7 @@ document.querySelectorAll('[data-music]').forEach(b => { b.onclick = () => { sou
 
 // ---- Eingabe: der erste Finger zählt, weitere werden ignoriert ----
 
+let finger = null; // letzte Stelle des Fingers, zum Zeichnen der Eisbahn
 let pointer = null, from = null; // from: Anfang der Wischbewegung; rückt nach, solange der Finger ruht
 // Sofort beim Berühren auslösen, auch wenn ein anderer Finger gerade den Backflip hält
 function power() { if (screen === 'run' && game.usePower() && !save.powerSeen) persist({ ...save, powerSeen: true }); }
@@ -466,15 +467,16 @@ const toss = () => { if (screen === 'run' && !(game.pizza?.ready && game.pizza.t
 $('throw').addEventListener('pointerdown', toss); $('throw').addEventListener('click', e => { if (e.detail === 0) toss(); });
 addEventListener('pointerdown', e => {
   if (screen !== 'run' || pointer !== null || e.target.closest?.('button')) return;
-  pointer = e.pointerId; from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; game.press();
+  finger = e.clientY; pointer = e.pointerId; from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; game.press();
 });
 const drag = e => {
   if (screen !== 'run' || e.pointerId !== pointer) return;
+  finger = e.clientY; if (game.drawing) { from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; return; }
   const dir = swipe(e.clientX - from.x, e.clientY - from.y);
   if ((dir && game.stunt(dir)) || e.timeStamp - from.t > 200) from = { x: e.clientX, y: e.clientY, t: e.timeStamp };
 };
 addEventListener('pointermove', drag);
-const lift = e => { if (e.type === 'pointerup') drag(e); if (e.pointerId === pointer) { pointer = null; game.release(); } };
+const lift = e => { if (e.type === 'pointerup') drag(e); if (e.pointerId === pointer) { pointer = finger = null; game.release(); } };
 addEventListener('pointerup', lift);
 addEventListener('pointercancel', lift);
 addEventListener('pointerup', () => sound.unlock());
@@ -515,6 +517,7 @@ function frame(now) {
   if (upright.matches || (['shop', 'hero', 'album'].includes(screen) && !stale)) return;
   stale = false;
   if (screen === 'run') {
+    game.aim = game.drawing && finger != null && view.cam ? view.worldY(finger) : null;
     for (let i = 0; i < n; i++) game.step(h);
     if (pace.struggles()) view.lighten(); packTrek();
     for (const e of game.drainEvents()) { const before = save; beam(e); if (e.type === 'rescue') persist(useItem(save, 'rettung')); if (e.type === 'helmet') persist(useItem(save, 'helm')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { notes.push(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } collect(e, before); }

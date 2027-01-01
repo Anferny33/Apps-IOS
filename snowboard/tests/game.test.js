@@ -342,7 +342,7 @@ test('Nach einem Sturz hilft die Superkraft sofort wieder auf, am Ende des Laufs
   for (const kind of ['rakete', 'eis', 'bruell']) {
     const g = hero(kind); run(g, 1); g.bail(); assert.equal(g.rider.state, 'crash');
     assert.equal(g.usePower(), true); run(g, 0.1);
-    assert.equal(g.rider.state, 'ground', kind);
+    assert.equal(g.rider.state, kind === 'eis' ? 'grind' : 'ground', kind);
     g.charge = 1; g.active = null; g.end('avalanche');
     assert.equal(g.usePower(), false);
   }
@@ -457,11 +457,9 @@ test('Rakete und Gleitschirm ziehen Münzen an', () => {
   }
 });
 
-test('Eiszauber: Die Lawine steht still, Felsen werden zu Münzen, danach liegt sie weit zurück', () => {
-  const f = hero('eis', { rocks: [700, 900, 1100].map(x => ({ x, y: x * 0.32, size: 1, hit: false })) }); run(f, 0.4); f.avalanche.x = f.rider.x - 300; f.usePower(); run(f, 0.1); const at = f.avalanche.x; const ev = run(f, 2.5); assert.ok(f.avalanche.x - at < 5); assert.ok(f.world.rocks.every(k => k.hit) && has(ev, 'frost') && !has(ev, 'crash')); assert.ok(f.rider.speed > 700, `${f.rider.speed}`);
+test('Eiszauber: Die Lawine steht still und liegt danach weit zurück', () => {
+  const f = hero('eis'); run(f, 0.4); f.avalanche.x = f.rider.x - 300; f.usePower(); run(f, 0.1); const at = f.avalanche.x; const ev = run(f, 2.5); assert.ok(f.avalanche.x - at < 5 && !has(ev, 'crash')); assert.ok(f.rider.speed > 700, `${f.rider.speed}`);
   f.avalanche.x = f.rider.x - 200; const end = run(f, 6); assert.ok(has(end, 'thaw') && f.rider.x - f.avalanche.x > 1000);
-  const a = hero('eis'), b = hero('eis'); a.usePower(); for (const g of [a, b]) { g.stats.distance = 1000; g.avalanche.x = -300; g.rider.x = 0; run(g, 0.5); }
-  assert.ok(a.avalanche.speed < b.avalanche.speed * 0.9);
 });
 
 test('„Jetzt!“ erscheint nur, wenn sich die Kraft lohnt', () => {

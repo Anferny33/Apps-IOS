@@ -80,6 +80,9 @@ export class Renderer {
   /** Kommt das Gerät nicht mit, etwas gröber zeichnen (höchstens zweimal). */
   lighten() { if ((this.fine ?? 1) > 0.6) { this.fine = (this.fine ?? 1) * 0.8; this.resize(); } }
 
+  /** Höhe in der Spielwelt zu einer Stelle auf dem Bildschirm. */
+  worldY(py) { return this.cam ? this.cam.y + py * this.cam.viewH / this.h : 0; }
+
   // ---- Ereignisse ----
 
   onEvent(e, game) {
@@ -172,8 +175,7 @@ export class Renderer {
     if (e.type === 'burst') { say('Bumm!', 'Die Lawine fliegt zurück', '#8df0ff'); this.shake = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 40, 60, 620, game.rider.vx * 0.8); this.puff(e.x, e.y - 20, 50, 520); }
     if (e.type === 'chime') { this.tolls.push({ age: 0 }, { age: -0.1 }); this.toll = 0.4; this.shake = Math.max(this.shake, 0.3); say('Dong!', `Multiplikator ×${e.mult}`, '#ffe066'); }
     if (e.type === 'dazzle') { this.shake = Math.max(this.shake, 0.5); this.turbo = 1; say('Lichtblitz!', 'Die Lawine ist geblendet', '#8dffd8'); for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; this.add(e.x, e.y - 20, Math.cos(a) * 420, Math.sin(a) * 420, 0.7, 3 + i % 4, ['#5dffc0', '#b48cff', '#ffffff'][i % 3], 40); } }
-    if (e.type === 'iceTrack') { this.puff(e.x + 60, e.y + 10, 10, 160); if (e.n === 1) say('Eisbahn!', 'Spring ab und bau die nächste', '#9ff0ff'); }
-    if (e.type === 'frost') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 16, (Math.random() - 0.3) * 360 + 120, -Math.random() * 360, 0.8, 3 + Math.random() * 5, ['#e4fbff', '#8fe6f5', '#ffffff'][i % 3], 800); }
+    if (e.type === 'iceTrack') { this.puff(e.x + 60, e.y + 10, 10, 160); say('Zeichne deine Bahn!', 'Mit dem Finger hoch und runter', '#9ff0ff'); }
     if (e.type === 'thaw') { this.shake = Math.max(this.shake, 0.7); say('Klirr!', 'Die Lawine zerspringt', '#9ff0ff'); }
     if (e.type === 'melt') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10 - Math.random() * 30, (Math.random() - 0.5) * 260, -80 - Math.random() * 240, 0.5 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 500); }
     if (e.type === 'boing') { this.puff(e.x, e.y, 8, 160); this.squash = Math.max(this.squash, 0.8); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 50 + game.rider.vx * 0.5, -140 - Math.random() * 220, 0.7, 2.5 + Math.random() * 2, ['#ff6b9d', '#ffe066', '#5fd6ff', '#7dff8a'][i % 4], 420); }
@@ -256,7 +258,7 @@ export class Renderer {
     this.kickers(w, cx, viewW);
     this.rings(w, cx, viewW); this.on = r; this.high(w, cx, viewW);
     this.decks(w, pal, cx, viewW, cy, viewH);
-    if (game.active?.kind === 'eis') this.rink(w, cx, viewW, game); this.updateTrails(game, dt, board.colors);
+    this.updateTrails(game, dt, board.colors);
     this.roar(r, dt); this.bell(game, dt);
     if (r.plunge && !r.plunge.sky) this.clouds(r, false); this.skyClouds(w, cx, cy, viewW, viewH, false); this.hangClouds(w, cx, viewW);
     if (game.gang) this.gang(game.gang, r, dt);
@@ -349,6 +351,7 @@ export class Renderer {
     if (lift && lift.phase !== 'gone' && lift.x - r.x < 1100) wantH = Math.max(wantH, 600);
     const bal = game.ballons?.here; if (bal && bal.phase !== 'gone' && bal.x - r.x < 1000) wantH = Math.max(wantH, 660);
     if (game.surfer?.here) wantH = Math.max(wantH, 620); if (game.wal?.here && game.wal.here.x - r.x < 1000) wantH = Math.max(wantH, 640); if (game.portal?.here && game.portal.here.x - r.x < 1000) wantH = Math.max(wantH, 520); if (game.pizza?.ammo) wantH = Math.max(wantH, 540);
+    if (game.drawing) wantH = Math.max(wantH, 680); // Platz zum Zeichnen
     if (saucer?.lead < 900) wantH = Math.max(wantH, 500, Math.min(660, (UFO.lead + 130) / (0.8 * this.w / this.h)));
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
     if (mode !== 'menu' && !(this.moon > 0)) wantH = Math.min(wantH, r.plunge && !r.plunge.sky ? 660 : 900);
@@ -1066,12 +1069,6 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
-  /** Eiszauber: Eisbahn auf der Piste, vom ersten Strahl bis dahin, wo er gerade auftrifft. */
-  rink(w, cx, vw, game) {
-    const c = this.c, a = game.active, x0 = Math.max(cx - 20, a.from ?? 1e9), x1 = Math.min(cx + vw + 20, a.front ?? 0); if (x1 <= x0) return; c.globalAlpha = Math.min(1, a.left * 2);
-    this.ice(x0, x1, x => w.groundAt(x), 17); c.globalAlpha = 1;
-  }
-
   /** Ein Streifen Eis entlang einer Höhenlinie. */
   ice(x0, x1, at, deep) {
     const c = this.c; c.lineJoin = 'round'; c.lineCap = 'butt';
@@ -1082,15 +1079,15 @@ export class Renderer {
 
   /** Eisbahn in der Luft: wächst mit dem Strahl, unten hängen Eiszapfen. */
   iceRail(r, cx, vw) {
-    const c = this.c, x0 = Math.max(r.x0, cx - 20), x1 = Math.min(r.x1, r.seen, cx + vw + 20); if (x1 <= x0) return; const at = x => railAt(r, x).y;
+    const c = this.c, x0 = Math.max(r.x0, cx - 20), x1 = Math.min(r.x1, cx + vw + 20); if (x1 <= x0) return; const at = x => railAt(r, x).y;
     for (let x = Math.ceil(x0 / 22) * 22; x < x1 - 8; x += 22) { const y = at(x) + 10, n = Math.min(1, (x1 - x) / 120, (r.x1 - x) / 160, (x - r.x0) / 60), d = (12 + hash(x) * 30) * n; c.fillStyle = hash(x + 3) < 0.5 ? 'rgba(150,228,246,.9)' : 'rgba(205,246,255,.9)'; c.beginPath(); c.moveTo(x - 8, y); c.lineTo(x + (hash(x + 1) - 0.5) * 5, y + d); c.lineTo(x + 8, y); c.fill(); }
     c.lineCap = 'round'; c.strokeStyle = '#3b8fb0'; c.lineWidth = 20; c.beginPath(); for (let x = x0; x < x1; x += 12) c.lineTo(x, at(x) + 7); c.lineTo(x1, at(x1) + 7); c.stroke(); this.ice(x0, x1, at, 8);
   }
 
   /** Der Strahl aus ihren Händen auf die Stelle, an der das Eis gerade entsteht. */
   beam(game, dt) {
-    const a = game.active, r = game.rider; if (a?.kind !== 'eis' || game.over || ['dead', 'crash', 'roof', 'loop'].includes(r.state) || r.stunt || Math.abs(r.spin) > 4) return;
-    const c = this.c, k = Math.min(1, (a.time - a.left) * 6, a.left * 4), cos = Math.cos(r.angle), sin = Math.sin(r.angle), hx = r.x + 21 * cos + 33 * sin, hy = r.y + 21 * sin - 33 * cos, track = r.rail ?? (a.track && r.x < a.track.x1 - 150 ? a.track : null), tx = r.x + 200, ty = (track && tx < track.x1 ? railAt(track, tx).y : game.line(tx).y ?? r.y + 60) + 3, L = Math.hypot(tx - hx, ty - hy) || 1, nx = -(ty - hy) / L, ny = (tx - hx) / L;
+    const a = game.active, r = game.rider; if (!game.drawing || game.over || ['dead', 'crash', 'roof', 'loop'].includes(r.state) || r.stunt || Math.abs(r.spin) > 4) return;
+    const c = this.c, k = Math.min(1, (a.time - a.left) * 6, a.left * 4), cos = Math.cos(r.angle), sin = Math.sin(r.angle), hx = r.x + 21 * cos + 33 * sin, hy = r.y + 21 * sin - 33 * cos, rail = a.rail, tx = rail.x1, ty = rail.y1 + 4, L = Math.hypot(tx - hx, ty - hy) || 1, nx = -(ty - hy) / L, ny = (tx - hx) / L;
     c.save(); c.globalAlpha = k; c.lineCap = 'round'; c.lineJoin = 'round';
     for (const [w0, w1, col] of [[12, 78, 'rgba(90,205,250,.34)'], [8, 46, 'rgba(150,232,255,.62)'], [4, 18, 'rgba(255,255,255,.95)']]) { c.fillStyle = col; c.beginPath(); for (const side of [1, -1]) for (let i = 0; i <= 8; i++) { const f = side > 0 ? i / 8 : 1 - i / 8, w = (w0 + (w1 - w0) * f) * 0.5 * side + Math.sin(this.t * 31 + f * 11) * 3 * f; c.lineTo(hx + (tx - hx) * f + nx * w, hy + (ty - hy) * f + ny * w); } c.fill(); }
     for (let i = 0; i < 3; i++) { const p = (this.t * 2.6 + i / 3) % 1, x = hx + (tx - hx) * p + nx * Math.sin(p * 9 + i * 2) * 14 * p, y = hy + (ty - hy) * p + ny * Math.sin(p * 9 + i * 2) * 14 * p, s = 4 + p * 9; c.strokeStyle = '#fff'; c.lineWidth = 2.4; for (let j = 0; j < 3; j++) { const q = this.t * 5 + j * TAU / 6; c.beginPath(); c.moveTo(x - Math.cos(q) * s, y - Math.sin(q) * s); c.lineTo(x + Math.cos(q) * s, y + Math.sin(q) * s); c.stroke(); } } // Schneeflocken im Strahl

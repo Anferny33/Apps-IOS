@@ -86,7 +86,7 @@ const ROCKET = 900;
 const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const ROLL = { speed: 800, throw: 1500, blast: 800 }; // Riesenschneeball: Tempo; so weit fliegt die Lawine zurück und so weit zerspringen Felsen, wenn er platzt
 const MELT = { far: 850, pause: 0.16, coins: 4 }; // Goldglut: Reichweite, Takt, Münzen je Fels
-const FROST = { speed: 790, far: 620, pause: 0.12, coins: 3, throw: 1300, beam: 210, low: 55, top: 640, wait: 0.2, bow: 6 }; // Eiszauber: beam: so weit vor ihr trifft der Strahl auf; in der Luft entsteht eine Bahn, wenn sie so lange fliegt und zwischen low und top hoch ist; bow: Münzen darauf; Tempo auf dem Eis, Reichweite und Takt für Felsen, Münzen je Fels; so weit liegt die Lawine zurück, wenn ihr Eis zerspringt
+const FROST = { speed: 760, throw: 1300, ahead: 300, low: 45, top: 420, rest: 120, climb: 0.95, sink: 0.75, bend: 0.07, hop: 300 }; // Eiszauber: Tempo auf dem Eis; so weit liegt die Lawine danach zurück; so weit vor ihr entsteht die Bahn, tiefste, höchste und (ohne Finger) übliche Höhe; Steigung und Gefälle gegenüber der Piste, Krümmung je Stützpunkt; Absprung am Ende
 const JET = { up: 400, down: 250, top: 430, low: 75, speed: 700 }; // Raketenrucksack: Steigen beim Halten, Sinken beim Loslassen, größte und kleinste Höhe
 const LIGHTS = { speed: 790, high: 175, wave: 70, step: 20 }; // Polarlicht-Bahn: Tempo, mittlere Höhe über der Piste, Wellen, Abstand der Stützpunkte
 const BELL = { every: 0.8, far: 560, push: 150, pull: 420 }; // Kuhglocke: Takt, so weit zerspringen Felsen, so weit weicht die Lawine, so weit fliegen Münzen heran
@@ -159,6 +159,7 @@ export class Game {
     this.wait = 0; // Sprung von der Schiene, der noch ein Trick werden kann
     this.charge = power ? 0.5 : 0; // die erste Kraft kommt früh im Lauf
     this.active = null; // { kind, left }
+    this.aim = null; // Eiszauber: Höhe, zu der der Finger zeigt
     this.spent = false;
     this.slack = 1000; // weiter bleibt die Lawine nicht zurück
     this.over = false;
@@ -201,6 +202,7 @@ export class Game {
     this.holdTime = 0;
     const r = this.rider; r.next = null;
     if (this.surfer?.open) return this.surfer.take(); // dicht vor der Lawine: hinauf auf ihren Kamm
+    if (this.drawing) return; // der Finger zeichnet, sie springt nicht ab
     if (r.mount === 'glider' && r.rise > 0) { const more = Math.min(SKY.more, SKY.extra - r.more); r.rise += more; r.more += more; r.flap = FLY.beat; this.emit('flap'); return; } // im Steigflug: jeder Tipp trägt höher
     if (r.mount === 'glider') { // Flügelschlag; nahe der größten Höhe trägt er immer weniger
       const l = this.line(r.x), up = clamp((FLY.top - (l.y - r.y)) * 4, 0, FLY.flap);
@@ -244,6 +246,7 @@ export class Game {
   /** Wischen: 'up', 'down', 'left' oder 'right'. true, wenn ein Trick beginnt oder vorgemerkt ist. fresh: neue Eingabe, nicht derselbe lange Wisch. */
   stunt(dir, fresh = false) {
     const r = this.rider, onRail = r.state === 'grind';
+    if (this.drawing) return false;
     if (dir === 'up' && r.sky && r.mount === 'glider' && !this.over) { r.sky = false; r.rise = SKY.rise; r.more = 0; this.holding = false; this.emit('skyUp'); return true; }
     const one = r.stunt ?? (r.ended && this.time - r.ended.over < AGAIN ? r.ended : null); // läuft noch oder ist gerade erst zu Ende
     const big = one && !r.mount && !r.ghost && !this.over && !this.floating && (r.state === 'air' || onRail) && (fresh || this.grip?.at > one.at) && TRICKS.find(x => x.twice === one.id && (x.dir === 'rail' || x.dir === dir) && this.tricks.includes(x.id));
@@ -616,16 +619,38 @@ export class Game {
     const at = railAt(rail, r.x); Object.assign(r, { state: 'grind', rail, floor: null, plunge: null, ghost: false, grindStart: r.x, y: at.y, angle: Math.atan(at.k), spin: 0, rot: 0, flips: 0, speed: Math.max(r.speed, 620) }); this.active.rail = rail; this.armed = false; this.emit('grindStart');
   }
 
-  /** Eiszauber in der Luft: Sobald sie nicht mehr steigt und nicht gerade dreht, friert unter ihr eine Bahn, die weich zur Piste hinunterführt. Von dort kann sie wieder abspringen und die nächste bauen. */
-  iceTrack() {
-    const r = this.rider, w = this.world; if (this.active.iced || r.mount || r.ghost || r.plunge || r.loop || r.stunt || this.holding || r.airTime < FROST.wait || Math.abs(wrap(r.angle - 0.2)) > 0.9) return;
-    const l = this.line(r.x), high = l.y - r.y; if (l.y == null || r.vy < l.k * r.vx - 30 || high < FROST.low || high > FROST.top || w.rails.some(o => !o.frost && r.x > o.x0 - 60 && r.x < o.x1 - 120 && railAt(o, r.x).y > r.y - 4 && railAt(o, r.x).y < l.y)) return;
-    const len = clamp(700 + high * 3.2, 800, 2300), x0 = r.x - 20, n = Math.ceil(len / LIGHTS.step); w.ensure(x0 + len + 700);
-    const wide = Array.from({ length: n + 21 }, (_, i) => this.line(x0 + (i - 10) * LIGHTS.step).y), h0 = high - 7;
-    const ys = Array.from({ length: n + 1 }, (_, i) => { let s = 0; for (let j = i; j <= i + 20; j++) s += wide[j]; const u = i / n, e = Math.min(1, i / 12), base = wide[i + 10]; return Math.min(base - 12, base * (1 - e) + s / 21 * e - 12 - (h0 - 12) * (2 * u * u * u - 3 * u * u + 1)); });
-    const rail = { x0, x1: x0 + n * LIGHTS.step, y0: ys[0], y1: ys[n], ys, frost: true, seen: r.x + 40 }; w.rails.push(rail); w.rails.sort((a, b) => a.x0 - b.x0);
-    for (let i = 0; i < FROST.bow; i++) { const x = r.x + 190 + i * 58; if (x < rail.x1 - 60) w.coins.push({ x, y: railAt(rail, x).y - 30, taken: false }); } w.coins.sort((a, b) => a.x - b.x);
-    this.active.track = rail; this.active.iced = true; this.active.tracks = (this.active.tracks ?? 0) + 1; this.emit('iceTrack', { n: this.active.tracks });
+  /** Zeichnet sie gerade ihre Eisbahn und fährt darauf? */
+  get drawing() { const a = this.active, r = this.rider; return a?.kind === 'eis' && r.state === 'grind' && !!a.rail && r.rail === a.rail; }
+
+  /** Eiszauber: Unter ihren Füßen beginnt eine Bahn aus Eis, die vor ihr weiterwächst. */
+  startTrack() {
+    const r = this.rider, w = this.world, a = this.active; if (r.state === 'grind') this.endGrind();
+    if (r.mount === 'glider' || r.mount === 'racer') { this.emit('dismount', { kind: r.mount, by: 'eis' }); r.mount = null; r.herd = false; r.race = 0; }
+    const x0 = r.x - 20, k = clamp(r.vx > 50 ? r.vy / r.vx : this.line(r.x).k, -0.5, 1.2), rail = { x0, x1: x0 + 40, y0: r.y - 20 * k, ys: [r.y - 20 * k, r.y, r.y + 20 * k], frost: true, k }; rail.y1 = rail.ys[2];
+    w.rails.push(rail); w.rails.sort((p, q) => p.x0 - q.x0); if (r.flips) this.scoreFlips(r.flips, false); this.settle();
+    Object.assign(r, { state: 'grind', rail, floor: null, plunge: null, stunt: null, next: null, done: [], grindStart: r.x, angle: Math.atan(k), spin: 0, rot: 0, flips: 0, speed: Math.max(r.speed, 560) }); this.armed = false; this.wait = 0; a.rail = rail;
+    if (!a.begun) { // Münzen in einer großen Welle: Wer hindurchzeichnet, bekommt sie
+      a.begun = true; const end = r.x + a.left * FROST.speed - 200; w.ensure(end + 800);
+      for (let x = r.x + 420, i = 0; x < end; x += 84, i++) { if (i % 9 > 6) continue; const l = this.line(x); if (l.y != null) w.coins.push({ x, y: l.y - 205 - 130 * Math.sin((x - r.x) / 330), taken: false }); } w.coins.sort((p, q) => p.x - q.x);
+    }
+    this.drawTrack(); this.emit('iceTrack', {});
+  }
+
+  /** Die Bahn wächst dorthin, wohin der Finger zeigt (`aim`: Höhe in der Spielwelt); ohne Finger schwebt sie in ruhiger Höhe, Halten ohne Ziel lässt sie steigen. */
+  drawTrack() {
+    const r = this.rider, w = this.world, rail = this.active.rail; if (!w.rails.includes(rail)) w.rails.push(rail); w.ensure(rail.x1 + 900);
+    while (rail.x1 < r.x + FROST.ahead) {
+      const x = rail.x1 + LIGHTS.step, l = this.line(x), base = l.y ?? rail.y1, roof = w.roofAt ? base - w.roofAt(x) - HEAD - 30 : this.hidden ? 240 : FROST.top, top = Math.max(FROST.low + 10, Math.min(FROST.top, roof));
+      const want = this.aim != null ? base - this.aim : this.holding ? top : Math.min(FROST.rest, top), goal = base - clamp(want, FROST.low, top), slope = clamp(l.k + clamp((goal - rail.y1 - l.k * LIGHTS.step) / 130, -FROST.climb, FROST.sink), -1.1, 2);
+      rail.k += clamp(slope - rail.k, -FROST.bend, FROST.bend); rail.x1 = x; rail.y1 = Math.min(rail.y1 + rail.k * LIGHTS.step, base - 14); rail.ys.push(rail.y1);
+    }
+  }
+
+  /** Am Ende springt sie von der Bahn ab, hoch genug für einen letzten Salto. Das Eis der Lawine zerspringt. */
+  endTrack() {
+    const r = this.rider; this.avalanche.x = Math.min(this.avalanche.x, r.x - FROST.throw); this.slack = Math.max(this.slack, 1900); this.emit('thaw');
+    if (this.drawing) { const k = railAt(r.rail, r.x).k; this.endGrind(); this.takeOff(); r.jumped = true; r.vx = FROST.speed; r.vy = Math.min(k, this.line(r.x).k) * r.vx - FROST.hop; r.speed = FROST.speed; }
+    this.aim = null; this.safeUntil = Math.max(this.safeUntil, this.time + 3); r.invuln = Math.max(r.invuln, 2);
   }
 
   /** Ein Schlag der Kuhglocke. */
@@ -646,12 +671,11 @@ export class Game {
   }
 
   /** Goldglut: Der nächste Fels schmilzt zu Münzen. */
-  /** Ein Fels wird zu Münzen: geschmolzen von der Goldglut oder zersprungen im Eiszauber. */
-  melt(how = MELT, name = 'melt') {
-    const r = this.rider, w = this.world, k = w.rocks.find(k => !k.hit && k.x > r.x + 30 && k.x < r.x + how.far); if (!k) return false;
+  melt() {
+    const r = this.rider, w = this.world, k = w.rocks.find(k => !k.hit && k.x > r.x + 30 && k.x < r.x + MELT.far); if (!k) return false;
     k.hit = true; this.stats.smashed++; this.gold = (this.gold ?? 0) + 1;
-    for (let i = 0; i < how.coins; i++) { const x = k.x + (i - (how.coins - 1) / 2) * 30; w.coins.push({ x, y: (w.groundAt(x) ?? k.y) - 28 - Math.sin((i + 0.5) / how.coins * Math.PI) * 26, taken: false }); }
-    w.coins.sort((a, b) => a.x - b.x); this.emit(name, { x: k.x, y: k.y }); return true;
+    for (let i = 0; i < MELT.coins; i++) { const x = k.x + (i - (MELT.coins - 1) / 2) * 30; w.coins.push({ x, y: (w.groundAt(x) ?? k.y) - 28 - Math.sin((i + 0.5) / MELT.coins * Math.PI) * 26, taken: false }); }
+    w.coins.sort((a, b) => a.x - b.x); this.emit('melt', { x: k.x, y: k.y }); return true;
   }
 
   moonJump() {
@@ -679,11 +703,11 @@ export class Game {
       for (const o of this.world.rocks) { if (o.x > r.x + WHIP.far) break; if (!o.hit && o.x > r.x) this.smash(o); }
       if (r.state === 'ground') r.speed = Math.max(r.speed, Math.min(WHIP.speed, r.speed + 600 * dt)); else if (r.state === 'air') r.vx = Math.max(r.vx, Math.min(WHIP.speed, r.vx + 500 * dt));
     }
-    if (a.kind === 'eis') { // alles wird zur Eisbahn, und die Lawine steht still
-      r.invuln = Math.max(r.invuln, 0.3); r.speed = Math.max(r.speed, Math.min(FROST.speed, r.speed + 700 * dt)); if (r.state === 'air' && !r.plunge) r.vx = Math.max(r.vx, Math.min(FROST.speed, r.vx + 600 * dt));
-      a.from ??= r.x; a.front = Math.max(a.front ?? r.x, r.x + Math.min(FROST.beam, (a.time - a.left) * 900)); if (r.state === 'air') this.iceTrack(); else a.iced = false; // eine Bahn je Flug
-      if ((a.next -= dt) <= 0) a.next = this.melt(FROST, 'frost') ? FROST.pause : 0.04;
-      if (a.left <= dt) { this.avalanche.x = Math.min(this.avalanche.x, r.x - FROST.throw); this.slack = Math.max(this.slack, 1900); this.emit('thaw'); }
+    if (a.kind === 'eis') { // sie zeichnet ihre Strecke selbst, und die Lawine steht still
+      r.invuln = Math.max(r.invuln, 0.3);
+      if (!this.drawing && ['ground', 'air', 'grind', 'crash'].includes(r.state) && !r.ghost && !r.plunge) this.startTrack();
+      if (this.drawing) { this.drawTrack(); r.speed = toward(r.speed, FROST.speed, 900 * dt); }
+      if (a.left <= dt) this.endTrack();
     }
     if (a.kind === 'glut' && (a.next -= dt) <= 0) a.next = this.melt() ? MELT.pause : 0.05;
     if (a.kind === 'feder') {
@@ -711,7 +735,7 @@ export class Game {
       r.speed = Math.max(r.speed, Math.min(ROCKET, r.speed + 1300 * dt));
     }
     if (a.kind === 'werfer' && (a.next -= dt) <= 0) this.shoot();
-    if (a.kind === 'eis') for (const g of this.world.gaps) if (!g.ice && g.x1 > r.x && g.x0 < r.x + FROST.far) { this.world.freeze(g); this.emit('freeze', { x: g.x0, y: g.y0 }); }
+    if (a.kind === 'eis') for (const g of this.world.gaps) if (!g.ice && g.x1 > r.x && g.x0 < r.x + 1400) { this.world.freeze(g); this.emit('freeze', { x: g.x0, y: g.y0 }); }
     if ((a.left -= dt) <= 0) { this.active = null; if (a.kind === 'bahn') { this.avalanche.x = Math.min(this.avalanche.x, r.x - DAZZLE); this.slack = Math.max(this.slack, 2100); this.boost = Math.max(this.boost, 2); r.invuln = Math.max(r.invuln, 1.5); this.emit('dazzle'); } this.emit('powerEnd', { kind: a.kind }); }
   }
 
@@ -1171,7 +1195,6 @@ export class Game {
     const th = this.accelerate(k, dt, 150 * this.feel.rail);
     r.angle += wrap(th - r.angle) * Math.min(1, dt * 22);
     if (!rail.ys) this.stats.grind += r.vx * dt / UNITS_PER_M; // auf Eis und Licht zählt es nicht als Schiene
-    if (rail.frost) { rail.seen = Math.max(rail.seen, r.x + FROST.beam); r.speed = Math.max(r.speed, 560); }
     r.x += r.vx * dt;
     r.y = railAt(rail, r.x).y;
     if (r.x >= rail.x1) { this.endGrind(); this.takeOff(); }
@@ -1349,7 +1372,7 @@ export class Game {
   touchObjects(dt) {
     if (this.pet) this.stepPet(dt);
     const r = this.rider, w = this.world, cy = r.y - 26;
-    const pull = { rakete: 170, eis: 150, schirm: 260, mond: 110, kugel: 130, glut: 150, bahn: 110, griff: 430, duese: 120, feder: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
+    const pull = { rakete: 170, eis: 64, schirm: 260, mond: 110, kugel: 130, glut: 150, bahn: 110, griff: 430, duese: 120, feder: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {
       if (c.x > r.x + 300) break;
       if (c.taken) continue;
