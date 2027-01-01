@@ -155,6 +155,7 @@ export class Sound {
     switch (e.type) {
       case 'jump': this.tone('sine', 260, 620, 0.16, 0.22); this.burst('highpass', 1800, 0.12, 0.12); break;
       case 'land': this.burst('lowpass', 520, 0.2, 0.25 + Math.min(0.5, e.impact / 1200)); break;
+      case 'pizzaNow': for (const d of [0, 0.13]) this.tone('triangle', 1175, 1175, 0.1, 0.2, d); break; // Türklingel: jetzt werfen
       case 'pizzaFed': case 'gem': [0, 7, 12, 19].forEach((n, i) => { const f = 784 * 2 ** ((n + (e.gem ?? 0) * 2) / 12); this.tone('triangle', f, f, 0.22, 0.17, i * 0.055); this.tone('sine', f * 2, f * 2, 0.3, 0.06, i * 0.055 + 0.03); }); break;
       case 'coin': {
         const now = this.ctx.currentTime; this.coinStreak = now - this.coinAt < 0.45 ? this.coinStreak + 1 : 0; this.coinAt = now;

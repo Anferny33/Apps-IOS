@@ -183,3 +183,5 @@ body[data-screen=album] .toast { left: 50%; transform: translateX(-50%); max-wid
 @media (max-width: 940px) { #albumTabs { gap: 4px !important; min-width: 0; } #albumTabs button { padding: 0 7px !important; font-size: 16px !important; } #albumCount { font-size: 17px; } }
 @media (max-width: 760px) { #albumTabs { gap: 3px !important; } #albumTabs button { padding: 0 4px !important; font-size: 13.5px !important; border-width: 2px; } #albumCount { font-size: 14px; } }
 @media (max-width: 600px) { #albumTabs { gap: 2px !important; } #albumTabs button { padding: 0 2px !important; font-size: 12px !important; } #albumCount { font-size: 13px; } }
+/* Pizzabote: Der Knopf ruht, bis eine Hütte in Wurfweite ist, und pocht dann */
+.throw.on.rest { animation: none; opacity: .72; } .throw.on.now { animation: ready .22s ease-in-out infinite alternate; background: #7dff8a; }

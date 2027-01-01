@@ -57,6 +57,11 @@ test('Riesenwal: nur in der Gletscherwelt, verschluckt und pustet wieder hinaus'
 test('Pizzabote: alle vier Hütten beliefert gibt Trinkgeld und Bonus', () => {
   for (const { id } of MAPS) { const g = new Game({ seed: 2, map: id, gang: 'pizza' }), seen = ride(g, 60, x => { const t = x.pizza.target; if (x.pizza.ready && t && t.x - x.rider.x < 300) x.pizza.throw(); return false; }); assert.equal(seen.pizzaFed, PIZZA.huts, `${id} ${JSON.stringify(seen)}`); assert.equal(g.stats.pizzas, 1); }
 });
+test('Pizzabote: genug Zeit bis zur ersten Hütte, und vor jeder Hütte rechtzeitig das Signal', () => {
+  for (const { id } of MAPS) { const g = new Game({ seed: 2, map: id, gang: 'pizza' }); let bag, now = null; const waits = [];
+    ride(g, 60, x => { const p = x.pizza, t = p.target; if (p.here?.on) { bag ??= x.time; if (t?.called && t !== now) { now = t; t.at = x.time; if (t === p.here.huts[0]) assert.ok(x.time - bag > 1.6, `${id}: ${x.time - bag}`); } if (t && t.x - x.rider.x < 40) { waits.push(x.time - t.at); p.throw(); } } return false; });
+    assert.equal(waits.length, PIZZA.huts, id); assert.ok(Math.min(...waits) > 0.75, `${id} ${waits}`); }
+});
 test('Pizzabote: zu früh geworfen landet im Schnee, und nichts tun schadet nicht', () => {
   const g = new Game({ seed: 2, gang: 'pizza' }), seen = ride(g, 60, x => { if (x.pizza.ready && !x.pizza.target && x.pizza.ammo > 3) x.pizza.throw(); return false; }); assert.ok(seen.pizzaLost >= 2 && seen.pizzaMiss === PIZZA.huts && !g.stats.pizzas, JSON.stringify(seen)); assert.equal(g.pizza.ready, false);
 });

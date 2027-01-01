@@ -1,7 +1,8 @@
 // Pizzabote: Erst die Tasche einsammeln, dann im Vorbeifahren jeder Hütte eine Pizza zuwerfen. Aus der richtigen Entfernung und mit viel Tempo gibt es mehr Trinkgeld.
 import { calm } from './gang.js';
 
-export const PIZZA = { ahead: 1150, first: 950, gap: 1150, huts: 4, ammo: 5, far: 560, best: [110, 340], tip: 3, more: 2, fast: 620, window: [34, 84] };
+// first: Weg von der Tasche zur ersten Hütte, rund vier Sekunden; soon: ab hier kündigt sich eine Hütte an; far: ab hier kann man werfen
+export const PIZZA = { ahead: 1150, first: 2700, gap: 1250, huts: 4, ammo: 5, soon: 2000, far: 900, best: [110, 340], tip: 3, more: 2, fast: 620, window: [34, 84] };
 
 export class Pizza {
   constructor(game) { this.game = game; this.here = null; this.shots = []; this.met = 0; }
@@ -9,6 +10,8 @@ export class Pizza {
   /** Die Hütte, die jetzt an der Reihe ist. */
   get target() { const g = this.game, r = g.rider; return this.here?.huts.find(h => !h.due && !h.fed && h.x > r.x - 50 && h.x - r.x < PIZZA.far) ?? null; }
   get ready() { return this.ammo > 0; }
+  /** Die nächste Hütte, auch wenn sie noch nicht zu sehen ist. */
+  get next() { const r = this.game.rider; return this.ready ? this.here.huts.find(h => !h.due && !h.fed && !h.missed && h.x > r.x - 50 && h.x - r.x < PIZZA.soon) ?? null : null; }
 
   place(from) {
     const w = this.game.world; let x = from;
@@ -20,7 +23,7 @@ export class Pizza {
   step(dt) {
     const g = this.game, r = g.rider, w = g.world; if (g.hidden) return;
     if (!this.here) {
-      const zone = w.pizzas?.find(z => !z.done && r.x > z.x0 - 200 && r.x < z.x1 - 6400); if (!zone || !calm(g)) return;
+      const zone = w.pizzas?.find(z => !z.done && r.x > z.x0 - 200 && r.x < z.x1 - 8500); if (!zone || !calm(g)) return;
       zone.done = true; this.here = { bag: this.place(r.x + PIZZA.ahead), on: false, ammo: 0, huts: [], fed: 0, tip: 0 }; g.emit('pizzaAhead', { first: !this.met++ });
     }
     const h = this.here;
@@ -30,6 +33,7 @@ export class Pizza {
       h.on = true; h.ammo = PIZZA.ammo; for (let i = 0, x = h.bag.x + PIZZA.first; i < PIZZA.huts; i++, x += PIZZA.gap) h.huts.push({ ...this.place(x), due: false, fed: 0, missed: false }); g.emit('pizzaBag', { n: PIZZA.huts });
     }
     for (const s of this.shots) { s.t += dt; if (s.t < s.time) continue; s.done = true; if (s.hut) this.feed(s); else g.emit('pizzaLost', { x: s.to.x, y: s.to.y }); } this.shots = this.shots.filter(s => !s.done);
+    const t = this.target; if (t && !t.called && this.ready) { t.called = true; g.emit('pizzaNow', { first: t === h.huts[0] }); }
     for (const o of h.huts) { if (o.fed) o.fed += dt; if (!o.fed && !o.due && !o.missed && r.x > o.x + 60) { o.missed = true; g.emit('pizzaMiss', { x: o.x, y: o.y }); } }
     if (this.shots.length || h.huts.some(o => !o.fed && !o.missed)) return;
     if (!h.paid) { h.paid = true; h.ammo = 0; if (h.fed === PIZZA.huts) { g.stats.pizzas++; g.stats.coins += 10; g.boost = Math.min(4, g.boost + 1.4); g.trick('Pizzabote', 450); } else if (h.fed) g.trick('Lieferung', 90 * h.fed); g.emit('pizzaDone', { fed: h.fed, of: PIZZA.huts, tip: h.tip + (h.fed === PIZZA.huts ? 10 : 0) }); }

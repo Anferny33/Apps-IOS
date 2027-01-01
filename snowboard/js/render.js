@@ -12,6 +12,7 @@ import { SURF } from './surf.js';
 import { FLUG } from './flug.js';
 import { ortBack, ortFront, ortTasks, placeName } from './ort-bild.js';
 import { PORTAL } from './portal.js';
+import { PIZZA } from './pizza.js';
 import { mapOf } from './maps.js';
 import { STEP, LOOP } from './world.js';
 import { petOf } from './pets.js';
@@ -228,8 +229,8 @@ export class Renderer {
     if (e.type === 'portalMiss') say('Knapp vorbei!', 'Gleich kommt noch eins', '#ffd9d9');
     if (e.type === 'portalIn') { this.flash = 1.2; say(`${e.name}!`, 'Kleiner Ausflug', '#c9a6ff'); }
     if (e.type === 'portalOut') { this.flash = 1.2; say('Wieder zu Hause!', this.map.name, '#8df0ff'); }
-    if (e.type === 'pizzaAhead') say('Pizzabote!', 'Schnapp dir die Tasche', '#ffe066');
-    if (e.type === 'pizzaBag') { say('Vier Lieferungen!', 'Vor jeder Hütte rechts auf die Pizza tippen', '#ffe066'); this.puff(e.x, e.y, 14, 200); }
+    if (e.type === 'pizzaAhead') say('Pizzabote!', 'Schnapp dir die Tasche, dann rechts auf die Pizza tippen', '#ffe066');
+    if (e.type === 'pizzaBag') { say('Vier Lieferungen!', 'Mach dich bereit: gleich kommt die erste Hütte', '#ffe066'); this.puff(e.x, e.y, 14, 200); }
     if (e.type === 'pizzaFed') { this.pops.push({ x: e.x, y: e.y - 60, text: `${e.good ? 'Perfekt! ' : ''}+${e.tip}`, color: '#ffe066', age: 0 }); for (let i = 0; i < 12; i++) this.add(e.x, e.y, (Math.random() - 0.5) * 260, -Math.random() * 260, 0.7, 3 + Math.random() * 3, i % 2 ? '#ffd25a' : '#ff6b5a', 420); }
     if (e.type === 'pizzaMiss') this.pops.push({ x: e.x, y: e.y - 190, text: 'Hunger!', color: '#ffd9d9', age: 0 });
     if (e.type === 'pizzaLost') this.puff(e.x, e.y, 10, 160);
@@ -387,7 +388,7 @@ export class Renderer {
     if (wind && !wind.over && wind.x - r.x < 800) wantH = Math.max(wantH, 640);
     if (lift && lift.phase !== 'gone' && lift.x - r.x < 1100) wantH = Math.max(wantH, 600);
     const bal = game.ballons?.here; if (bal && bal.phase !== 'gone' && bal.x - r.x < 1000) wantH = Math.max(wantH, 660);
-    if (game.surfer?.here) wantH = Math.max(wantH, 620); if (game.wal?.here && game.wal.here.x - r.x < 1000) wantH = Math.max(wantH, 640); if (game.portal?.here && game.portal.here.x - r.x < 1000) wantH = Math.max(wantH, 520); if (game.pizza?.ammo) wantH = Math.max(wantH, 540);
+    if (game.surfer?.here) wantH = Math.max(wantH, 620); if (game.wal?.here && game.wal.here.x - r.x < 1000) wantH = Math.max(wantH, 640); if (game.portal?.here && game.portal.here.x - r.x < 1000) wantH = Math.max(wantH, 520); if (game.pizza?.ammo) wantH = Math.max(wantH, 600);
     if (game.active?.kind === 'flug') wantH = clamp(wantH, 600, 820);
     const ort = game.ort && !game.hidden && mode !== 'menu' && (game.ort.here?.show ?? game.world.shows.find(s => s.ort && r.x > s.x0 - 800 && r.x < s.x1 && !s.over)); if (ort) wantH = ort.ort === 'tor' && (game.ort.here?.u > 1280 || (!game.ort.here && r.x > ort.x0 + 1300)) ? 740 : ort.ort === 'riese' ? 690 : 610;
     if (game.drawing) wantH = Math.max(wantH, 680); // Platz zum Zeichnen
@@ -784,6 +785,10 @@ export class Renderer {
   }
   pizzas(game) {
     const p = game.pizza, c = this.c; if (!p || game.hidden || !art.images.reise) return;
+    const n = p.next, { x: cx, viewH } = this.cam, edge = cx + this.w / this.h * viewH; if (n && (n.x > edge - 60 || n.y - 60 > this.cam.y + viewH)) { // noch nicht im Bild: Wegweiser am rechten Rand, der schneller pocht, je näher sie ist
+      const k = 1 - clamp((n.x - game.rider.x - PIZZA.far) / (PIZZA.soon - PIZZA.far), 0, 1), beat = 1 + Math.abs(Math.sin(this.t * (4 + k * 6))) * 0.16, x = edge - 120, y = Math.min(game.rider.y + 10, this.cam.y + viewH * 0.55);
+      this.at(x, y, () => { c.scale(beat * 0.5, beat * 0.5); c.fillStyle = '#fff8ea'; c.strokeStyle = '#3a2130'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, 112, 0, TAU); c.fill(); c.stroke(); c.scale(0.86, 0.86); c.translate(0, 84); art.sprite(c, `pizza-${game.map}`); }); this.tag(x + 78, y + 12, '▶', '#ffe066', 40); this.tag(x, y + 92, `${Math.max(1, Math.round((n.x - game.rider.x) / 25))} m`, '#ffe066', 26);
+    }
     if (p.here && !p.here.on) { const b = p.here.bag; this.at(b.x, b.y - 8 - Math.abs(Math.sin(this.t * 4)) * 12, () => art.sprite(c, 'ranzen'), Math.sin(this.t * 4) * 0.08); this.tag(b.x, b.y - 96 + Math.sin(this.t * 8) * 6, '▼', '#ffe066', 30); }
     for (const s of p.shots) { const f = clamp(s.t / s.time, 0, 1); this.at(s.from.x + (s.to.x - s.from.x) * f, s.from.y + (s.to.y - s.from.y) * f - Math.sin(f * Math.PI) * 70, () => art.sprite(c, 'pizza'), f * 9); }
   }

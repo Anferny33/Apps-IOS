@@ -349,6 +349,7 @@ function updateHud(dt) {
   put('score', num(game.score)); put('meters', !ride ? `${num(s.distance)} m` : ride < Infinity ? clock(game.left) : 'Freeride'); $('meters').classList.toggle('hurry', !!ride && game.left < 10); put('coins', num(s.coins)); put('mult', `×${game.mult}`);
   $('kit').classList.toggle('on', !ride && !game.over && game.time > 0.3); $('kit').classList.toggle('late', game.time > 8);
   const gang = game.gang, pizza = !!game.pizza?.ready, home = homeMap().id, armed = (pizza || !!gang?.ready) && !game.over; if (shown.armed !== armed) { shown.armed = armed; $('throw').classList.toggle('on', armed); } if (armed) put('ammo', pizza ? game.pizza.ammo : gang.ammo); if (shown.ball !== (pizza ? 'pizza' : home)) { shown.ball = pizza ? 'pizza' : home; $('ball').src = `assets/${pizza ? 'pizza' : `ball-${home}`}.webp`; $('throw').setAttribute('aria-label', pizza ? 'Pizza werfen' : 'Ball zurückwerfen'); } $('kit').classList.toggle('foes', !!gang?.prey);
+  const aim = !(armed && pizza) ? '' : game.pizza.target ? 'now' : 'rest'; if (shown.aim !== aim) { shown.aim = aim; for (const k of ['now', 'rest']) $('throw').classList.toggle(k, aim === k); }
   const streak = game.fever ? 9 : Math.min(3, game.streak); if (shown.streak !== streak) { shown.streak = streak; $('streak').classList.toggle('on', streak > 0); $('streak').classList.toggle('fever', streak === 9); [...$('streak').querySelectorAll('b')].forEach((e, i) => e.classList.toggle('lit', i < streak)); }
   $('combo').classList.toggle('on', game.mult > 1);
   $('comboBar').style.setProperty('--p', `${game.comboTime / (game.comboMax || 1) * 100}%`);
@@ -379,6 +380,7 @@ function updateHud(dt) {
   if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
   if (game.drawing && !game.over && game.active.time - game.active.left < 3) hint = 'Finger hoch und runter bewegen: So zeichnest du die Eisbahn';
   if (game.active?.kind === 'bahn' && game.rider.state === 'grind' && !game.over) hint = 'Abspringen, Trick machen, wieder landen!';
+  if (game.pizza?.ready && !game.over) { const near = game.pizza.target; if (near && game.pizza.here.fed < 2) { hint = 'Jetzt rechts auf die Pizza tippen!'; toastTime = 0; $('toast').classList.remove('on'); } else if (!near && game.pizza.next && !game.pizza.here.fed) hint = 'Gleich kommt die Hütte: Daumen auf die Pizza!'; }
   if (game.ort?.near && ready && !game.over) { hint = 'Superkraft antippen: Löse den Kraftort!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.rider.sky) { hint = 'Nach oben wischen: über die Wolken!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.surfer?.open) { hint = 'Jetzt tippen: auf die Lawine springen!'; toastTime = 0; $('toast').classList.remove('on'); }
