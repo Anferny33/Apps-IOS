@@ -87,3 +87,12 @@ test('Zufällige Auftritte', () => {
   const all = [1, 2, 3, 4, 5, 6].map(at).filter(Boolean); assert.ok(all.length >= 4 && Math.max(...all) - Math.min(...all) > 4, all.join());
   assert.equal(new Game({ seed: 1, gang: 'gang', free : { time: 60 } }).gang, null, 'im Freeride ist Ruhe');
 });
+
+test('Die Gang haut nicht ab, bevor man genug Gelegenheiten hatte', () => {
+  let fled = 0, few = 0;
+  for (const { id } of MAPS) for (let seed = 1; seed <= 4; seed++) { // ausweichen, aber nie zurückwerfen: so sieht man, wie lange sie bleibt
+    const { log } = ride({ seed, map: id, aim: false, time: 80 }); let balls = 0;
+    for (const e of log) { if (e.type === 'gangAhead') balls = 0; if (e.type === 'gangThrow') balls++; if (e.type === 'gangFlee') { fled++; if (balls < GANG.least) few++; } }
+  }
+  assert.ok(fled >= 15, `${fled}`); assert.ok(few <= fled * 0.1, `${few} von ${fled} zu früh`);
+});

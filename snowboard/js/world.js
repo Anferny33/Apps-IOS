@@ -39,7 +39,7 @@ const smooth = t => t * t * (3 - 2 * t);
 export const KICK = { min: 640, max: 780, slope: 0.42 };
 const FREE_LAND = 1.1;
 
-const GANG_RUN = { gang: 9000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
+const GANG_RUN = { gang: 11000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
 const FOE_GAP = [24000, 14000]; // so viel gewöhnliche Strecke liegt mindestens zwischen zwei Überraschungen, plus Zufall: rund 35 bis 60 Sekunden
 const FOE_LIST = { gang: 'gangs', raupe: 'raupen', storm: 'storms', swing: 'swings', ufo: 'ufos' };
 /** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */

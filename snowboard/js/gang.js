@@ -5,7 +5,8 @@ export const GANG = {
   lead: 480, away: 1800,             // Abstand beim Werfen; dort draußen ist sie nicht zu sehen
   speed: 470,                        // so schnell kommt ein Ball auf den Fahrer zu
   aim: 0.6, pause: [0.6, 0.6],       // Ausholen, Pause zwischen zwei Würfen
-  hits: 3, ammo: 3, throws: 10,
+  hits: 3, ammo: 3, throws: 12,
+  least: 5, extra: 4000,             // so oft wirft sie mindestens, bevor sie abhaut; dafür bleibt sie höchstens so weit über ihr Revier hinaus
   slow: 0.6, spare: 420,             // Tempo nach einem Treffer; näher darf die Lawine nicht sein, sonst wird nicht geworfen
   // Wut: steigt mit jedem Treffer und ab der zweiten Begegnung. Schnellere Bälle, kürzeres Ausholen, Doppelwürfe
   anger: 3, faster: 0.15, hasty: 0.07, double: [0, 0.45, 0.8, 1], apart: [0.3, 1.25],
@@ -86,7 +87,7 @@ export class Gang {
     this.place();
     if (h.fled) { if (h.lead > GANG.away - 250) this.leave(); return; }
     if (!open) { h.aim = 0; h.cool = Math.max(h.cool, 0.8); return; } // wartet weiter vorn, bis die Strecke wieder frei ist
-    const left = h.zone ? h.zone.x1 - r.x : Infinity;
+    const left = h.zone ? h.zone.x1 - r.x + (h.thrown < GANG.least ? GANG.extra : 0) : Infinity; // auch wer schnell fährt, bekommt genug Gelegenheiten
     if (!this.back.length && !this.balls.length && (left < 1300 || h.thrown >= GANG.throws) && (!this.ammo || left < 200)) { h.fled = true; h.threw = 2; g.emit('gangFlee', { name: this.name }); return; }
     if (h.more > 0 && (h.more -= dt) <= 0) this.pitch(h, true); // der zweite Ball eines Doppelwurfs
     if (Math.abs(d) > 90 || h.hurt > 0 || h.more > 0 || h.jump) return;
