@@ -1058,14 +1058,26 @@ test('Zweimal in dieselbe Richtung gewischt: aus dem Trick wird der große', () 
   }
 });
 
-test('Doppelt gewischt ohne den großen Trick, zu spät oder zu niedrig: alles wie bisher', () => {
+test('Doppelt gewischt ohne den großen Trick oder zu spät: alles wie bisher', () => {
   const f = (tricks, vy) => { const g = make(); g.tricks = tricks; run(g, 1); launch(g, vy); return g; };
   let g = f(ALL.filter(id => !TRICKS.find(t => t.id === id).twice), -1000); g.stunt('left', true); run(g, 0.2); g.stunt('left', true); assert.equal(g.rider.stunt.id, 'wirbel'); assert.equal(g.rider.next, 'left');
-  g = f(ALL, -1000); g.stunt('left', true); run(g, 0.55); g.stunt('left', true); assert.equal(g.rider.stunt.id, 'wirbel');
-  g = f(ALL, -330); g.stunt('down', true); run(g, 0.15); assert.ok(g.stunt('down', true)); assert.equal(g.rider.stunt.id, 'grab', 'zu niedrig für den Meteor'); assert.ok(!has(run(g, 3, x => x.rider.state === 'ground'), 'crash'));
+  g = f(ALL, -1400); g.stunt('left', true); run(g, 1.2); g.stunt('left', true); assert.equal(g.rider.stunt.id, 'wirbel', 'zu spät: wieder der einfache');
+});
+
+test('Der zweite Wisch klappt auch im gewöhnlichen Sprung: Er gibt den nötigen Auftrieb, einmal je Sprung', () => {
+  for (const t of TRICKS.filter(x => x.twice && x.dir !== 'rail')) for (const gap of [0.2, 0.45]) {
+    const g = make(); g.tricks = ALL; run(g, 1); g.press(); g.release(); run(g, 0.15); g.press(); assert.ok(g.stunt(t.dir), t.id); g.release(); run(g, gap); g.press(); run(g, 0.03); assert.ok(g.stunt(t.dir)); g.release(); assert.equal(g.rider.stunt?.id, t.id, `${t.id} ${gap}`);
+    const ev = run(g, 5, x => x.rider.state === 'ground'); assert.ok(!has(ev, 'crash') && g.stats.stunts >= 1, t.id);
+  }
+  const g = make(); g.tricks = ALL; run(g, 1); launch(g, -330); g.stunt('down', true); run(g, 0.15); g.stunt('down', true); assert.equal(g.rider.stunt.id, 'meteor'); assert.ok(g.rider.lifted); const vy = g.rider.vy; g.rider.stunt = { id: 'grab', left: 0.3, time: 0.5, at: g.time }; run(g, 0.3); g.stunt('down', true); assert.ok(g.rider.vy > vy, 'kein zweiter Auftrieb im selben Sprung');
 });
 
 test('Handstand auf der Schiene', () => {
   const g = onRail(ALL); g.press(); run(g, 0.05); assert.ok(g.stunt('left')); g.release(); run(g, 0.15); g.press(); run(g, 0.03); assert.ok(g.stunt('right')); assert.equal(g.rider.stunt.id, 'handstand'); g.release();
   const ev = run(g, 1); assert.ok(has(ev, 'stunt') && g.rider.state === 'grind');
+});
+
+test('Handstand am Ende der Schiene: geht mit einem Satz in der Luft weiter und wird bezahlt', () => {
+  const g = onRail(ALL); assert.ok(g.stunt('left', true)); run(g, 0.1); g.rider.rail.x1 = g.rider.x + 90; assert.ok(g.stunt('left', true)); assert.equal(g.rider.stunt.id, 'handstand'); assert.equal(g.rider.state, 'air');
+  const ev = run(g, 4, x => x.rider.state === 'ground'); assert.ok(!has(ev, 'crash') && g.stats.stunts >= 1);
 });

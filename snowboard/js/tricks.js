@@ -12,8 +12,8 @@ export const TRICKS = [
   { id: 'jongleur', name: 'Board-Jongleur', twice: 'superman', dir: 'up', price: 420, time: 0.85, boost: 1.7, coins: 13, points: 480, perk: 'Wirf das Board hoch und fang es wieder', how: 'In der Luft zweimal schnell nach oben wischen' },
   { id: 'phoenix', name: 'Phönix', twice: 'wirbel', dir: 'left', price: 520, time: 1, boost: 2, coins: 16, points: 650, perk: 'Mit brennenden Flügeln durch die Luft', how: 'In der Luft zweimal schnell nach links wischen' },
 ];
-/** So schnell muss der zweite Wisch folgen, in Sekunden nach dem Beginn des ersten Tricks. */
-export const AGAIN = 0.45;
+/** Der zweite Wisch zählt, solange der erste Trick läuft, und noch so viele Sekunden danach. */
+export const AGAIN = 0.3;
 export const trickOf = id => TRICKS.find(t => t.id === id);
 
 /** Richtung einer Wischbewegung oder null, wenn sie zu kurz ist. */

@@ -22,6 +22,7 @@ const MAX_SPEED = 1050;
 const FLIP_RATE = 7.8;
 const HOLD_DELAY = 0.13;   // so lange nach dem Absprung gilt Halten noch als Tippen
 const RAIL_WAIT = 0.11;    // auf der Schiene: so lange kann aus einem Tippen noch ein Wischen werden
+const LIFT_MAX = 900;     // höchster Schwung nach oben, den der zweite Wisch geben darf
 const LATE = 0.08;         // so knapp vor dem Ende gilt ein Trick bei der Landung als geschafft
 const COYOTE = 0.09;       // Sprung kurz nach der Schanzenkante
 const BUFFER = 0.1;        // Sprung kurz vor der Landung
@@ -234,10 +235,13 @@ export class Game {
   stunt(dir, fresh = false) {
     const r = this.rider, onRail = r.state === 'grind';
     if (dir === 'up' && r.sky && r.mount === 'glider' && !this.over) { r.sky = false; r.rise = SKY.rise; r.more = 0; this.holding = false; this.emit('skyUp'); return true; }
-    const big = r.stunt && !r.mount && !this.over && (r.state === 'air' || onRail) && this.time - r.stunt.at < AGAIN && (fresh || this.grip?.at > r.stunt.at) && TRICKS.find(x => x.twice === r.stunt.id && (onRail || x.dir === dir) && this.tricks.includes(x.id));
-    if (big) { // zweimal in dieselbe Richtung: aus dem Trick wird der große; reicht die Luft oder die Schiene dafür nicht, bleibt es beim kleinen
-      if (onRail ? (r.rail.x1 - r.x) / Math.max(200, r.vx) < big.time : !this.clear(big.time - LATE)) { this.holding = false; this.armed = false; this.buffer = 0; this.wait = 0; if (!onRail) this.emit('tooLow'); return true; }
-      r.stunt = { id: big.id, left: big.time, time: big.time, at: this.time }; r.next = null; this.holding = false; this.wait = 0; this.armed = false; this.buffer = 0; this.emit('stuntStart', { id: big.id, big: true }); return true;
+    const one = r.stunt ?? (r.ended && this.time - r.ended.over < AGAIN ? r.ended : null); // läuft noch oder ist gerade erst zu Ende
+    const big = one && !r.mount && !r.ghost && !this.over && !this.floating && (r.state === 'air' || onRail) && (fresh || this.grip?.at > one.at) && TRICKS.find(x => x.twice === one.id && (x.dir === 'rail' || x.dir === dir) && this.tricks.includes(x.id));
+    if (big) { // zweimal in dieselbe Richtung: aus dem Trick wird der große; ist die Schiene zu kurz, geht er mit einem Satz in der Luft weiter
+      const time = big.time; if (onRail && (r.rail.x1 - r.x) / Math.max(200, r.vx) < time + 0.03) { this.endGrind(); this.takeOff(); r.jumped = true; }
+      this.holding = false; this.wait = 0; this.armed = false; this.buffer = 0;
+      if (r.state === 'air' && !this.soarFor(time)) { this.emit('tooLow'); return true; }
+      r.stunt = { id: big.id, left: time, time, at: this.time }; r.next = null; r.ended = null; r.spin = 0; this.emit('stuntStart', { id: big.id, big: true }); return true;
     }
     if (r.stunt && r.state === 'air' && (fresh || this.grip?.at > r.stunt.at) && this.tricks.includes(TRICKS.find(x => x.dir === dir)?.id)) { // zu früh gewischt: kommt gleich danach
       r.next = dir; this.holding = false; this.armed = false; this.buffer = 0; return true;
@@ -386,9 +390,10 @@ export class Game {
   stepStunt(dt) {
     const r = this.rider;
     if (this.wait > 0 && (this.wait -= dt) <= 0) this.leap();
-    if (r.state !== 'air' && r.state !== 'grind') { r.stunt = null; if (r.state === 'crash') r.done = []; return; }
+    if (r.state !== 'air') r.lifted = false;
+    if (r.state !== 'air' && r.state !== 'grind') { r.stunt = null; r.ended = null; if (r.state === 'crash') r.done = []; return; }
     if (!r.stunt || (r.stunt.left -= dt) > 0) return;
-    r.done.push(r.stunt.id); this.emit('stuntEnd', { id: r.stunt.id }); r.stunt = null;
+    r.done.push(r.stunt.id); this.emit('stuntEnd', { id: r.stunt.id }); r.ended = { ...r.stunt, over: this.time }; r.stunt = null;
     if (r.state === 'grind') return this.settle();
     const next = r.next; r.next = null;
     if (next && this.clear(TRICKS.find(t => t.dir === next).time)) this.stunt(next);
@@ -399,6 +404,13 @@ export class Game {
     const r = this.rider;
     for (let t = 0.1; t <= time; t += 0.05) if (r.y + r.vy * t + this.gravity * t * t / 2 > (this.world.groundAt(r.x + r.vx * t) ?? Infinity)) return false;
     return true;
+  }
+
+  /** Der zweite Wisch gibt so viel Auftrieb, wie der große Trick braucht, aber nur einmal je Sprung. */
+  soarFor(time) {
+    const r = this.rider, vy = r.vy; if (this.clear(time)) return true;
+    if (!r.lifted) for (let v = Math.min(vy, 0) - 40; v > -LIFT_MAX; v -= 40) { r.vy = v; if (this.clear(time)) { r.lifted = true; return true; } }
+    r.vy = vy; return this.clear(time - LATE);
   }
 
   /** Geschaffte Tricks auszahlen: Boost, Münzen, Punkte. */

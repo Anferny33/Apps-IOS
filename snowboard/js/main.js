@@ -443,12 +443,13 @@ addEventListener('pointerdown', e => {
   if (screen !== 'run' || pointer !== null || e.target.closest?.('button')) return;
   pointer = e.pointerId; from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; game.press();
 });
-addEventListener('pointermove', e => {
+const drag = e => {
   if (screen !== 'run' || e.pointerId !== pointer) return;
   const dir = swipe(e.clientX - from.x, e.clientY - from.y);
   if ((dir && game.stunt(dir)) || e.timeStamp - from.t > 200) from = { x: e.clientX, y: e.clientY, t: e.timeStamp };
-});
-const lift = e => { if (e.pointerId === pointer) { pointer = null; game.release(); } };
+};
+addEventListener('pointermove', drag);
+const lift = e => { if (e.type === 'pointerup') drag(e); if (e.pointerId === pointer) { pointer = null; game.release(); } };
 addEventListener('pointerup', lift);
 addEventListener('pointercancel', lift);
 addEventListener('pointerup', () => sound.unlock());
