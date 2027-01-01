@@ -1,9 +1,9 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = '2823d2a6e345';
+const VERSION = '731b796f373d';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/gang.js', 'js/gang-atlas.js', 'js/raupe.js', 'js/sturm.js', 'js/gondel.js', 'js/ufo.js', 'js/wunder-atlas.js', 'js/raupe-atlas.js', 'js/main.js', 'js/maps.js', 'js/items.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/rummel-atlas.js', 'js/pace.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
+  'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/gems.js', 'js/schatz-atlas.js', 'assets/schatz.webp', 'js/gang.js', 'js/gang-atlas.js', 'js/raupe.js', 'js/sturm.js', 'js/gondel.js', 'js/ufo.js', 'js/wunder-atlas.js', 'js/raupe-atlas.js', 'js/main.js', 'js/maps.js', 'js/items.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/rummel-atlas.js', 'js/pace.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',
   'assets/far.webp', 'assets/far-dusk.webp', 'assets/far-night.webp',
   'assets/forest.webp', 'assets/forest-dusk.webp', 'assets/forest-night.webp',
   'assets/snow.webp', 'assets/snowcap.webp', 'assets/sprites.webp', 'assets/wear.webp',

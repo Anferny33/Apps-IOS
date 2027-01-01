@@ -4,6 +4,7 @@ import { MOUNT_ATLAS } from './mounts-atlas.js';
 import { GANG_ATLAS } from './gang-atlas.js';
 import { RAUPE_ATLAS } from './raupe-atlas.js';
 import { WUNDER_ATLAS } from './wunder-atlas.js';
+import { SCHATZ_ATLAS } from './schatz-atlas.js';
 import { RUMMEL_ATLAS } from './rummel-atlas.js';
 import { PARK_ATLAS } from './park-atlas.js';
 import { WEAR_ATLAS } from './wear-atlas.js';
@@ -36,6 +37,7 @@ export async function loadArt({ id, look }) {
   return () => {
     for (const n of Object.keys(images)) delete images[n];
     for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`], ['belly', `bauch-${like}`], ...(GANG_ATLAS[id] ? [['gang', `gang-${id}`], ['raupe', `raupe-${id}`], ['wunder', `wunder-${id}`], ['ufo', 'ufo']] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
+    fetchImage('schatz').then(im => { if (theme.id === id) images.schatz = im; }).catch(() => {});
     fetchImage(`secret-${like}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
     images.sprites = sprites; images.wear = wear; images.pets = pets; names.forEach((n, i) => { images[n] = loaded[i]; }); if (ride.length) images.mounts = loaded.at(-1);
     useTheme(id, look);
@@ -46,7 +48,7 @@ export async function loadArt({ id, look }) {
 export function useTheme(id, look) { theme.id = id; theme.cuts = id === 'park' ? PARK_ATLAS : id === 'rummel' ? { ...RUMMEL_ATLAS, ...MOUNT_ATLAS[id] } : MAP_ATLAS[id] ? { ...MAP_ATLAS[id], ...MOUNT_ATLAS[id] } : null; theme.shadow = look.shadow; }
 
 /** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
-export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
+export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
 export function sprite(c, name, sx = 1, sy = sx) {
@@ -124,6 +126,14 @@ export function stand(c) { shadow(c, -4, 2, 54); sprite(c, 'stand'); }
 export function warning(c) { shadow(c, -4, 1, 13); sprite(c, 'warning'); }
 export function rock(c, s, seed) { shadow(c, -3, 1, 32 * s, 0.3); sprite(c, hash(seed) > 0.5 ? 'rock0' : 'rock1', s * 1.05); }
 
+/** Edelstein: schwebt, schimmert in seiner Farbe, und ein Glanz wandert darüber; bis das Bild da ist, steht eine Münze da. */
+export function gem(c, kind, t, color) {
+  if (!images.schatz) return coin(c, t);
+  c.save(); c.translate(0, Math.sin(t) * 3); const g = c.createRadialGradient(0, 0, 6, 0, 0, 36); g.addColorStop(0, color); g.addColorStop(1, 'rgba(255,255,255,0)'); c.globalAlpha = 0.5 + Math.sin(t * 1.3) * 0.15; c.fillStyle = g; c.beginPath(); c.arc(0, 0, 36, 0, TAU); c.fill(); c.globalAlpha = 1;
+  c.rotate(Math.sin(t * 0.8) * 0.1); sprite(c, `gem${kind}`);
+  const s = Math.max(0, Math.sin(t * 1.7)) ** 6 * 11; if (s > 1) { c.fillStyle = '#fff'; c.translate(6, -8); c.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? s * 0.22 : s, a = i / 8 * TAU; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); }
+  c.restore();
+}
 export function coin(c, t) {
   const w = Math.cos(t), k = Math.max(0.14, Math.abs(w)), d = (1 - k) * 2.6 * (Math.sin(t) * w > 0 ? 1 : -1);
   c.fillStyle = '#b86f12'; c.beginPath(); c.ellipse(d, 0, 12.6 * k + 0.8, 12.8, 0, 0, TAU); c.fill();

@@ -4,6 +4,7 @@ import { World, Cave, GEYSER, LEAP, STEP, PLUNGE, freeCourse, KICK, LOOP } from 
 import { mapOf } from './maps.js';
 import { TRICKS, trickOf, AGAIN } from './tricks.js';
 import { HELP } from './pets.js';
+import { GEMS } from './gems.js';
 import { Gang, dice } from './gang.js';
 import { Raupe } from './raupe.js';
 import { Sturm } from './sturm.js';
@@ -75,6 +76,7 @@ const CRACK = 0.13;       // so lange hält eine brüchige Stelle noch
 const LIFT = 1240;        // Schwung des Geysirs, der aus dem Lavatunnel führt
 const HEAD = 58;          // Platz für den Kopf unter der Höhlendecke
 const CALM = 560;         // Höchsttempo der Lawine, solange Gang, Raupe, Wirbelsturm, Gondel oder Ufo dran sind
+const TUNNEL = 46;        // so tief im Tor verschwindet man; draußen kommt man ebenso tief darin wieder heraus
 const CAVE_LEAD = 700;    // näher kommt die Lawine oben nicht, solange man unten ist
 const TOWER = { coins: 15, points: 200, boost: 1.2 }; // Lohn für den Hochweg bis zum Ende
 const RACE = { time: 5, speed: 1050 }; // Raketenschlitten: Sekunden und Tempo
@@ -134,7 +136,7 @@ export class Game {
     this.shots = []; // fliegende Raketen des Rocket Launchers
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
-      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, raupen: 0, storms: 0, swings: 0, ufos: 0, combos: 0, loops: 0,
+      distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, raupen: 0, storms: 0, swings: 0, ufos: 0, gems: 0, combos: 0, loops: 0,
       smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, secrets: 0,
     };
     this.cleanStart = 0;
@@ -301,10 +303,13 @@ export class Game {
     const r = this.rider, { outer, lead, kind } = this.hidden;
     let x = r.x;
     const clear = () => { outer.ensure(x + 2400); return outer.groundAt(x) != null && !outer.gaps.some(g => g.x1 > x - 200 && g.x0 < x + 1100) && !outer.rocks.some(k => k.x > x - 50 && k.x < x + 700) && !outer.rails.some(k => k.x1 > x - 50 && k.x0 < x + 300) && !outer.decks.some(d => d.x1 > x - 200 && d.x0 < x + 1100) && !outer.plunges.some(p => p.x > x - 200 && p.x < x + 1100); };
-    while (!clear()) x += 60;
+    const smooth = () => clear() && outer.slopeAt(x) > 0.12 && outer.slopeAt(x) < 0.46 && !outer.hangs.some(h => h.x1 > x - 200 && h.x0 < x + 700) && !outer.banks.some(b => b.x1 > x - 200 && b.x0 < x + 700) && outer.groundAt(x - 260) != null && Math.abs(outer.slopeAt(x - 120) - outer.slopeAt(x + 120)) < 0.3 && !outer.towers.some(t => t.x1 > x - 300 && t.x0 < x + 500) && !outer.loops.some(l => Math.abs(l.x - x) < 700) && !outer.huts.some(h => Math.abs(h.x - x) < 400);
+    while (!smooth()) x += 60;
     for (const g of outer.gaps) if (g.x1 < x) g.counted = true; // nicht selbst übersprungen
-    this.hidden = null; this.world = outer; r.x = x;
-    this.drop(outer.groundAt(x) - 150, clamp(r.vx, 480, 620));
+    this.hidden = null; this.world = outer; r.x = x - TUNNEL;
+    // Draußen steht das Gegenstück zum Tor: Man fährt einfach aus ihm heraus auf die Piste
+    outer.mouths.push({ x, y: outer.groundAt(x), kind }); outer.decor = outer.decor.filter(d => Math.abs(d.x - x) > 190); outer.mounts = outer.mounts.filter(m => Math.abs(m.x - x) > 260);
+    this.drop(outer.groundAt(r.x), clamp(r.vx, 520, 660)); const th = Math.atan(outer.slopeAt(r.x)); Object.assign(r, { state: 'ground', jumped: false, angle: th, vx: r.speed * Math.cos(th), vy: r.speed * Math.sin(th) });
     this.avalanche.x = x - Math.max(lead, 900);
     this.emit('secretEnd', { kind });
   }
@@ -317,7 +322,10 @@ export class Game {
 
   stepSecrets() {
     const r = this.rider;
-    if (this.hidden) { if (r.x > this.world.exit) this.leaveSecret(); return; }
+    if (this.hidden) { // kurz vor dem Tor geht es für jeden hinunter auf den Boden, damit man hineinfährt
+      const w = this.world, near = w.exit - r.x; if (near < 520 && r.state === 'air') { r.stunt = null; r.vy += 2600 / 120; if (near < 120) r.y = Math.max(r.y, w.groundAt(r.x) - 70); }
+      if (near < -TUNNEL) this.leaveSecret(); return;
+    }
     for (const o of this.world.obelisks) if (!o.done && r.x > o.x) { o.done = true; if (r.state === 'air') r.over = o; }
     if (r.blue && r.flips > 0) this.pending = 'vulkan';
     if (r.leap && r.state === 'air' && r.airTime > 0.28) this.pending = mapOf(this.map).course.secret;
@@ -1156,13 +1164,18 @@ export class Game {
     if (this.pet === 'pinguin') {
       const c = w.coins.find(c => !c.taken && !c.pulled && c.x > r.x - 150 && c.x < r.x - 45 && Math.abs(c.y - r.y + 26) < HELP.reach);
       if (!c) return;
-      c.taken = true; this.stats.coins++; this.gain(COIN_CHARGE); this.petWait = HELP.fetch;
-      this.emit('coin', { x: c.x, y: c.y }); this.emit('petHelp');
+      this.collect(c); this.petWait = HELP.fetch; this.emit('petHelp');
     } else if (this.pet === 'drache' && r.state === 'ground' && !r.mount && !r.floor) {
       const k = w.rocks.find(k => !k.hit && k.x > r.x + 90 && k.x < r.x + 380);
       if (!k) return;
       this.petWait = HELP.fire; this.emit('petHelp', { tx: k.x, ty: k.y }); this.smash(k);
     }
+  }
+
+  /** Münze oder Edelstein einsammeln. */
+  collect(c) {
+    c.taken = true; const g = GEMS[c.gem], value = g?.value ?? 1; this.stats.coins += value; this.gain(COIN_CHARGE * (g ? 3 : 1));
+    if (g) { this.stats.gems++; this.emit('gem', { x: c.x, y: c.y, gem: c.gem, value: value * (this.double ? 2 : 1) }); } else this.emit('coin', { x: c.x, y: c.y });
   }
 
   touchObjects(dt) {
@@ -1176,8 +1189,7 @@ export class Game {
       if (d < pull) c.pulled = true; // fliegt ab jetzt von selbst heran
       if (c.pulled) { const f = Math.min(1, (r.speed + 700) * dt / (d || 1)); c.x += (r.x - c.x) * f; c.y += (cy - c.y) * f; d *= 1 - f; }
       if (d < (pull ? 40 * this.mods.magnet : reach)) {
-        c.taken = true; this.stats.coins++; this.gain(COIN_CHARGE);
-        this.emit('coin', { x: c.x, y: c.y });
+        this.collect(c);
       }
     }
     for (const g of w.gaps) if (!g.counted && r.x > g.x1 + 5 && r.state !== 'crash') {

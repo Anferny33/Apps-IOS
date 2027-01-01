@@ -746,7 +746,7 @@ function atSecret(id, find) {
 }
 const through = (g, id) => {
   assert.equal(g.hidden?.kind, id); const outer = g.hidden.outer, x = g.rider.x, coins = g.stats.coins, ev = run(g, 25, y => !y.hidden);
-  assert.ok(has(ev, 'secretEnd') && !has(ev, 'crash') && !g.over, id); assert.equal(g.world, outer); assert.ok(g.rider.x - x > 5000); assert.ok(g.stats.coins > coins + 15, `${g.stats.coins - coins}`);
+  assert.ok(has(ev, 'secretEnd') && !has(ev, 'crash') && !g.over, id); assert.equal(g.world, outer); assert.ok(g.rider.x - x > 5000); const gate = outer.mouths.at(-1); assert.equal(gate.kind, id); assert.ok(Math.abs(g.rider.x - gate.x) < 60 && g.rider.state === 'ground', 'man fährt aus dem Tor heraus'); assert.ok(g.stats.coins > coins + 15, `${g.stats.coins - coins}`);
   assert.ok(g.rider.x - g.avalanche.x >= 850); const after = run(g, 1.2); assert.ok(!g.over && !has(after, 'crash'), `${id}: sicher zurück`); assert.equal(g.stats.secrets, 1);
 };
 

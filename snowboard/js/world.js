@@ -1,6 +1,8 @@
 // Endlose, aus einem Seed erzeugte Strecke. Kein DOM, keine Darstellung.
 // 25 Einheiten = 1 m, y zeigt nach unten, Steigung = dy/dx (positiv = bergab).
 
+import { pickGem, GEM_GAP } from './gems.js';
+
 export const STEP = 10;
 const START_X = -2000;
 const START_SLOPE = 0.3;
@@ -8,7 +10,7 @@ const FREE_START = 900;
 /** Schwung, mit dem ein Geysir nach oben wirft. */
 export const GEYSER = 1080;
 const RUNOUT = 1700; // so weit trägt auch ein sehr schneller Sprung nicht in einen Abgrund
-const LISTS = ['gangs', 'raupen', 'storms', 'swings', 'ufos', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
+const LISTS = ['mouths', 'gangs', 'raupen', 'storms', 'swings', 'ufos', 'rocks', 'rails', 'coins', 'mounts', 'gaps', 'decor', 'vents', 'shows', 'obelisks', 'decks', 'leaps', 'floors', 'towers', 'huts', 'plunges', 'kickers', 'hangs', 'banks', 'loops'];
 /** Tiefer Fall: Höhe der Klippe, Tempo zur Seite und höchstes Falltempo; die Münzen hängen genau auf dieser Bahn. */
 export const PLUNGE = { depth: 4200, vx: 520, vmax: 950, g: 900 };
 /** Fallstrecke t Sekunden nach der Kante. */
@@ -61,6 +63,7 @@ export class World {
     const when = createRng(seed * 13 + 5); this.gangLuck = when; this.foes = gang; this.bag = []; this.foe = this.nextFoe(); this.nextGangX = gang ? 7000 + when() * 9000 : Infinity;
     this.nextTowerX = course.tower ? 7500 + this.deckLuck() * 2500 : Infinity;
     this.nextCanyonX = course.canyon ? 14000 + this.deckLuck() * 5000 : Infinity;
+    this.gemLuck = createRng(seed * 23 + 11); this.nextGemX = course.free ? Infinity : 2500 + this.gemLuck() * 3000;
     this.nextDeckX = course.deck ? 10000 + this.deckLuck() * 3000 : Infinity;
     this.rng = createRng(seed);
     this.base = START_X / STEP; // Index des ersten gespeicherten Punkts
@@ -162,8 +165,18 @@ export class World {
       const g = c.x >= from ? this.groundAt(c.x) : null;
       if (g != null && c.y > g - 24) c.y = g - 24;
     }
+    this.hideGem(from);
     for (const k of ['rocks', 'coins']) this[k].sort((a, b) => a.x - b.x);
     this.scatter(from);
+  }
+
+  /** Ab und zu wird eine Münze zum Edelstein; die wertvollen hängen dort, wo man springen muss. */
+  hideGem(from) {
+    if (from < this.nextGemX) return;
+    let kind = pickGem(this.gemLuck()), list; const high = c => (this.groundAt(c.x) ?? -Infinity) - c.y, least = [0, 40, 70, 80, 80];
+    do list = this.coins.filter(c => c.x >= from && c.gem == null && high(c) >= least[kind] && high(c) < 400); while (!list.length && --kind >= 0); // hängt nichts hoch genug, wird es ein einfacherer
+    if (!list.length) return;
+    const c = list[Math.floor(this.gemLuck() * list.length)]; c.gem = kind; this.nextGemX = c.x + GEM_GAP[0] + this.gemLuck() * GEM_GAP[1];
   }
 
   pick(x, hard) {
@@ -737,9 +750,12 @@ export class Cave extends World {
       this.emit(330, 0.5); this.coinLine(this.endX - 270, 6);
       this.emit(170, -0.12); this.emit(40, this.s);
       this.coinArc(this.endX, this.h, this.s, 7, i % 2 ? 540 : 0);
+      if (i % 2) this.coins.at(-4).gem = i === 1 ? 2 : 3; // ganz oben im Bogen
       this.s = 0.55; this.emit(420, 0.36); this.emit(260, 0.32);
     }
-    this.exit = this.endX;
+    // Gerade Auslaufstrecke bis zum Tor: Münzen zeigen den Weg, davor wartet der Rubin
+    this.emit(900, 0.32); this.coinLine(this.endX - 640, 9); this.coins.push({ x: this.endX - 190, y: this.h - 190 * 0.32 - 30, taken: false, gem: 4 });
+    this.exit = this.endX; this.gate = { x: this.exit, y: this.h };
     this.ensure(this.exit + 3500);
   }
 

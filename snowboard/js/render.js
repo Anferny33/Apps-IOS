@@ -2,6 +2,7 @@
 import * as art from './art.js';
 import { SECRETS } from './secrets.js';
 import { GANG } from './gang.js';
+import { GEMS } from './gems.js';
 import { RAUPE } from './raupe.js';
 import { GONDEL } from './gondel.js';
 import { UFO } from './ufo.js';
@@ -61,7 +62,7 @@ export class Renderer {
   }
 
   reset() {
-    this.proud = 0; this.spring = null; this.lid = null; this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
+    this.proud = 0; this.spring = null; this.lid = null; this.parts = []; this.pops = []; this.texts = []; this.trail = []; this.ribbon = [];
     this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.steps = []; this.petJoy = 0; this.petAt = null; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.smear = null; this.gangTilt = null; this.beastTilt = null; this.plank = 0; this.chute = 0; this.flash = 0;
   }
 
@@ -113,7 +114,7 @@ export class Renderer {
     if (e.type === 'tooLow' && (this.lowTold = (this.lowTold ?? 0) + 1) <= 3) say('Zu niedrig!', 'Der große Trick braucht einen höheren Sprung', '#ffd9d9');
     if (e.type === 'stuntEnd' && e.id === 'wirbel') { this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.shake = Math.max(this.shake, 0.25); for (let i = 0; i < 26; i++) { const a = Math.random() * TAU, v = 160 + Math.random() * 300; this.add(e.x, e.y - 40, Math.cos(a) * v + game.rider.vx * 0.8, Math.sin(a) * v + game.rider.vy * 0.6, 0.45 + Math.random() * 0.4, 2.5 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 200); } }
     if (e.type === 'stunt') { say(e.name + '!', `+${e.coins} Münzen  Turbo!`, '#ffe066'); for (let i = 0; i < 14; i++) this.add(e.x, e.y - 30, (Math.random() - 0.3) * 360 + game.rider.vx * 0.6, -80 - Math.random() * 260, 0.6, 2.5 + Math.random() * 2, i % 3 ? '#ffd94f' : '#fff6cf', 420); }
-    if (e.type === 'secret' || e.type === 'secretEnd') { this.flash = 1.15; this.cam = null; this.trail = []; this.ribbon = []; this.scarf = null; this.path = []; this.steps = []; this.parts = []; this.turbo = 1; }
+    if (e.type === 'secret' || e.type === 'secretEnd') { this.flash = e.type === 'secret' ? 1.15 : 0.8; this.cam = null; this.pops = []; this.trail = []; this.ribbon = []; this.scarf = null; this.path = []; this.steps = []; this.parts = []; this.turbo = 1; }
     if (e.type === 'secret') say(`${SECRETS[e.kind].name}!`, 'Geheimer Ort entdeckt', '#ffe066');
     if (e.type === 'showStart') { say('Paradestrecke!', e.used ? `${e.name} hält länger` : `${e.name} ist bereit`, '#ffe066'); this.turbo = Math.max(this.turbo, 0.6); for (let i = 0; i < 18; i++) this.add(e.x, e.y, Math.cos(i / 18 * TAU) * 260 + game.rider.vx * 0.7, Math.sin(i / 18 * TAU) * 260, 0.6, 3 + Math.random() * 2, i % 2 ? '#ffe066' : '#ffffff', 200); }
     if (e.type === 'deckAhead' && e.first) say(this.look.deck.warn, 'Drüberspringen oder einbrechen', '#8df0ff');
@@ -170,6 +171,7 @@ export class Renderer {
     if (e.type === 'ufoFlee') say('Es fliegt davon!', 'Beim nächsten Mal erwischst du es', '#fff');
     if (e.type === 'gangFlee') say('Sie hauen ab!', 'Beim nächsten Mal erwischst du sie', '#fff');
     if (e.type === 'gangBust') { this.shake = 0.8; this.turbo = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 30, 50, 560, game.rider.vx * 0.9); this.shards(e.x, e.y - 30, 12, 420); this.lost = { kind: 'gang', x: e.x + 20, y: e.y - 20, vx: game.rider.vx + 260, vy: game.rider.vy - 620, a: 0, age: 0 }; }
+    if (e.type === 'gem') { const col = GEMS[e.gem].color; this.pops.push({ x: e.x, y: e.y, text: `+${e.value}`, color: col, age: 0 }); for (let i = 0; i < 16; i++) { const a = i / 16 * TAU, v = 130 + (i % 3) * 70; this.add(e.x, e.y, Math.cos(a) * v + game.rider.vx * 0.75, Math.sin(a) * v, 0.55, 2.5 + i % 3, i % 3 ? col : '#ffffff', 120); } }
     if (e.type === 'over') { this.shake = e.reason === 'avalanche' ? 0.9 : 0.4; }
   }
 
@@ -219,7 +221,7 @@ export class Renderer {
     if (game.gang) this.gang(game.gang, r, dt);
     if (game.raupe) this.groomer(game.raupe, r, dt);
     if (game.gondel?.here) this.gondolas(game.gondel, cx, viewW); if (game.ufo) this.ufo(game.ufo, r, dt); if (game.sturm?.here) this.twister(game.sturm, r, false);
-    this.player(game, dt, board.id, mode, hero);
+    this.gates(w, cx, viewW, false); this.player(game, dt, board.id, mode, hero); this.gates(w, cx, viewW, true); this.pops = this.pops.filter(p => (p.age += dt) < 0.9); for (const p of this.pops) { c.globalAlpha = clamp((0.9 - p.age) * 4, 0, 1); this.tag(p.x, p.y - 30 - p.age * 60, p.text, p.color, 30); c.globalAlpha = 1; }
     if (game.gang) this.gangBalls(game.gang);
     if (game.sturm?.here) this.twister(game.sturm, r, true); if (game.ufo) this.ufoRings(game.ufo, r);
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
@@ -616,6 +618,22 @@ export class Renderer {
     }
   }
 
+  /** Tore der geheimen Orte: drinnen das Ausgangstor, draußen dasselbe gespiegelt. front: der Teil, hinter dem der Fahrer verschwindet. */
+  gates(w, cx, vw, front) {
+    if (!art.images.schatz) return;
+    const c = this.c, list = [...(w.gate ? [{ ...w.gate, kind: this.map.id, out: false }] : []), ...(w.mouths ?? []).map(m => ({ ...m, out: true }))];
+    for (const g of list) {
+      if (g.x < cx - 340 || g.x > cx + vw + 340) continue;
+      this.at(g.x, g.y + 9, () => {
+        if (g.out) c.scale(-1, 1);
+        if (front) { c.beginPath(); c.rect(13, -260, 400, 360); c.clip(); }
+        art.sprite(c, `tor-${g.kind}`); if (front || g.out) return;
+        const k = 0.75 + Math.sin(this.t * 5) * 0.15, light = c.createRadialGradient(4, -44, 4, 4, -44, 74); light.addColorStop(0, `rgba(255,252,225,${k})`); light.addColorStop(0.45, `rgba(255,236,160,${k * 0.6})`); light.addColorStop(1, 'rgba(255,220,120,0)'); c.fillStyle = light; c.beginPath(); c.arc(4, -44, 74, 0, TAU); c.fill(); // Tageslicht im Tor
+      }, Math.atan(w.slopeAt(g.x)) * 0.9);
+      if (!front && !g.out) this.tag(g.x - 30, g.y - 205 + Math.sin(this.t * 6) * 5, 'Ausgang', '#ffe066', 30);
+    }
+  }
+
   /** Text mit dunklem Rand in der Spielwelt. */
   tag(x, y, text, color, size = 26, rot = 0) { const c = this.c; this.at(x, y, () => { c.font = `900 italic ${size}px ${FONT}`; c.textAlign = 'center'; c.lineJoin = 'round'; c.lineWidth = size * 0.27; c.strokeStyle = '#3a2130'; c.fillStyle = color; c.strokeText(text, 0, 0); c.fillText(text, 0, 0); }, rot); }
 
@@ -797,7 +815,7 @@ export class Renderer {
       }
     }
     for (const f of list) if (!f.tower.cloud) this.at(f.x0, f.y0, () => art.beam(c, Math.hypot(f.x1 - f.x0, f.y1 - f.y0)), Math.atan((f.y1 - f.y0) / (f.x1 - f.x0)));
-    if (list.length) for (const o of w.coins) if (!o.taken && o.x > cx - 40 && o.x < cx + vw + 40) this.at(o.x, o.y, () => art.coin(c, this.t * 4 + o.x * 0.01));
+    if (list.length) for (const o of w.coins) if (!o.taken && o.x > cx - 40 && o.x < cx + vw + 40) this.at(o.x, o.y, () => o.gem != null ? art.gem(c, o.gem, this.t * 3 + o.x * 0.01, GEMS[o.gem].color) : art.coin(c, this.t * 4 + o.x * 0.01));
   }
 
   /** Eine Wolke zum Surfen: dicke Wattebäusche mit heller Oberkante, die unter dem Board nachgeben. */
@@ -885,7 +903,7 @@ export class Renderer {
       c.fillStyle = '#ffc531'; c.strokeStyle = '#3a2130'; c.lineWidth = 3.4; c.lineJoin = 'round';
       c.beginPath(); c.moveTo(m.x - 12, by - 12); c.lineTo(m.x + 12, by - 12); c.lineTo(m.x, by + 5); c.closePath(); c.stroke(); c.fill();
     }
-    for (const o of w.coins) if (!o.taken && seen(o.x)) this.at(o.x, o.y, () => art.coin(c, this.t * 4 + o.x * 0.01));
+    for (const o of w.coins) if (!o.taken && seen(o.x)) this.at(o.x, o.y, () => o.gem != null ? art.gem(c, o.gem, this.t * 3 + o.x * 0.01, GEMS[o.gem].color) : art.coin(c, this.t * 4 + o.x * 0.01));
   }
 
   updateTrails(game, dt, colors) {

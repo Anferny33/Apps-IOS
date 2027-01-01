@@ -324,7 +324,7 @@ function showResult() {
   $('total').textContent = num(game.score);
   if (ride) $('reason').textContent = game.over ? 'Zeit um!' : 'Freeride beendet.';
   $('record').textContent = ride ? (r.newBest ? 'Neuer Freeride-Rekord!' : ride < Infinity ? `Freeride-Rekord ${num(old)}` : 'Endlos zählt nicht als Rekord') : r.newBest ? 'Neuer Rekord!' : `Rekord ${num(save.best)}`;
-  $('facts').textContent = ride ? `${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.stunts)} ${s.stunts === 1 ? 'Trick' : 'Tricks'} · ${num(s.combos)} ${s.combos === 1 ? 'Kombi' : 'Kombis'} · beste Serie ×${s.maxMult} · ${num(s.coins)} Münzen` : `${num(s.distance)} m · ${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.coins)} Münzen${r.earned ? ` + ${r.earned} Belohnung` : ''}`;
+  $('facts').textContent = ride ? `${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.stunts)} ${s.stunts === 1 ? 'Trick' : 'Tricks'} · ${num(s.combos)} ${s.combos === 1 ? 'Kombi' : 'Kombis'} · beste Serie ×${s.maxMult} · ${num(s.coins)} Münzen` : `${num(s.distance)} m · ${num(s.flips)} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${num(s.coins)} Münzen${s.gems ? ` · ${s.gems} ${s.gems === 1 ? 'Edelstein' : 'Edelsteine'}` : ''}${r.earned ? ` + ${r.earned} Belohnung` : ''}`;
   const lucky = $('lucky'); lucky.hidden = true;
   if (!ride && stockOf(save, 'glueck')) { // Glücksticket
     const prize = draw(), i = ITEMS.find(x => x.id === prize.item), had = i && stockOf(save, i.id) < ITEM_MAX; persist(redeem(save, prize));
