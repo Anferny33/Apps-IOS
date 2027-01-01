@@ -9,7 +9,7 @@ import { slopeWorld } from './slope.js';
 
 const DT = 1 / 120;
 
-const make = (extra) => { const g = new Game({ seed: 1, world: slopeWorld(extra) }); g.avalanche.x = -1000; return g; };
+const make = (extra, opts) => { const g = new Game({ seed: 1, world: slopeWorld(extra), ...opts }); g.avalanche.x = -1000; return g; };
 const run = (g, s, until) => { const ev = []; for (let i = 0; i < s / DT; i++) { g.step(DT); ev.push(...g.drainEvents()); if (until?.(g)) break; } return ev; };
 const has = (ev, type) => ev.some(e => e.type === type);
 /** Setzt den Fahrer hoch in die Luft. */
@@ -138,7 +138,7 @@ test('Münzen werden eingesammelt', () => {
 test('Die Lawine holt einen untätigen Fahrer ein', () => {
   for (const seed of [1, 2, 3, 4, 5]) {
     const g = new Game({ seed });
-    for (let i = 0; i < 180 * 120 && !g.over; i++) g.step(DT);
+    for (let i = 0; i < 420 * 120 && !g.over; i++) g.step(DT); // Stürze verzeiht sie, deshalb dauert es
     assert.equal(g.over, true, `Seed ${seed}`);
   }
 });
@@ -146,7 +146,7 @@ test('Die Lawine holt einen untätigen Fahrer ein', () => {
 test('Am Anfang lässt die Lawine Zeit, mit der Strecke wird sie schneller', () => {
   const g = make(); run(g, 10); assert.ok(g.rider.x - g.avalanche.x > 1200, `${g.rider.x - g.avalanche.x}`);
   const speed = m => { const h = make(); h.time = 60; h.stats.distance = m; return h.rolling; };
-  assert.ok(speed(0) < 400 && speed(1000) < 480, `${speed(1000)}`); assert.ok(speed(2000) > speed(1000) + 50 && speed(12000) > 780, `${speed(12000)}`);
+  assert.ok(speed(0) < 520 && speed(1000) < 620, `${speed(1000)}`); assert.ok(speed(2000) > speed(1000) + 50 && speed(12000) > 880, `${speed(12000)}`);
 });
 
 test('Nach einem Sturz lässt sich die Lawine Zeit, dicht hinter dem Fahrer auch etwas', () => {
@@ -484,8 +484,8 @@ test('Flips aus der Superkraft selbst laden die nächste nicht gleich wieder auf
 
 test('Erkämpfter Vorsprung hält nach der Superkraft eine Weile, aber nicht ewig', () => {
   const lead = (use, s) => { const g = hero('rakete'); g.stats.distance = 2000; run(g, 1); if (use) g.usePower(); g.active = null; g.rider.x = g.avalanche.x + 1700; const v = g.rider; run(g, s); return v.x - g.avalanche.x; };
-  assert.ok(lead(true, 3) > lead(false, 3) + 300, `${lead(true, 3)} ${lead(false, 3)}`);
-  const g = hero('rakete'); run(g, 1); g.usePower(); run(g, 40); assert.equal(g.slack, 1300);
+  assert.ok(lead(true, 3) > lead(false, 3) + 200, `${lead(true, 3)} ${lead(false, 3)}`);
+  const g = hero('rakete'); run(g, 1); g.usePower(); run(g, 40); assert.equal(g.slack, 1500);
 });
 
 test('Gleitschirm und Mondsprung sind schneller als die Lawine', () => {
@@ -620,4 +620,111 @@ test('Kurven machen die Fahrt nicht unfair: Bots kommen auch auf gewundener Pist
   let sum = 0;
   for (let seed = 1; seed <= 16; seed++) { const g = runBot(new Game({ seed, course: new Course(seed) }), 120); sum += g.stats.distance; assert.ok(Number.isFinite(g.rider.z)); }
   assert.ok(sum / 16 > 900, `${sum / 16}`);
+});
+
+// ---- Kante, Tunnel, Tore und Lawinenabgang ----
+
+const ridge = { drops: () => true, limit: () => 1500, half: () => 190, side: (x, z) => -Math.max(0, Math.abs(z) - 190) * 1.2 };
+
+test('Über die Kante des Grats hinaus endet der Lauf; wer gerade beschützt ist, kommt zurück', () => {
+  const g = make(ridge); run(g, 1); g.steer = 1; const ev = run(g, 4, x => x.over);
+  assert.equal(g.overReason, 'edge'); assert.ok(ev.some(e => e.type === 'over' && e.reason === 'edge'));
+  const y = g.rider.y; run(g, 1); assert.ok(g.rider.y > y + 300 && Number.isFinite(g.rider.z), 'fällt sichtbar weiter');
+  const h = make(ridge); run(h, 1); h.rider.mount = 'yeti'; h.steer = 1; run(h, 1.2, x => !x.rider.mount); h.steer = 0; run(h, 2);
+  assert.ok(!h.over && Math.abs(h.rider.z) < 190, `${h.rider.z}`);
+});
+
+test('Mit dem Finger fährt man nicht aus Versehen über die Kante, mit Gewalt schon', () => {
+  for (const dir of [-1, 1]) { const g = make(ridge); run(g, 1); g.drag(dir * 290); run(g, 5); assert.ok(!g.over && Math.abs(g.rider.z) < 230, `${g.rider.z}`); }
+  const g = make(ridge); run(g, 1); g.drag(900); run(g, 5); assert.equal(g.overReason, 'edge');
+});
+
+test('Im Sprung trägt es einen nicht über den Grat, solange man nicht hinauslenkt', () => {
+  for (const back of [0, -1]) { const g = make(ridge); run(g, 2); g.steer = 1; run(g, 0.3); g.press(); g.release(); g.steer = back; run(g, 0.05); g.rider.vy = -500; run(g, 1.2, x => x.rider.state === 'ground'); assert.ok(!g.over && Math.abs(g.rider.z) < 200, `${g.rider.z}`); }
+});
+
+test('Im Eistunnel fährt man rundherum, jede Runde ist ein Looping und mehrere zählen mehr', () => {
+  const g = make({ roll: () => 1, half: () => 150 * Math.PI, limit: () => Infinity }); run(g, 2); g.steer = 1; const ev = run(g, 9);
+  assert.ok(g.stats.loops >= 2, `${g.stats.loops}`); assert.ok(Math.abs(g.rider.z) <= 150 * Math.PI + 1); assert.ok(!g.over);
+  const names = ev.filter(e => e.type === 'trick').map(e => e.name); assert.ok(names.some(n => /Looping/.test(n)) && new Set(names).size > 1, `${names}`);
+  const still = make({ roll: () => 1, half: () => 150 * Math.PI, limit: () => Infinity }); run(still, 9); assert.equal(still.stats.loops, 0);
+});
+
+test('Auch der Finger zieht einmal ganz herum, ohne dass es an der Naht ruckt', () => {
+  const g = make({ roll: () => 1, half: () => 150 * Math.PI, limit: () => Infinity }); run(g, 2); let worst = 0;
+  for (let i = 0; i < 5 / DT; i++) { if (i % 12 === 0) g.drag(30); const a = g.rider.z; g.step(DT); const d = g.rider.z - a, ring = 300 * Math.PI; worst = Math.max(worst, Math.abs(d - ring * Math.round(d / ring))); }
+  assert.ok(g.stats.loops >= 1, `${g.stats.loops}`); assert.ok(worst < 10, `${worst}`);
+});
+
+test('Tore zählen nur, wenn man hindurchfährt', () => {
+  const gate = z => ({ gates: [{ x: 900, z, w: 92, done: false, won: false }] }), name = ev => ev.filter(e => e.type === 'trick').map(e => e.name);
+  let g = make(gate(40)), ev = run(g, 4); assert.equal(g.stats.gates, 1); assert.ok(name(ev).includes('Durchs Tor')); assert.ok(has(ev, 'gate'));
+  g = make(gate(180)); ev = run(g, 4); assert.equal(g.stats.gates, 0);
+});
+
+test('Knapp an einem Felsen vorbei gibt Punkte, weit daneben nicht', () => {
+  const rock = z => ({ rocks: [{ x: 900, y: 288, z, size: 1, hit: false }] });
+  let g = make(rock(55)); run(g, 4); assert.equal(g.stats.near, 1); assert.equal(g.stats.crashes, 0);
+  g = make(rock(140)); run(g, 4); assert.equal(g.stats.near, 0);
+});
+
+test('Die Lawine bricht erst los, wenn man den Gipfel hinter sich hat', () => {
+  for (const seed of [1, 2, 3]) {
+    const g = new Game({ seed }); let at = null; const calm = [];
+    for (let i = 0; i < 60 / DT && at == null; i++) { botControl(g); g.step(DT); for (const e of g.drainEvents()) if (e.type === 'avalanche') { at = g.rider.x; calm.push(g.rider.x - g.avalanche.x); } }
+    assert.ok(at > 5000 && at < 16000, `Seed ${seed}: ${at}`); assert.ok(calm[0] > 1400, `${calm[0]}`);
+    assert.ok(!g.world.rocks.some(k => Math.abs(k.z - g.rider.z) < 60 && k.x > at && k.x < at + 1200), 'während die Kamera zurückschaut, steht nichts im Weg');
+  }
+});
+
+// ---- Funde der Durchsicht ----
+
+const ring = { roll: () => 1, half: () => 150 * Math.PI, limit: () => Infinity };
+const ALL = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer'];
+
+test('Während die Kamera zur Lawine zurückschaut, lenkt das Spiel selbst und man stürzt nicht vom Grat', () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) for (const way of [-1, 1]) {
+    const g = new Game({ seed }); for (let i = 0; i < 60 / DT && !g.watching; i++) { botControl(g); g.step(DT); }
+    assert.ok(g.watching, `Seed ${seed}`); g.target = null; g.drainEvents(); let n = 0;
+    for (; g.watching && n < 5 / DT; n++) { if (seed % 2) g.steer = way; else if (n % 10 === 0) g.drag(way * 40); g.step(DT); }
+    assert.ok(n * DT > 2 && n * DT < 3.2, `${n * DT}`); assert.ok(!g.over && Math.abs(g.rider.z) < g.world.half(g.rider.x) - 40, `Seed ${seed}: ${g.rider.z}`);
+    if (seed % 2 === 0) { run(g, 1.5); assert.ok(!g.over, 'danach bleibt das Ziel auf der Piste'); }
+  }
+});
+
+test('Mondsprung und Gleitschirm bleiben im Eistunnel unter der Decke', () => {
+  for (const power of ['mond', 'schirm']) {
+    const g = make(ring, { power }); run(g, 2); g.charge = 1; g.usePower(); let top = 0;
+    for (let i = 0; i < 7 / DT && !g.over; i++) { g.step(DT); top = Math.max(top, g.line(g.rider.x).y - g.rider.y); }
+    assert.ok(top > 40 && top < 145, `${power}: ${top}`);
+  }
+});
+
+test('Endet die Superkraft, reißt ein Finger am Rand die Figur nicht über die Kante', () => {
+  for (const power of ALL) {
+    const g = make(ridge, { power }); run(g, 2); g.charge = 1; g.usePower(); g.drag(900); let ended = false;
+    for (let i = 0; i < 14 / DT && !ended; i++) { if (i % 60 === 0) g.drag(60); g.step(DT); ended = g.drainEvents().some(e => e.type === 'powerEnd'); }
+    assert.ok(ended, power); run(g, 3); assert.ok(!g.over, `${power}: ${g.overReason} ${g.rider.z}`);
+  }
+});
+
+test('Eine Superkraft über dem Abgrund holt in einem Bogen zurück, nicht mit einem Satz', () => {
+  for (const power of ALL) {
+    const g = make(ridge, { power }); run(g, 2); g.rider.state = 'air'; g.rider.y -= 400; g.rider.vy = -300; g.rider.z = 420; g.rider.vz = 200; g.charge = 1; g.usePower(); let most = 0;
+    for (let i = 0; i < 2.5 / DT && !g.over; i++) { const z = g.rider.z; g.step(DT); most = Math.max(most, Math.abs(g.rider.z - z)); }
+    assert.ok(!g.over, power); assert.ok(Math.abs(g.rider.z) < 200, `${power}: ${g.rider.z}`); assert.ok(most < 9, `${power}: Satz von ${most}`);
+  }
+});
+
+test('Ohne Taste und Finger hält sich die Figur am engen Grat selbst auf der Piste', () => {
+  for (const z of [-255, 255]) {
+    const g = make({ ...ridge, half: x => 190 + 75 * Math.max(0, Math.min(1, (3000 - x) / 1300)) }); g.rider.z = z; g.steer = 0; g.target = null; run(g, 7);
+    assert.ok(g.rider.x > 3000 && !g.over && Math.abs(g.rider.z) < 190, `${g.rider.z}`); assert.equal(g.steer, 0, 'danach wieder geradeaus');
+  }
+});
+
+test('Lange Fahrten häufen nichts an', () => {
+  const course = new Course(5), g = new Game({ seed: 5, course }); let most = 0;
+  for (let i = 0; i < 300 / DT; i++) { botControl(g); if (g.avalanche.loose) g.avalanche.x = Math.min(g.avalanche.x, g.rider.x - 900); if (g.over) break; g.step(DT); g.drainEvents(); if (i % 600 === 0) most = Math.max(most, course.pts.length); course.at(g.rider.x + 9000); }
+  assert.ok(g.rider.x > 90000, `${g.rider.x}`); assert.ok(most < 3600, `${most}`);
 });

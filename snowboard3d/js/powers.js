@@ -1,8 +1,8 @@
 // Effekte der sechs Superkräfte: Ausrüstung an der Figur, Flammen, Druckwellen, Raketen, Trümmer, Sternenstaub.
 // Die Wirkung selbst steht in game.js; hier wird nur gezeichnet.
 import * as THREE from '../vendor/three.min.js';
-import { S } from './terrain.js';
-import { paint, share } from './look.js';
+import { S } from './place.js';
+import { paint } from './look.js';
 import { Powder, hue } from './effects.js';
 import { jetpack, launcher, rocket, canopy, chunk, NOZZLES } from './gear.js';
 
@@ -42,8 +42,8 @@ function glowTexture() {
 }
 
 export class Powers {
-  constructor(scene, rider) {
-    this.scene = scene; this.rider = rider; this.dust = new Powder(scene, 110, 320, 1.6); this.t = 0;
+  constructor(scene, rider, place) {
+    this.scene = scene; this.rider = rider; this.place = place; this.dust = new Powder(scene, 110, 320, 1.6); this.t = 0;
     const tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.7, false, 0.25), add = (o, cast = true) => { o.traverse(m => { m.castShadow = cast && !!m.isMesh; }); o.visible = false; scene.add(o); return o; };
     this.pack = add(new THREE.Mesh(jetpack(), tint)); this.gun = add(new THREE.Mesh(launcher(), tint)); this.wing = add(new THREE.Mesh(canopy(), tint));
     const cone = new THREE.LatheGeometry([[0.001, 0], [0.62, -0.03], [1, -0.14], [0.9, -0.34], [0.55, -0.66], [0.2, -0.9], [0.001, -1]].map(([x, y]) => new THREE.Vector2(x, y)), 14); this.fire = flameMaterial();
@@ -74,15 +74,15 @@ export class Powers {
   }
 
   /** Von Spielmaßen in die Welt. */
-  at(x, y, z) { const [px, pz] = this.course.place(x, z); return V(px * S, -y * S, pz * S); }
-  center() { const p = this.rider.root.position; return V(p.x, p.y + 0.9, p.z); }
+  at(x, y, z) { return V(...this.place.at(x, y, z)); }
+  center() { return this.rider.root.position.clone().addScaledVector(this.rider.axes.up, 0.9); }
 
   burst(p, n, speed, tints, { size = 0.16, life = 0.8, fall = 3, up = 1 } = {}) {
     for (let i = 0; i < n; i++) { const d = V(rnd(), rnd() * 0.7 + 0.35 * up, rnd()).normalize().multiplyScalar(speed * (0.35 + Math.random() * 0.8)); this.dust.flake([p.x, p.y, p.z], d.toArray(), size * (0.5 + Math.random()), life * (0.5 + Math.random() * 0.7), tints[i % tints.length], fall); }
   }
   ring(p, color, to, height, time, alpha = 0.8, wait = 0) {
     const r = this.rings.find(q => q.left <= 0); if (!r) return;
-    const x = this.game.rider.x; r.m.position.copy(p); r.m.rotation.set(-Math.atan(this.game.world.slopeAt(x)), -this.course.at(x).th, 0, 'YXZ');
+    r.m.position.copy(p); r.m.quaternion.setFromUnitVectors(V(0, 1, 0), this.rider.axes.up); const x = this.game.rider.x; if (!this.game.world.roll(x)) r.m.rotation.set(-Math.atan(this.game.world.slopeAt(x)), -this.course.at(x).th, 0, 'YXZ');
     r.m.material.uniforms.color.value.set(color).convertLinearToSRGB(); Object.assign(r, { left: time + wait, time, to, height, alpha });
   }
   flash(p, color, size, time) { const f = this.flashes.find(q => q.left <= 0) ?? this.flashes[0]; f.m.position.copy(p); f.m.material.color.set(color); Object.assign(f, { left: time, time, size }); }
@@ -96,6 +96,12 @@ export class Powers {
     }
     if (this.bits.length > CHUNKS) this.bits.splice(0, this.bits.length - CHUNKS);
     for (let i = 0; i < 5; i++) this.dust.cloud([p.x + rnd(0.6), p.y + 0.3 + Math.random() * 0.8, p.z + rnd(0.6)], [Math.sin(th) * v * 0.5 + rnd(2), 1.4 + Math.random() * 1.6, -Math.cos(th) * v * 0.5 + rnd(2)], 0.8 + Math.random() * 0.6, 0.6 + Math.random() * 0.4, 0.8);
+  }
+
+  /** Ein Brocken, den die Lawine hochschleudert. */
+  debris(p, th, v) {
+    const f = v * (0.9 + Math.random() * 0.5), l = rnd(6); if (this.bits.length >= CHUNKS) this.bits.shift();
+    this.bits.push({ p, v: V(Math.sin(th) * f + Math.cos(th) * l, 2 + Math.random() * 7, -Math.cos(th) * f + Math.sin(th) * l), r: V(rnd(3), rnd(3), 0), w: V(rnd(7), rnd(7), 0), size: 0.3 + Math.random() ** 2 * 1.1, left: 1.7 });
   }
 
   /** Liefert, wie stark das Bild beben soll. */
@@ -127,7 +133,7 @@ export class Powers {
   update(dt, p, running, cam) {
     const g = this.game, r = g.rider, a = running && !g.over ? g.active : null, R = this.rider; this.t += dt; this.fire.uniforms.t.value = this.t;
     if (!R.fig) return;
-    const yaw = this.course.at(p.x).th + p.head, fwd = V(Math.sin(yaw), 0, -Math.cos(yaw)), kind = a?.kind, v = r.speed * S, c = this.center(), per = n => Math.floor(n * dt * 60 + Math.random());
+    const yaw = this.course.at(p.x).th + p.head, fwd = R.axes.fwd.clone(), kind = a?.kind, v = r.speed * S, c = this.center(), per = n => Math.floor(n * dt * 60 + Math.random());
     const look = LOOKS[kind ?? this.kind];
     // Blick der Kamera: weiter bei Schub, tiefer und weiter weg unter dem Schirm
     this.push += ((kind === 'rakete' ? 1 : 0) - this.push) * ease(5, dt); this.open += ((kind === 'schirm' ? 1 : 0) - this.open) * ease(kind === 'schirm' ? 7 : 5, dt); if (this.open < 0.01) this.open = 0;

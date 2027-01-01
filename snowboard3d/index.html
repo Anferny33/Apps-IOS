@@ -4,9 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Pulverjagd 3D</title>
-  <meta name="claude:search" content="Pulverjagd 3D ist ein endloses Snowboard-Spiel in 3D mit Kamera hinter der Figur, gemalt wie ein Animationsfilm. Man zieht mit dem Finger, um frei über eine gewundene Piste zu lenken, tippt zum Springen, dreht Backflips, sammelt Münzen und flieht vor einer Lawine. Sechs Figuren zum Freischalten, jede mit eigener Superkraft: Raketenschub, Eisbrücke, Brüller, Gleitschirm, Mondsprung, Rocket Launcher. Snowboard-Endless-Runner, Third-Person, ähnlich wie Ski Safari oder SSX.">
-  <meta name="description" content="Endloses Snowboard-Spiel in 3D: frei lenken, Backflips und eine Lawine im Nacken.">
-  <meta name="theme-color" content="#5fa8e6">
+  <meta name="claude:search" content="Pulverjagd 3D ist ein endloses Snowboard-Spiel in 3D mit Kamera hinter der Figur. Vom Gipfelkreuz über dem Wolkenmeer geht es über Gipfelgrat, Steilwand, Eisbruch, Felsschlucht, Gletscher und Bergwald: frei lenken, durch Eistunnel kreisen, über Spalten springen, Wimpeltore und Backflips sammeln, vor der Lawine fliehen. Sechs Figuren zum Freischalten, jede mit eigener Superkraft: Raketenschub, Eisbrücke, Brüller, Gleitschirm, Mondsprung, Rocket Launcher. Snowboard-Endless-Runner, Third-Person, ähnlich wie Ski Safari oder SSX.">
+  <meta name="description" content="Endloses Snowboard-Spiel in 3D: vom Gipfel über dem Wolkenmeer ins Tal, mit einer Lawine im Nacken.">
+  <meta name="theme-color" content="#3b3f72">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-screen="loading">
@@ -15,18 +15,19 @@
   <p id="loading" class="screen" data-on="loading" role="status">Der Berg wird eingeschneit …</p>
 
   <div id="hud" class="screen">
-    <div class="tally">
+    <div class="purse"><span class="coin" role="img" aria-label="Münzen"></span><span id="coins">0</span></div>
+    <div class="top">
       <div class="score" id="score">0</div>
-      <div class="sub"><span id="meters">0 m</span><span class="coin" role="img" aria-label="Münzen"></span><span id="coins">0</span></div>
-    </div>
-    <div class="chase" aria-hidden="true"><i id="chase"></i><b></b></div>
-    <div class="right">
       <div id="combo" class="combo"><span id="mult">×1</span><i id="comboBar"></i></div>
-      <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+      <p id="trick" class="trick"></p>
+      <p id="hint" class="hint"></p>
     </div>
+    <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+    <p id="zone" class="zone"></p>
+    <div class="way"><b id="meters">0 m</b><span id="drop">0 Höhenmeter</span></div>
+    <div id="chase" class="chase"><span>Lawine <b id="lead"></b></span><i></i></div>
+    <div class="pace"><b id="speed">0</b><span>km/h</span></div>
     <button id="power" class="power" aria-label="Superkraft"><i></i></button>
-    <p id="trick" class="trick"></p>
-    <p id="hint" class="hint"></p>
   </div>
 
   <main id="menu" class="screen">

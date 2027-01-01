@@ -1,20 +1,20 @@
 // Die Figur auf dem Board: setzt die Haltungen aus figure.js auf das 3D-Modell um, dazu Schal und Bodenschatten.
 import * as THREE from '../vendor/three.min.js';
-import { S, nearOld } from './terrain.js';
 import { unpack, paint, picture } from './look.js';
 import { POSES, POWER_POSE, Puppet, blend, knee, upper } from './figure.js';
 import { board } from './props.js';
 
 const DECK = 0.075; // Höhe der Trittfläche in Metern
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const UP = V(0, 1, 0), TAIL = 7;
+const UP = V(0, 1, 0), X = V(1, 0, 0), Z = V(0, 0, 1), TAIL = 7;
 
 export class Rider {
-  constructor(scene) {
-    this.root = new THREE.Group(); this.root.rotation.order = 'YXZ'; scene.add(this.root);
+  constructor(scene, place) {
+    this.place = place; this.root = new THREE.Group(); scene.add(this.root);
+    this.axes = { right: V(1, 0, 0), up: V(0, 1, 0), fwd: V(0, 0, -1) }; // Richtungen auf dem Schnee, für Staub und Effekte
     this.tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.6, false, 0.2); this.cloth = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.25, false, 0.25);
     this.deck = new THREE.Group(); this.root.add(this.deck); this.figures = new Map();
-    this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.rise = 0;
+    this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.lay = 0; // lay: wie weit der Untergrund zur Seite gekippt ist, im Tunnel bis auf den Kopf
     this.tassels(scene); this.blob(scene);
   }
 
@@ -81,13 +81,13 @@ export class Rider {
   blob(scene) {
     const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 64;
     const f = g.createRadialGradient(32, 32, 4, 32, 32, 31); f.addColorStop(0, 'rgba(48,78,138,.62)'); f.addColorStop(1, 'rgba(48,78,138,0)'); g.fillStyle = f; g.fillRect(0, 0, 64, 64);
-    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
-    this.shadow.rotation.order = 'YXZ'; this.shadow.renderOrder = 2; scene.add(this.shadow);
+    this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+    this.shadow.renderOrder = 2; scene.add(this.shadow);
   }
 
   // ---- Bewegung ----
 
-  reset() { this.puppet = new Puppet('stand'); this.lean = this.tumble = this.pivot = this.rise = 0; }
+  reset() { this.puppet = new Puppet('stand'); this.lean = this.tumble = this.pivot = this.lay = 0; }
 
   event(e) {
     if (e.type === 'land') this.puppet.kick(Math.min(1.5, 0.35 + e.impact / 600));
@@ -110,14 +110,18 @@ export class Rider {
   /** p: Lage zwischen zwei Rechenschritten { x, y, z, angle, head }. */
   update(game, p, course, dt, t, running = true) {
     if (!this.fig) return; // die erste Figur lädt noch
-    const r = game.rider, at = course.at(p.x), [x, z] = course.place(p.x, p.z), air = r.state === 'air', crash = r.state === 'crash', yaw = at.th + p.head, turn = game.steer * (air ? 0.35 : 1), root = this.root;
+    const r = game.rider, at = course.at(p.x), w = game.world, air = r.state === 'air', crash = r.state === 'crash', yaw = at.th + p.head, turn = game.steer * (air ? 0.35 : 1), root = this.root;
     this.lean += (turn * 0.56 * Math.min(1, r.speed / 480) - this.lean) * ease(8, dt);
     this.pivot += ((air || crash ? 1 : 0) - this.pivot) * ease(14, dt);
-    root.rotation.set(-p.angle, -yaw, -this.lean); root.updateMatrix();
+    const pl = this.place, tube = Math.min(1, w.roll(p.x) * 3), lay = air ? pl.curl(p.x, p.z) : pl.tilt(p.x, p.z), fall = Math.atan(w.slopeAt(p.x, p.z)) * tube, turned = lay - this.lay;
+    this.lay += Math.atan2(Math.sin(turned), Math.cos(turned)) * (running ? ease(tube ? 30 : 9, dt) : 1);
+    // Erst in Fahrtrichtung, dann auf die Fläche legen, dann lenken, drehen und neigen
+    const face = Q().setFromAxisAngle(UP, -at.th).multiply(Q().setFromAxisAngle(X, -fall)).multiply(Q().setFromAxisAngle(Z, this.lay)), turnQ = Q().setFromAxisAngle(UP, -p.head);
+    root.quaternion.copy(face).multiply(turnQ).multiply(Q().setFromAxisAngle(X, fall - p.angle)).multiply(Q().setFromAxisAngle(Z, -this.lean)); root.updateMatrix();
+    const flat = face.clone().multiply(turnQ); this.axes.right.set(1, 0, 0).applyQuaternion(flat); this.axes.up.set(0, 1, 0).applyQuaternion(flat); this.axes.fwd.set(0, 0, -1).applyQuaternion(tube ? flat : flat.clone().multiply(Q().setFromAxisAngle(X, -Math.atan(w.slopeAt(p.x, p.z)))));
     // Im Flug dreht sich die Figur um ihre Mitte, am Boden um das Board
-    const mid = V(0, 0.62 * this.pivot, 0), off = mid.clone().sub(mid.clone().applyQuaternion(root.quaternion));
-    this.rise += ((r.state === 'ground' ? 0.02 + 0.07 * nearOld(p.x, p.z) : 0) - this.rise) * ease(16, dt); // über alte Spuren hinweg, nicht hindurch
-    root.position.set(x * S, -p.y * S + this.rise, z * S).add(off);
+    const mid = V(0, 0.62 * this.pivot, 0), off = mid.clone().applyQuaternion(face).sub(mid.clone().applyQuaternion(root.quaternion));
+    root.position.set(...pl.at(p.x, p.y, p.z)).add(off).addScaledVector(this.axes.up, r.state === 'ground' ? 0.02 : 0);
     const fast = Math.min(1, r.speed / 900), wob = crash ? 0.6 : 0, sway = Math.sin(t * 1.9);
     const pose = this.puppet.update(this.target(game, running), dt, running
       ? { hy: r.state === 'ground' ? Math.sin(t * 17) * 0.004 * fast - fast * 0.018 : 0, bend: fast * 0.12, f1: Math.sin(t * 7) * 0.05 + wob * Math.sin(t * 21), r1: Math.sin(t * 6.1 + 1) * 0.06 + wob * Math.sin(t * 19 + 2), look: r.state === 'ground' ? this.lean * 0.3 : 0 }
@@ -126,10 +130,10 @@ export class Rider {
     root.visible = r.invuln <= 0 || crash || !running || game.over || !!game.active || // blinkt nur als Schutz nach einem Sturz
       Math.floor(t * 16) % 3 !== 0;
     root.updateMatrixWorld(true); this.flutter(game, yaw, p, dt, t);
-    const g = game.world.groundAt(p.x, p.z), up = g == null ? 999 : g - p.y; this.shadow.visible = up < 420 && up > 6;
+    const g = w.groundAt(p.x, p.z), up = g == null ? 999 : g - p.y; this.shadow.visible = up < 420 && (up > 6 || tube > 0.5);
     if (this.shadow.visible) {
-      this.shadow.position.set(x * S, -(g - 2) * S, z * S); this.shadow.rotation.set(-Math.atan(game.world.slopeAt(p.x, p.z)), -yaw, 0);
-      const k = 1 + up / 330; this.shadow.scale.set(k, 1, k); this.shadow.material.opacity = Math.max(0.2, 1 - up / 420) * Math.min(1, up / 30);
+      this.shadow.position.set(...pl.at(p.x, g - 2, p.z)); this.shadow.quaternion.copy(flat).multiply(Q().setFromAxisAngle(X, fall - Math.atan(w.slopeAt(p.x, p.z))));
+      const k = 1 + up / 330; this.shadow.scale.set(k, 1, k); this.shadow.material.opacity = Math.max(0.2, 1 - up / 420) * (tube > 0.5 ? 0.8 : Math.min(1, up / 30));
     }
   }
 

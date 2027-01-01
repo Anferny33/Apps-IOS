@@ -1,4 +1,4 @@
-"""Bergkulisse und Lawinenwolken fürs Spiel zuschneiden. Aufruf: python bilder.py rohordner ../assets"""
+"""Lawinenwolken fürs Spiel zuschneiden. Aufruf: python bilder.py rohordner ../assets"""
 import os, sys
 import numpy as np
 from PIL import Image
@@ -22,12 +22,6 @@ def bleed(a):
     return np.dstack([(rgb * al + fill * (1 - al)).clip(0, 255), a[..., 3]]).astype(np.uint8)
 
 
-im = Image.open(os.path.join(raw, 'berge.png')).convert('RGBA').resize((2048, 512), Image.LANCZOS)
-a = np.asarray(im).copy()
-y = np.arange(512)[:, None] / 511
-a[..., 3] = (a[..., 3] * (1 - ((y - .8) / .2).clip(0, 1) ** 1.5)).astype(np.uint8)  # unten in den Dunst auslaufen
-Image.fromarray(bleed(a)).save(os.path.join(out, 'berge.webp'), quality=88, method=6)
-
 im = Image.open(os.path.join(raw, 'wolken.png')).convert('RGBA')
 sheet = Image.new('RGBA', (1024, 1024))
 for i in range(4):
@@ -37,4 +31,4 @@ for i in range(4):
     c.thumbnail((488, 488), Image.LANCZOS)
     sheet.paste(c, (i % 2 * 512 + (512 - c.width) // 2, i // 2 * 512 + (512 - c.height) // 2))
 Image.fromarray(bleed(np.asarray(sheet))).save(os.path.join(out, 'wolken.webp'), quality=88, method=6)
-print({f: os.path.getsize(os.path.join(out, f)) // 1024 for f in ('berge.webp', 'wolken.webp')})
+print('wolken.webp', os.path.getsize(os.path.join(out, 'wolken.webp')) // 1024, 'KB')

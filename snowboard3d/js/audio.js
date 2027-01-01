@@ -37,11 +37,11 @@ export class Sound {
   /** Dauergeräusche an Tempo, Zustand und Lawine anpassen. */
   update(game) {
     if (!this.ctx) return;
-    const r = game.rider, now = this.ctx.currentTime, v = Math.min(1, r.speed / 900), lead = r.x - game.avalanche.x;
+    const r = game.rider, now = this.ctx.currentTime, v = Math.min(1, r.speed / 1000), lead = r.x - game.avalanche.x;
     const set = (l, val) => l.g.gain.setTargetAtTime(val, now, 0.07);
-    set(this.wind, 0.05 + v * 0.13); this.wind.f.frequency.setTargetAtTime(350 + v * 900, now, 0.1);
+    set(this.wind, game.tube ? 0.06 : 0.05 + v * v * 0.24); this.wind.f.frequency.setTargetAtTime(300 + v * 950, now, 0.1);
     set(this.carve, r.state === 'ground' ? 0.02 + v * 0.05 + Math.abs(r.head) * 0.14 : 0); set(this.rail, r.state === 'grind' ? 0.35 : 0);
-    set(this.rumble, Math.max(0, 1 - lead / 800) * 1.5);
+    set(this.rumble, !game.avalanche.loose ? 0 : Math.max(game.time - game.avalanche.since < 2.6 ? 0.9 : 0, Math.max(0, 1 - lead / 1100) * 1.7));
   }
 
   tone(type, f0, f1, dur, vol, delay = 0) {
@@ -79,6 +79,11 @@ export class Sound {
         const f = note(this.coinStreak % 8) * 1.5; this.tone('triangle', f, f, 0.12, 0.16); this.tone('sine', f * 2, f * 2, 0.16, 0.07, 0.04); break;
       }
       case 'trick': [0, 4, 7].forEach((n, i) => { const f = 440 * 2 ** (n / 12); this.tone('triangle', f, f, 0.2, 0.18, i * 0.06); }); break;
+      case 'gate': [0, 5, 9].forEach((n, i) => { const f = 988 * 2 ** (n / 12); this.tone('triangle', f, f, 0.16, 0.13, i * 0.05); }); break;
+      case 'near': this.sweep(2600, 700, 0.22, 0.45); break; // der Fels saust vorbei
+      case 'loop': [0, 4, 7, 12, 16].forEach((n, i) => { const f = 523 * 2 ** (n / 12); this.tone('triangle', f, f, 0.22, 0.17, i * 0.06); }); this.sweep(400, 2400, 0.7, 0.4); break;
+      case 'slick': this.sweep(3200, 5200, 0.5, 0.2); break;
+      case 'avalanche': this.burst('lowpass', 150, 2.6, 1.6); this.burst('lowpass', 900, 0.35, 0.8); this.tone('sine', 62, 30, 1.8, 0.4); break;
       case 'herd': [0, 0.16, 0.3].forEach((d, i) => { this.tone('sawtooth', 620 - i * 40, 330, 0.12, 0.13, d); this.tone('square', 930 - i * 60, 500, 0.1, 0.05, d); }); break;
       case 'charged': [0, 7, 12].forEach((n, i) => { const f = 784 * 2 ** (n / 12); this.tone('sine', f, f, 0.22, 0.18, i * 0.07); }); break;
       case 'power':
@@ -92,7 +97,6 @@ export class Sound {
       case 'gliderEnd': this.sweep(1800, 300, 0.6, 0.4); this.tone('triangle', 660, 330, 0.25, 0.14); break;
       case 'shot': this.sweep(900, 260, 0.3, 0.55); this.tone('square', 190, 70, 0.14, 0.16); break;
       case 'blast': this.burst('lowpass', 520, 0.45, 1); this.tone('sine', 140, 40, 0.35, 0.3); break;
-      case 'geyser': this.sweep(240, 2400, 0.9, 0.8); this.tone('sine', 70, 190, 0.5, 0.26); break;
       case 'stomp': this.burst('lowpass', 240, 0.4, 1); this.tone('sine', 120, 45, 0.35, 0.3); break;
       case 'freeze': this.burst('highpass', 4200, 0.35, 0.3); break;
       case 'boost': this.sweep(500, 3600, 0.55, 0.5); this.tone('sine', 220, 880, 0.35, 0.14); break;

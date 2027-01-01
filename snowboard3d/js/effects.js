@@ -1,6 +1,6 @@
 // Schneewolken: Lawine und Pulverfahne als gemalte Wolkenbilder, die sich zur Kamera drehen, dazu feine Flocken.
 import * as THREE from '../vendor/three.min.js';
-import { picture, share } from './look.js';
+import { LOOK, picture, share } from './look.js';
 
 let sheet;
 const SNOW = [1, 1, 1, 0];
@@ -86,5 +86,61 @@ export class Powder {
       this.puffs.add(...c.p, c.size * (0.45 + 1.5 * Math.sqrt(t)), c.tile, c.turn, c.alpha * Math.min(1, t * 9) * (1 - t) ** 1.3, 1, c.end === c.tint ? c.tint : c.tint.map((v, k) => v + (c.end[k] - v) * Math.min(1, t * 2.2)));
     }
     this.puffs.flush(cam);
+  }
+}
+
+/** Schnee in der Luft: Flocken, die der Fahrtwind zu Strichen zieht. Läuft ganz auf der Grafikkarte. */
+export class Gale {
+  constructor(scene, n = 420) {
+    const g = new THREE.InstancedBufferGeometry(), at = new Float32Array(n * 4); for (let i = 0; i < at.length; i++) at[i] = Math.random();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('seed', new THREE.InstancedBufferAttribute(at, 4)); g.instanceCount = n; this.n = n;
+    this.u = { shift: { value: new THREE.Vector3() }, move: { value: new THREE.Vector3(0, -1, 0) }, much: { value: 0 } };
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: share({ ...this.u }), transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      vertexShader: `attribute vec4 seed; uniform vec3 shift, move; uniform float much; varying float vA; varying vec2 vQ;
+        void main() {
+          vec3 box = vec3(26.0, 15.0, 30.0), p = (fract(seed.xyz + shift / box) - 0.5) * box;
+          vec4 a = viewMatrix * vec4(cameraPosition + p, 1.0), b = viewMatrix * vec4(cameraPosition + p + move, 1.0);
+          vec2 s = normalize(b.xy / max(0.3, -b.z) - a.xy / max(0.3, -a.z) + vec2(1e-5)), w = vec2(-s.y, s.x) * (0.006 + seed.w * 0.014);
+          vec4 q = mix(a, b, position.y); q.xy += w * position.x + s * (position.y - 0.5) * 0.03; vQ = vec2(position.x, position.y * 2.0 - 1.0);
+          vA = step(seed.w * 0.999, much) * smoothstep(1.2, 3.5, -a.z) * smoothstep(1.0, 2.0, -b.z) * smoothstep(15.0, 9.0, -a.z); gl_Position = projectionMatrix * q;
+        }`,
+      fragmentShader: 'varying float vA; varying vec2 vQ; uniform vec3 lit; void main() { gl_FragColor = vec4(mix(lit, vec3(1.0), 0.45), vA * (1.0 - vQ.x * vQ.x) * (1.0 - vQ.y * vQ.y) * 0.75); }' }));
+    this.mesh.frustumCulled = false; this.mesh.renderOrder = 9; scene.add(this.mesh); this.was = null; this.v = new THREE.Vector3();
+  }
+
+  /** `cam` bewegt sich; die Flocken treiben im Wind daran vorbei. `dry`: im Tunnel schneit es nicht. */
+  update(dt, cam, speed, dry) {
+    if (!dt) return; const st = LOOK.storm.value, p = cam.position; this.was ??= p.clone(); const v = this.v.copy(p).sub(this.was).divideScalar(dt); this.was.copy(p); if (v.length() > 90) v.setLength(90);
+    const wind = new THREE.Vector3(3 + st * 9, -1.1 - st * 2.5, 1.5), rel = wind.sub(v); this.u.shift.value.addScaledVector(rel, dt); this.u.move.value.copy(rel).multiplyScalar(0.016 + Math.min(1, speed) * 0.012);
+    const want = dry ? 0 : 0.12 + speed * 0.25 + st * 0.63; this.u.much.value += (want - this.u.much.value) * Math.min(1, dt * 3);
+  }
+}
+
+/** Tempogefühl: verwischt die Ränder des fertigen Bilds von der Mitte nach außen. Die Mitte bleibt scharf. */
+export class Rush {
+  constructor() {
+    const ring = [[0.30, 0], [0.62, 0.5], [1.05, 1], [1.6, 1]], n = 40, pos = [], idx = [];
+    ring.forEach(([r, a]) => { for (let i = 0; i < n; i++) { const t = i / n * Math.PI * 2; pos.push(Math.cos(t) * r, Math.sin(t) * r, a); } });
+    for (let k = 0; k < ring.length - 1; k++) for (let i = 0; i < n; i++) { const a = k * n + i, b = k * n + (i + 1) % n; idx.push(a, a + n, b, b, a + n, b + n); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    this.u = { shot: { value: null }, mid: { value: new THREE.Vector2(0, 0.1) }, who: { value: new THREE.Vector2(0, -0.5) }, wide: { value: 2 }, power: { value: 0 } };
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false,
+      vertexShader: 'varying vec2 vP; varying float vA; uniform vec2 mid; void main() { vec2 p = position.xy * 1.25 + mid; vP = p * 0.5 + 0.5; vA = position.z; gl_Position = vec4(p, 0.0, 1.0); }',
+      fragmentShader: `varying vec2 vP; varying float vA; uniform sampler2D shot; uniform vec2 mid, who; uniform float power, wide;
+        void main() {
+          // Scharf bleibt alles zwischen Bildmitte und Figur
+          vec2 p = (vP * 2.0 - 1.0 - who) * vec2(wide, 1.0), l = (mid - who) * vec2(wide, 1.0); float clear = smoothstep(0.34, 0.95, length(p - l * clamp(dot(p, l) / max(dot(l, l), 1e-4), 0.0, 1.0)));
+          vec2 c = mid * 0.5 + 0.5, d = vP - c; float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); vec3 s = vec3(0.0);
+          for (int i = 0; i < 7; i++) s += texture2D(shot, clamp(c + d * (1.0 - power * (float(i) + j) / 7.0), 0.001, 0.999)).rgb;
+          gl_FragColor = vec4(s / 7.0 * (1.0 - 0.14 * vA * vA), smoothstep(0.0, 0.7, vA) * clear);
+        }` })); mesh.frustumCulled = false;
+    this.scene = new THREE.Scene(); this.scene.add(mesh); this.cam = new THREE.Camera(); this.size = new THREE.Vector2();
+  }
+
+  /** Nach dem normalen Bild aufrufen; `power` 0 bis etwa 0.2, `x`/`y`: wo die Figur im Bild steht (-1 bis 1). */
+  draw(gl, power, x0, y0) {
+    if (power < 0.012) return; this.u.who.value.set(x0, y0); gl.getDrawingBufferSize(this.size); const { x, y } = this.size; this.u.wide.value = x / y;
+    if (!this.tex || this.tex.image.width !== x || this.tex.image.height !== y) { this.tex?.dispose(); this.tex = new THREE.FramebufferTexture(x, y); this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter; this.u.shot.value = this.tex; }
+    gl.copyFramebufferToTexture(this.tex); this.u.power.value = power; const auto = gl.autoClear; gl.autoClear = false; gl.render(this.scene, this.cam); gl.autoClear = auto;
   }
 }

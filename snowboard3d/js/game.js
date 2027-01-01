@@ -1,13 +1,13 @@
 // Spielregeln und Fahrphysik. Kein DOM; Darstellung und Ton lesen den Zustand
-// und die Ereignisse aus drainEvents(). Übernommen aus der 2D-Version, dazu Lenken quer zur Piste (z).
-import { World, HALF, LIMIT } from './world.js';
+// und die Ereignisse aus drainEvents(). Aus der 2D-Version, dazu Lenken quer zur Piste (z), Grate mit Absturz und Eistunnel.
+import { World, RING, STRIP, around } from './world.js';
 
 export const UNITS_PER_M = 25;
 const G = 1300;
 const JUMP = 560;
 const SLIDE = 0.62;
-const DRAG = 0.45;
-const MAX_SPEED = 1050;
+const DRAG = 0.4;
+const MAX_SPEED = 1250;
 const FLIP_RATE = 7.8;
 const HOLD_DELAY = 0.13;   // so lange nach dem Absprung gilt Halten noch als Tippen
 const COYOTE = 0.09;       // Sprung kurz nach der Schanzenkante
@@ -17,17 +17,23 @@ const COMBO_TIME = 5;
 const CARVE = 0.82;        // größter Winkel des Boards zur Falllinie
 const TURN = 7.5;          // wie schnell es einlenkt
 const EDGE = 0.02;         // Tempo, das Einlenken kostet
-const AIR_STEER = 260;     // seitliches Tempo, das man im Flug erreichen kann
-export const SHORE = HALF - 14;   // weiter nach außen führt der Finger nicht, der Tiefschnee bleibt den Tasten
+const AIR_STEER = 330;     // seitliches Tempo, das man im Flug erreichen kann
+const SHORE = 14;          // so weit vor dem Pistenrand hält der Finger an, der Tiefschnee bleibt den Tasten
+const STRAIN = 0.35;       // an einer Abbruchkante geht es darüber hinaus nur noch zäh
+const BRINK = 46;          // so weit hinter der Kante ist man abgestürzt
 const BACK = 40;           // so weit zurückziehen, bis ein noch nicht gefahrener Weg vergessen ist
-const COAST = 90;          // höchstens so weit gleitet man nach dem Loslassen noch zur Seite
+const COAST = 110;         // höchstens so weit gleitet man nach dem Loslassen noch zur Seite
 const POWDER = 330;        // Bremskraft im Tiefschnee
 const KICK = 190;          // Extraschwung an der Kante einer Rampe
 const RAIL_REACH = 46;     // so weit neben der Schiene darf man landen
+const SLICK = 620;         // Schub auf Blankeis
+const NEAR_MISS = 48;      // so knapp neben einem Felsen gibt es Punkte
 const TAU = Math.PI * 2;
 
 const FLIP_NAMES = ['', 'Backflip', 'Doppel-Backflip', 'Dreifach-Backflip', 'Wahnsinns-Flip'];
 const FLIP_POINTS = [0, 200, 500, 900, 1500];
+const LOOP_NAMES = ['', 'Looping', 'Doppel-Looping', 'Dreifach-Looping', 'Endlos-Looping'];
+const TOP_MULT = 20;
 const MOUNTS = {
   duck: { speed: 1.09, jump: 1.05, flip: 1.12 },
   yeti: { speed: 1.14, jump: 1.12, flip: 1 },
@@ -36,7 +42,7 @@ const MOUNTS = {
 };
 const MOUNT_NAMES = { duck: 'Enten-Rutsche', yeti: 'Yeti-Ritt', snowmobile: 'Schneemobil', glider: 'Glider-Flug' };
 // Glider: Flugzeit in Sekunden, höchste und tiefste Flughöhe über der Piste, Steig- und Sinktempo
-const FLY = { time: 7, speed: 720, top: 310, low: 70, climb: 360, sink: 230 };
+const FLY = { time: 7, speed: 900, top: 310, low: 70, climb: 360, sink: 230 };
 /** Superkräfte der Figuren; time = Wirkdauer in Sekunden, cost = Trickpunkte (ohne Multiplikator) bis zur vollen Anzeige. */
 export const POWERS = {
   rakete: { name: 'Raketenschub', time: 3.5, cost: 1000 },
@@ -49,17 +55,19 @@ export const POWERS = {
 const COIN_CHARGE = 14;   // auch Münzen und Fahrzeit laden auf, gerechnet in Trickpunkten
 const TIME_CHARGE = 14;   // je Sekunde
 const CLOSE = 600;        // ab hier sitzt die Lawine spürbar im Nacken
-const GLIDE = { height: 185, speed: 640 };
+const GLIDE = { height: 185, speed: 820 };
+const VAULT = 105;        // so hoch geht es im Eistunnel höchstens, damit man unter der Decke bleibt
+export const WATCH = 2.7; // Sekunden, die die Kamera zurück auf die losbrechende Lawine schaut
 const MOON_TOP = 380;     // ab hier bremst der Mondsprung den Aufstieg
 const MOON = 0.3;         // Anteil der Schwerkraft beim Mondsprung
 const CARRIES = ['rakete', 'schirm', 'mond']; // tragen weiter, als man sehen kann
-const ROCKET = 900;
+const ROCKET = 1150;
 const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const RELOAD = 0.4;       // Rocket Launcher: Sekunden zwischen zwei Schüssen
 const KNOCK = 110;        // so weit wirft ein Treffer die Lawine zurück
 const ROAR = 950;         // Abstand, auf den der Brüller die Lawine mindestens zurückwirft
 // Lawine: Tempo am Start, Zuwachs je Meter bis zu einer Grenze, danach nur noch langsam
-const SNOW = { start: 370, grow: 0.07, most: 170, late: 0.022, lead: 1300 };
+const SNOW = { start: 500, grow: 0.07, most: 170, late: 0.022, lead: 1500 };
 const BREATH = 0.86;      // dicht hinter dem Fahrer wird sie etwas langsamer, damit man knapp entkommen kann
 const PITY = 0.4;         // Tempo der Lawine, solange man liegt und wieder in Fahrt kommt
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -87,6 +95,7 @@ export class Game {
     this.spent = false;
     this.slack = SNOW.lead; // weiter bleibt die Lawine nicht zurück
     this.pity = 0; // Sekunden, die sie nach einem Sturz noch langsam bleibt
+    this.around = 0; // im Tunnel: wie weit schon herum
     this.over = false;
     this.overReason = null;
     this.holding = false;
@@ -95,15 +104,15 @@ export class Game {
     this.buffer = 0;
     this.events = [];
     this.shots = []; // fliegende Raketen des Rocket Launchers
-    this.avalanche = { x: -1000, speed: 0 };
+    this.avalanche = { x: -4000, speed: 0, loose: this.world.calm == null, since: 0 }; // bricht erst los, wenn man vom Gipfel weg ist
     this.stats = {
       distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0,
-      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0,
+      smashed: 0, gaps: 0, gates: 0, near: 0, loops: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0,
     };
     this.cleanStart = 0;
     const slope = this.world.slopeAt(0);
     this.rider = {
-      x: 0, y: this.world.groundAt(0), z: 0, vx: 0, vy: 0, vz: 0, head: 0, speed: 260, angle: Math.atan(slope),
+      x: 0, y: this.world.groundAt(0), z: 0, vx: 0, vy: 0, vz: 0, head: 0, speed: 240, angle: Math.atan(slope),
       spin: 0, rot: 0, state: 'ground', mount: null, herd: false, airTime: 0, jumped: false,
       rail: null, grindStart: 0, crashTime: 0, invuln: 0, ghost: false, rocketed: false, flips: 0, fly: 0,
     };
@@ -131,18 +140,51 @@ export class Game {
 
   release() { this.holding = false; }
 
+  /** Mitten im Eistunnel, wo es rundherum geht. */
+  get tube() { return this.world.roll(this.rider.x) > 0.98; }
+
+  /** Abstand quer zur Piste; im Tunnel der kürzere Weg herum. */
+  apart(z) { const d = z - this.rider.z; return this.tube ? around(d) : d; }
+
+  /** Die Kamera schaut gerade zurück auf die Lawine; so lange lenkt das Spiel selbst. */
+  get watching() { const a = this.avalanche; return a.loose && a.since > 0 && this.time - a.since < WATCH; }
+
+  /** So hoch darf man hier fliegen; im Eistunnel nur bis unter die Decke. */
+  ceiling(top) { const q = Math.max(this.world.roll(this.rider.x), this.world.roll(this.rider.x + 150)); return top + (Math.min(top, VAULT) - top) * Math.min(1, q * 1.5); }
+
+  /** So weit nach außen lenkt der Finger ohne Widerstand. Schaut voraus, damit man nicht in eine Engstelle gerät. */
+  shore() { const w = this.world, x = this.rider.x; return Math.min(w.half(x), w.half(x + this.rider.vx * 0.45)) - SHORE; }
+
   /** Finger verschoben: Das Ziel quer zur Piste wandert mit, der Fahrer fährt von selbst hin und hält dort die Spur. */
   drag(dz) {
+    if (this.watching) return; // von vorn gesehen wäre rechts links
     const z = this.rider.z; let ahead = (this.target ?? z) - z;
     if (ahead * dz < 0) ahead *= Math.max(0, 1 - Math.abs(dz) / BACK); // Zurückziehen wirkt sofort
-    this.target = clamp(z + ahead + dz, -SHORE, SHORE);
+    if (this.tube) { this.target = z + clamp(ahead + dz * 1.5, -RING, RING); return; }
+    const to = z + ahead, edge = this.shore(), side = Math.sign(dz), out = (to + dz) * side - edge; // > 0: über den Rand hinaus
+    this.target = out > 0 ? side * Math.min(edge + BRINK + 30, Math.max(edge, to * side) + Math.min(out, Math.abs(dz)) * STRAIN) : to + dz;
   }
 
   /** Finger weg: nur noch ein Stück zu Ende fahren, dann geradeaus. */
   settle() { if (this.target != null) this.target = this.rider.z + clamp(this.target - this.rider.z, -COAST, COAST); }
 
   /** Lenkeinschlag, der zum Ziel führt und rechtzeitig wieder gerade stellt. */
-  follow() { if (this.target != null) this.steer = clamp((this.target - this.rider.z - this.rider.vz * 0.1) / 50, -1, 1); }
+  follow() {
+    const r = this.rider, w = this.world, t = w.tunnels?.find(o => r.x > o.x0 && r.x < o.x1), edge = this.shore();
+    // Vor dem Ausgang des Tunnels zieht es einen sanft zum Boden zurück
+    if (this.auto) { this.auto = false; if (this.target == null) this.steer = 0; }
+    const auto = to => { this.auto = true; this.steer = clamp((to - r.z - r.vz * 0.1) / 50, -1, 1); };
+    const calm = t && r.x > t.x1 - t.out - 1100 ? 110 + (STRIP - 110) * clamp((t.x1 - t.out - 150 - r.x) / 950, 0, 1) : Infinity;
+    if (this.watching) { const e = Math.max(0, edge - 45), to = clamp(this.target ?? r.z, -e, e); if (this.target != null) this.target = to; auto(to); this.lastEdge = edge; return; }
+    if (this.target != null) {
+      const side = Math.sign(this.target), over = Math.abs(this.target) - edge;
+      if (!this.tube && over > 0 && (!w.drops(r.x, side) || edge < this.lastEdge)) this.target = side * (w.drops(r.x, side) ? Math.max(edge, edge + over - (this.lastEdge - edge)) : edge);
+      if (calm < STRIP) this.target = clamp(this.target, -calm, calm);
+      this.steer = clamp((this.target - r.z - r.vz * 0.1) / 50, -1, 1);
+    } else if (Math.abs(r.z) > calm) auto(0);
+    else if (!this.steer && !this.tube && Math.abs(r.z) > edge && w.drops(r.x, r.z)) auto(Math.sign(r.z) * (edge - 20)); // ohne Taste nicht über den Grat
+    this.lastEdge = edge;
+  }
 
   /** Doch kein Sprung und kein Flip: Der Finger will lenken. */
   cancel() { this.holding = false; this.armed = false; this.buffer = 0; }
@@ -160,13 +202,13 @@ export class Game {
     if (r.mount === 'glider') return false; // der Flug bringt einen schon über alles hinweg
     if (this.ability === 'rakete') return w.coins.filter(c => !c.taken && c.x > r.x && c.x < r.x + 1000).length >= 6;
     const big = r.mount && r.mount !== 'duck';
-    return (this.ability !== 'bruell' && this.ability !== 'werfer' && w.gaps.some(g => !g.ice && g.x1 > r.x && g.x0 < r.x + 800)) || (!big && w.rocks.some(k => !k.hit && Math.abs(k.z - r.z) < 90 && k.x > r.x && k.x < r.x + (this.ability === 'werfer' ? 900 : 450)));
+    return (this.ability !== 'bruell' && this.ability !== 'werfer' && w.gaps.some(g => !g.ice && g.x1 > r.x && g.x0 < r.x + 800)) || (!big && w.rocks.some(k => !k.hit && Math.abs(this.apart(k.z)) < 90 && k.x > r.x && k.x < r.x + (this.ability === 'werfer' ? 900 : 450)));
   }
 
   /** Reisetempo der Lawine, ohne das Aufholen bei großem Vorsprung: rollt langsam an, wird mit der Strecke schneller. */
   get rolling() {
     const m = this.stats.distance;
-    return (SNOW.start + Math.min(SNOW.most, m * SNOW.grow) + m * SNOW.late) * Math.min(1, 0.4 + this.time * 0.05);
+    return (SNOW.start + Math.min(SNOW.most, m * SNOW.grow) + m * SNOW.late) * Math.min(1, 0.5 + (this.time - this.avalanche.since) * 0.04);
   }
 
   /** Tempo, auf das Superkräfte in der Luft beschleunigen: immer etwas schneller als die Lawine. */
@@ -218,7 +260,8 @@ export class Game {
       this.avalanche.x = Math.min(this.avalanche.x, r.x - ROAR);
       for (const k of this.world.rocks) if (!k.hit && k.x > r.x - 60 && k.x < r.x + 900) this.smash(k);
     }
-    if (kind === 'mond' && r.state !== 'crash') this.moonJump();
+    if (!this.tube && Math.abs(r.z) > this.world.half(r.x) && this.world.drops(r.x, r.z)) this.slip(); // schon über dem Abgrund: im Bogen zurück
+    else if (kind === 'mond' && r.state !== 'crash') this.moonJump();
     return true;
   }
 
@@ -252,7 +295,10 @@ export class Game {
     }
     if (a.kind === 'werfer' && (a.next -= dt) <= 0) this.shoot();
     if (a.kind === 'eis') for (const g of this.world.gaps) if (!g.ice && g.x1 > r.x && g.x0 < r.x + 1400) { this.world.freeze(g); this.emit('freeze', { x: g.x0, y: g.y0 }); }
-    if ((a.left -= dt) <= 0) { this.active = null; this.emit('powerEnd', { kind: a.kind }); }
+    if ((a.left -= dt) <= 0) {
+      this.active = null; this.emit('powerEnd', { kind: a.kind });
+      if (this.target != null && !this.tube) { const e = this.shore(); this.target = clamp(this.target, -e, e); } // die Kante schützt jetzt nicht mehr
+    }
   }
 
   /** Feuert auf das nächste Hindernis; ist keines in Sicht, nach hinten auf die Lawine. */
@@ -321,10 +367,10 @@ export class Game {
 
   step(dt) {
     this.time += dt;
-    if (this.over) { this.avalanche.x += this.avalanche.speed * dt; return; }
+    if (this.over) { this.avalanche.x += this.avalanche.speed * dt; return this.plunge(dt); }
     const r = this.rider;
     this.world.ensure(r.x + 2400);
-    this.world.trim(Math.min(r.x, this.avalanche.x) - 1500);
+    const back = Math.min(r.x, this.avalanche.x) - 1500; this.world.trim(back); this.course?.trim(back - 4000);
     if (this.holding) this.holdTime += dt;
     this.buffer = Math.max(0, this.buffer - dt);
     this.boost = Math.max(0, this.boost - dt);
@@ -333,11 +379,13 @@ export class Game {
     this.stepPower(dt);
     this.stepShots(dt);
 
+    if (!this.world.roll(r.x)) this.around = 0;
     if (r.state === 'ground') this.stepGround(dt);
     else if (r.state === 'air') this.stepAir(dt);
     else if (r.state === 'grind') this.stepGrind(dt);
     else if (r.state === 'crash') this.stepCrash(dt);
 
+    if (!this.over && r.state === 'ground' && Math.abs(r.z) > this.world.half(r.x) + BRINK && this.world.drops(r.x, r.z)) this.slip();
     if (!this.over) this.touchObjects(dt);
     if (!this.over) this.stepAvalanche(dt);
 
@@ -355,6 +403,7 @@ export class Game {
     let a = G * SLIDE * Math.sin(th) * Math.cos(r.head) * (slope > 0 ? this.mod('speed') * ramp : 1) - DRAG * r.speed + extra;
     if (this.boost > 0) a += 280;
     if (this.active?.kind === 'eis') a += 80; // auf Eis gleitet es sich leichter
+    if (this.gliding) a += SLICK;
     if (r.speed < 260) a += 420;
     r.speed = clamp(r.speed + a * dt, 120, MAX_SPEED);
     this.along(th);
@@ -372,37 +421,71 @@ export class Game {
     const r = this.rider, before = r.head, want = clamp(this.steer, -1, 1) * CARVE;
     r.head += (want - r.head) * (1 - Math.exp(-TURN * dt));
     r.speed -= Math.abs(r.head - before) * r.speed * EDGE;
-    const deep = Math.abs(r.z) - HALF;
-    if (deep > 0) r.speed = Math.max(Math.min(r.speed, 290), r.speed - POWDER * Math.min(1, deep / 50) * dt);
+    const deep = Math.abs(r.z) - this.world.half(r.x);
+    if (deep > 0 && !this.world.drops(r.x, r.z)) r.speed = Math.max(Math.min(r.speed, 290), r.speed - POWDER * Math.min(1, deep / 50) * dt);
   }
 
-  /** Seitwärts bewegen. Der Rand hält auf, ebenso die hohe Seite einer Rampe. */
+  /** Seitwärts bewegen. Der Rand hält auf, ebenso die hohe Seite einer Rampe; im Tunnel geht es rundherum. */
   slide(dt, x) {
-    const r = this.rider, w = this.world, z = clamp(r.z + r.vz * dt, -LIMIT, LIMIT);
-    if (Math.abs(z) === LIMIT) { r.vz = 0; r.head *= 1 - Math.min(1, 10 * dt); }
+    const r = this.rider, w = this.world, z = this.sideways(r.vz * dt);
     if (w.rampAt(x, z) - w.rampAt(x, r.z) > Math.abs(z - r.z) + 0.5) { r.vz = 0; r.head = 0; return; }
     r.z = z;
   }
 
+  /** Neue Stelle quer zur Piste. */
+  sideways(dz) {
+    const r = this.rider, w = this.world, side = Math.sign(r.z + dz);
+    if (this.tube) {
+      let z = r.z + dz; this.around += dz;
+      if (Math.abs(z) > STRIP) { const back = -Math.sign(z) * RING; z += back; r.z += back; if (this.target != null) this.target += back; }
+      if (Math.abs(this.around) >= RING) { this.around -= Math.sign(this.around) * RING; this.loop(); }
+      return z;
+    }
+    const most = r.state === 'crash' || this.active || r.mount === 'glider' ? Math.min(w.limit(r.x, side), w.drops(r.x, side) ? Math.max(w.half(r.x) - 6, r.z * side) : Infinity) : w.limit(r.x, side), z = clamp(r.z + dz, -Math.max(most, 0), most);
+    if (Math.abs(z) >= most) { r.vz = 0; r.head *= 0.9; }
+    return z;
+  }
+
+  loop() {
+    const n = this.loops = (this.time - (this.loopTime ?? -99) < 4 ? this.loops : 0) + 1; this.loopTime = this.time; this.stats.loops++;
+    this.trick(LOOP_NAMES[Math.min(n, 4)], 250 * Math.min(n, 4)); this.emit('loop', { n });
+  }
+
+  /** Über die Abbruchkante geraten: Wer gerade beschützt ist, wird zurückgeworfen, sonst ist der Lauf vorbei. */
+  slip() {
+    const r = this.rider;
+    if (!r.mount && !r.rocketed && !this.active) return this.end('edge');
+    this.rescue(r.x + Math.max(r.vx, 400) * 0.9, Math.sign(r.z) * Math.max(0, this.world.half(r.x) - 90), 0.9);
+  }
+
+  /** Nach dem Ende weiterfallen: in die Spalte oder über den Grat hinunter. Nur fürs Auge. */
+  plunge(dt) {
+    const r = this.rider, w = this.world; if (this.overReason === 'avalanche' || r.y > this.overY + 6000) return;
+    r.vy += G * dt; r.x += r.vx * dt * (this.overReason === 'gap' ? 0.25 : 0.7); r.y += r.vy * dt; r.angle += 5 * dt;
+    if (this.overReason !== 'edge') return;
+    r.z += (r.vz + Math.sign(r.z) * 260) * dt; w.ensure(r.x + 600); const g = w.groundAt(r.x, r.z); if (g != null && r.y > g) { r.y = g; r.vy = Math.min(r.vy, 420); }
+  }
+
   stepGround(dt) {
-    const r = this.rider, w = this.world;
+    const r = this.rider, w = this.world, ice = w.slickAt?.(r.x, r.z);
+    if (ice && !ice.done) { ice.done = true; this.emit('slick'); } this.gliding = !!ice;
     this.carve(dt);
-    const th = this.accelerate(w.slopeAt(r.x, r.z), dt);
-    if ((r.speed < 650 || this.ability !== 'rakete') && !CARRIES.includes(this.active?.kind)) r.rocketed = false;
+    const th = this.accelerate(w.slopeAt(r.x, r.z), dt), from = r.y + w.side(r.x, r.z); // Der Querschnitt selbst hebt einen nicht ab, nur Wellen, Rampen und Kanten
+    if ((r.speed < 900 || this.ability !== 'rakete') && !CARRIES.includes(this.active?.kind)) r.rocketed = false;
     if (!this.active) this.spent = false;
     r.angle += wrap(th - r.angle) * Math.min(1, dt * 22);
     const x = r.x + r.vx * dt;
     this.slide(dt, x);
-    const g = w.groundAt(x, r.z), freeY = r.y + r.vy * dt;
+    const g = w.levelAt(x, r.z), freeY = from + r.vy * dt, up = w.side(x, r.z);
     const nextVy = r.speed * Math.cos(r.head) * Math.sin(Math.atan(w.slopeAt(x, r.z)));
     if (g == null || g - freeY > 1 || nextVy - r.vy > G * 1.25 * dt) {
       const lip = w.rampAt(r.x, r.z) > 30;
       this.takeOff();
       if (lip) { r.vy -= KICK; this.emit('lip'); }
-      r.x = x; r.y = g == null ? freeY : Math.min(freeY, g);
+      r.x = x; r.y = (g == null ? freeY : Math.min(freeY, g)) - up;
       return;
     }
-    r.x = x; r.y = g;
+    r.x = x; r.y = g - up;
   }
 
   stepAir(dt) {
@@ -411,14 +494,15 @@ export class Game {
     r.airTime += dt;
     if (r.mount === 'glider') return this.stepGlider(dt);
     const glide = this.active?.kind === 'schirm' && this.line(r.x);
-    if (glide) r.vy = toward(r.vy, glide.k * r.vx + clamp((glide.y - GLIDE.height - r.y) * 4, -620, 260), 3000 * dt);
+    if (glide) r.vy = toward(r.vy, glide.k * r.vx + clamp((glide.y - this.ceiling(GLIDE.height) - r.y) * 4, -620, 260), 3000 * dt);
     else r.vy += this.gravity * dt;
     if (this.active?.kind === 'mond') { // nicht höher, als die Piste im Bild bleibt
-      const l = this.line(r.x), climb = l.k * r.vx, over = l.y - r.y - MOON_TOP;
+      const l = this.line(r.x), climb = l.k * r.vx, over = l.y - r.y - this.ceiling(MOON_TOP);
       if (over > 0 && r.vy < climb) r.vy = toward(r.vy, climb, (1500 + over * 25) * dt);
     }
     r.x += r.vx * dt;
     r.y += r.vy * dt;
+    if (w.roll(r.x + 150)) { const l = this.line(r.x), top = l.y - this.ceiling(900) - 30; if (r.y < top) { r.y += Math.min(top - r.y, 900 * dt); r.vy = Math.max(r.vy, l.k * r.vx); } }
     this.drift(dt);
     if (r.vy >= 0) r.ghost = false;
     this.rotate(dt);
@@ -459,8 +543,9 @@ export class Game {
     const r = this.rider, want = clamp(this.steer, -1, 1) * top;
     if (this.target != null) r.vz = toward(r.vz, want, force * 2 * dt); // zum Ziel gehört auch, dort anzuhalten
     else if (this.steer && (Math.abs(want) > Math.abs(r.vz) || want * r.vz < 0)) r.vz = toward(r.vz, want, force * dt);
-    r.z = clamp(r.z + r.vz * dt, -LIMIT, LIMIT);
-    if (Math.abs(r.z) === LIMIT) r.vz = 0;
+    const w = this.world, side = Math.sign(r.vz), out = (r.z + r.vz * 0.3) * side - w.half(r.x) + 30;
+    if (out > 0 && this.steer * side < 0.35 && w.drops(r.x, side)) r.vz = toward(r.vz, -side * 90, 1500 * dt); // Wer nicht absichtlich hinauslenkt, den trägt es nicht über den Grat
+    r.z = this.sideways(r.vz * dt);
     r.head = Math.atan2(r.vz, Math.max(r.vx, 120));
   }
 
@@ -616,14 +701,18 @@ export class Game {
     gap.counted = true; // auch mit Rettung nicht überquert
     // Raketentempo trägt weiter, als man sehen kann. Dafür soll niemand verlieren.
     if (!r.mount && !r.rocketed) return this.end('gap');
-    r.rocketed = false;
-    const kind = r.mount, T = 1.1, tx = gap.x1 + 110;
-    this.world.ensure(tx + 200);
-    const ty = this.world.groundAt(tx, r.z) ?? gap.y1;
     r.x = Math.min(r.x, gap.x1 - 15);
+    this.rescue(gap.x1 + 110, r.z, 1.1, gap.y1);
+  }
+
+  /** In hohem Bogen zurück auf die Piste, in T Sekunden an die Stelle tx/tz. Kostet das Reittier. */
+  rescue(tx, tz, T, edge) {
+    const r = this.rider, kind = r.mount;
+    r.rocketed = false; this.world.ensure(tx + 200);
+    const ty = this.world.groundAt(tx, tz) ?? edge ?? r.y;
     r.mount = null; r.herd = false; r.invuln = 1.6; r.ghost = true;
-    r.vx = (tx - r.x) / T; r.vy = (ty - r.y) / T - this.gravity * T / 2;
-    r.speed = 380; r.angle = 0; r.spin = 0; r.rot = 0; r.flips = 0;
+    r.vx = (tx - r.x) / T; r.vy = (ty - r.y) / T - this.gravity * T / 2; r.vz = (tz - r.z) / T; if (this.target != null) this.target = tz;
+    r.speed = 480; r.angle = 0; r.spin = 0; r.rot = 0; r.flips = 0;
     r.state = 'air'; r.airTime = 0; r.jumped = true;
     this.emit('dismount', { kind, by: this.ability });
   }
@@ -633,7 +722,7 @@ export class Game {
     const gained = points * this.mult;
     this.trickPoints += gained;
     this.emit('trick', { name, points: gained, clean });
-    this.mult = Math.min(10, this.mult + 1);
+    this.mult = Math.min(TOP_MULT, this.mult + 1);
     this.stats.maxMult = Math.max(this.stats.maxMult, this.mult);
     this.comboTime = this.comboMax = COMBO_TIME * this.mods.combo;
   }
@@ -644,18 +733,20 @@ export class Game {
     for (const c of w.coins) {
       if (c.x > r.x + 300) break;
       if (c.taken) continue;
-      let d = Math.hypot(c.x - r.x, c.y - cy, c.z - r.z);
+      const dz = this.apart(c.z); let d = Math.hypot(c.x - r.x, c.y - cy, dz);
       if (d < pull) c.pulled = true; // fliegt ab jetzt von selbst heran
-      if (c.pulled) { const f = Math.min(1, (r.speed + 700) * dt / (d || 1)); c.x += (r.x - c.x) * f; c.y += (cy - c.y) * f; c.z += (r.z - c.z) * f; d *= 1 - f; }
+      if (c.pulled) { const f = Math.min(1, (r.speed + 700) * dt / (d || 1)); c.x += (r.x - c.x) * f; c.y += (cy - c.y) * f; c.z -= dz * f; d *= 1 - f; }
       if (d < near) {
         c.taken = true; this.stats.coins++; this.gain(COIN_CHARGE);
         this.emit('coin', { x: c.x, y: c.y, z: c.z });
       }
     }
     for (const g of w.gaps) if (!g.counted && r.x > g.x1 + 5 && r.state !== 'crash') {
-      g.counted = true; this.stats.gaps++;
-      this.trickPoints += 100 * this.mult;
-      this.emit('gap', { points: 100 * this.mult });
+      g.counted = true; this.stats.gaps++; this.emit('gap', { points: 120 * this.mult }); this.trick('Über die Spalte', 120);
+    }
+    for (const g of w.gates ?? []) if (!g.done && r.x > g.x) {
+      g.done = true; const up = (w.groundAt(g.x, r.z) ?? r.y) - r.y;
+      if (r.state !== 'crash' && Math.abs(r.z - g.z) < g.w && up < 340) { g.won = true; this.stats.gates++; this.emit('gate', { x: g.x, z: g.z }); this.trick('Durchs Tor', 80); }
     }
     if (r.state === 'crash') return;
     for (const m of w.mounts) {
@@ -674,14 +765,23 @@ export class Game {
     if (r.state === 'grind') return;
     for (const k of w.rocks) {
       if (k.x > r.x + 60) break;
-      if (k.hit || Math.abs(k.x - r.x) > 20 * k.size || Math.abs(k.z - r.z) > 24 * k.size + 9 || r.y < k.y - 28 * k.size) continue;
+      if (!k.passed && k.x < r.x - 22 * k.size) {
+        k.passed = true; const room = Math.abs(this.apart(k.z)) - 24 * k.size - 9;
+        if (!k.hit && k.x > r.x - 120 && room < NEAR_MISS && r.y > k.y - 110 && !this.active && r.invuln <= 0 && !(r.mount && r.mount !== 'duck')) { this.stats.near++; this.emit('near', { x: k.x, y: k.y, z: k.z }); this.trick('Knapp vorbei', 40); }
+      }
+      if (k.hit || Math.abs(k.x - r.x) > 20 * k.size || Math.abs(this.apart(k.z)) > 24 * k.size + 9 || r.y < k.y - 28 * k.size) continue;
       if ((r.mount && r.mount !== 'duck') || (this.active && this.active.kind !== 'bruell')) this.smash(k);
       else if (r.invuln <= 0) { k.hit = true; this.emit('hit', { x: k.x, y: k.y, z: k.z }); this.bail(); return; }
     }
   }
 
   stepAvalanche(dt) {
-    const a = this.avalanche, r = this.rider, d = r.x - a.x;
+    const a = this.avalanche, r = this.rider;
+    if (!a.loose) { // Erst die Fahrt vom Gipfel, dann bricht oben der Hang
+      if (r.x < this.world.calm + 150) return;
+      a.loose = true; a.since = this.time; a.x = r.x - SNOW.lead; this.emit('avalanche');
+    }
+    const d = r.x - a.x;
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
     a.speed = this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'eis' ? 0.8 : 1) * (d < 300 ? BREATH : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (r.state !== 'crash') this.pity = Math.max(0, this.pity - dt);
@@ -692,7 +792,7 @@ export class Game {
   }
 
   end(reason) {
-    this.over = true; this.overReason = reason; this.holding = false;
+    this.over = true; this.overReason = reason; this.holding = false; this.overY = this.rider.y;
     this.rider.state = 'dead';
     this.emit('over', { reason });
   }

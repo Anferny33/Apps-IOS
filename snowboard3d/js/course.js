@@ -4,7 +4,7 @@
 import { createRng } from './world.js';
 
 const STEP = 10;
-const FROM = -2000;
+const FROM = -3400;
 const STRAIGHT = 1300; // so lange geht es am Start geradeaus
 
 export class Course {
@@ -44,8 +44,6 @@ export class Course {
     const f = Math.max(0, s / STEP - this.base), i = Math.floor(f), t = f - i, a = this.pts[i], b = this.pts[i + 1], mix = (u, v) => u + (v - u) * t;
     return { x: mix(a.x, b.x), z: mix(a.z, b.z), th: mix(a.th, b.th), k: mix(a.k, b.k) };
   }
-
-  curve(s) { return this.at(s).k; }
 
   /** Punkt neben der Mittellinie; `side` positiv = rechts. */
   place(s, side = 0) {

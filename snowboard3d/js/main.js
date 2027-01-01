@@ -1,4 +1,4 @@
-import { Game, POWERS, SHORE } from './game.js';
+import { Game, POWERS } from './game.js';
 import { World } from './world.js';
 import { Course } from './course.js';
 import { Touch } from './input.js';
@@ -13,14 +13,14 @@ let save = read(null);
 try { save = read(JSON.parse(localStorage.getItem(KEY))); } catch { /* ohne Speicher läuft alles weiter */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* dito */ } };
 
-let view, game, screen = 'loading', prev, last = 0, acc = 0, endTime = 0, trickTime = 0, shown = hero(save), paid = 0, best = false, failed = ''; // shown: Figur, die gerade im Menü steht; paid: schon gutgeschriebene Münzen dieses Laufs
+let shownSpeed = 0, view, game, screen = 'loading', prev, last = 0, acc = 0, endTime = 0, trickTime = 0, zoneTime = 0, zone = null, shown = hero(save), paid = 0, best = false, failed = ''; // shown: Figur, die gerade im Menü steht; paid: schon gutgeschriebene Münzen dieses Laufs
 const sound = new Sound(), touch = new Touch(() => game), keys = new Set();
 sound.setMuted(save.muted);
 
 function show(name) { screen = name; document.body.dataset.screen = name; }
 function newGame() {
   const seed = Number(new URLSearchParams(location.search).get('seed')) || (Math.random() * 2 ** 31) | 0;
-  game = new Game({ seed, world: new World(seed), course: new Course(seed), power: hero(save).power }); paid = trickTime = 0; best = false; equip();
+  game = new Game({ seed, world: new World(seed), course: new Course(seed), power: hero(save).power }); paid = trickTime = 0; zone = null; best = false; equip();
   touch.reset(); keys.clear(); prev = snap(); acc = 0; endTime = 0; view.reset(game);
 }
 /** Superkraft der gewählten Figur einsetzen, ohne die Strecke hinter dem Menü auszutauschen. */
@@ -47,8 +47,8 @@ function credit() {
 function menu() { credit(); shown = hero(save); newGame(); show('menu'); sound.quiet(); labels(); choose(0); }
 function finish() {
   const s = game.stats, record = credit(), next = HEROES.find(h => !owns(save, h.id) && h.price <= save.coins);
-  $('reason').textContent = game.overReason === 'gap' ? 'In den Abgrund gefahren' : 'Die Lawine hat dich erwischt';
-  $('total').textContent = game.score.toLocaleString('de'); $('facts').textContent = `${record ? `Neuer ${save.test ? 'Testrekord' : 'Rekord'}! ` : ''}${Math.floor(s.distance)} m · ${s.coins} ${s.coins === 1 ? 'Münze' : 'Münzen'} · ${s.flips} ${s.flips === 1 ? 'Flip' : 'Flips'}`;
+  $('reason').textContent = { gap: 'In die Gletscherspalte gestürzt', edge: 'Über die Kante hinaus ins Wolkenmeer' }[game.overReason] ?? 'Die Lawine hat dich erwischt';
+  $('total').textContent = game.score.toLocaleString('de'); $('facts').textContent = `${record ? `Neuer ${save.test ? 'Testrekord' : 'Rekord'}! ` : ''}${Math.floor(s.distance)} m · ${s.coins} ${s.coins === 1 ? 'Münze' : 'Münzen'} · ${s.flips} ${s.flips === 1 ? 'Flip' : 'Flips'} · ${s.gates} ${s.gates === 1 ? 'Tor' : 'Tore'}`;
   $('news').textContent = save.test ? 'Testlauf: Münzen und Rekord zählen nicht.' : next ? `Deine Münzen reichen für: ${next.name}!` : '';
   touch.reset(); stick(); sound.quiet(); if (record) sound.play({ type: 'win' }); show('result');
 }
@@ -66,7 +66,7 @@ async function choose(step) {
 function labels() {
   const h = shown, mine = owns(save, h.id), ready = view?.rider.hero === h, record = save.test ? save.testBest : save.best, go = $('start'), missing = h.price - save.coins;
   $('feel').textContent = FEEL[save.feel][0]; touch.scale = FEEL[save.feel][1]; $('wallet').textContent = save.coins.toLocaleString('de'); $('best').textContent = record ? `${save.test ? 'Testrekord' : 'Rekord'} ${record.toLocaleString('de')}` : '';
-  $('test').textContent = save.test ? 'Test: alles frei' : 'Test: aus'; $('test').setAttribute('aria-pressed', String(save.test));
+  document.body.classList.toggle('test', save.test); $('test').textContent = save.test ? 'Test: alles frei' : 'Test: aus'; $('test').setAttribute('aria-pressed', String(save.test));
   text('heroName', h.name); text('heroPower', `${POWERS[h.power].name}:`); text('heroPerk', failed ? 'lädt gerade nicht. Bist du online?' : h.perk); $('emblem').style.setProperty('--k', ORDER.indexOf(h.power)); $('emblem').parentElement.classList.toggle('locked', !mine);
   go.disabled = failed ? false : mine ? !ready : missing > 0;
   if (failed) go.textContent = 'Nochmal laden'; else if (mine) go.textContent = ready ? 'Losfahren' : 'Lädt …'; else if (missing > 0) go.innerHTML = `Noch ${missing.toLocaleString('de')}<span class="coin" role="img" aria-label="Münzen"></span>`; else go.innerHTML = `Freischalten ${h.price.toLocaleString('de')}<span class="coin" role="img" aria-label="Münzen"></span>`;
@@ -79,7 +79,7 @@ const surface = $('view');
 /** Leiste unter dem Finger: Sie ist so breit wie die Piste, der Knopf zeigt, wohin man fährt. */
 function stick() {
   const s = touch.steer, on = !!s && !s.tap && screen === 'run', el = $('stick'); el.classList.toggle('on', on);
-  if (on) { const at = (game.target ?? 0) / touch.scale; el.style.setProperty('--w', `${SHORE * 2 / touch.scale + 34}px`); el.style.transform = `translate(${s.x - at}px, ${s.y}px)`; el.firstElementChild.style.transform = `translateX(${at}px)`; }
+  if (on) { const at = (game.target ?? 0) / touch.scale; el.style.setProperty('--w', `${Math.min(game.shore(), 260) * 2 / touch.scale + 34}px`); el.style.transform = `translate(${s.x - at}px, ${s.y}px)`; el.firstElementChild.style.transform = `translateX(${at}px)`; }
 }
 surface.addEventListener('pointerdown', e => { if (screen !== 'run' || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault(); sound.unlock(); try { surface.setPointerCapture(e.pointerId); } catch { /* Finger schon weg */ } touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp); stick(); });
 surface.addEventListener('pointermove', e => { if (screen === 'run') { touch.move(e.pointerId, e.clientX, e.clientY); stick(); } });
@@ -125,17 +125,20 @@ addEventListener('blur', pause);
 
 const text = (id, v) => { const e = $(id); if (e.textContent !== v) e.textContent = v; };
 function hud(dt) {
-  const s = game.stats, r = game.rider, near = 1 - Math.min(1, Math.max(0, r.x - game.avalanche.x) / 1300);
-  text('score', game.score.toLocaleString('de')); text('meters', `${Math.floor(s.distance)} m`); text('coins', String(s.coins)); text('mult', `×${game.mult}`);
+  const s = game.stats, r = game.rider, a = game.active, lead = Math.max(0, r.x - game.avalanche.x), here = game.world.zoneAt(r.x), chase = $('chase');
+  text('score', game.score.toLocaleString('de')); text('meters', `${Math.floor(s.distance).toLocaleString('de')} m`); text('drop', `${Math.max(0, Math.floor((game.world.baseAt(r.x) ?? r.y) / 25)).toLocaleString('de')} Höhenmeter`);
+  if (Math.abs(r.speed - shownSpeed) > 12 || dt === 0) { shownSpeed = r.speed; text('speed', String(Math.round(r.speed * 0.144))); } // 25 Einheiten sind ein Meter
+  text('coins', String(s.coins)); text('mult', `×${game.mult}`);
   $('combo').classList.toggle('on', game.mult > 1); $('comboBar').style.setProperty('--p', `${game.comboTime / 5 * 100}%`);
-  $('chase').style.width = `${near * 100}%`; $('chase').parentElement.classList.toggle('near', near > 0.6);
-  trickTime -= dt; $('trick').classList.toggle('on', trickTime > 0);
-  const a = game.active, full = !a && game.charge >= 1, b = $('power'); b.style.setProperty('--p', `${(a ? Math.max(0, a.left / POWERS[a.kind].time) : game.charge) * 100}%`);
+  chase.classList.toggle('on', game.avalanche.loose); chase.classList.toggle('near', lead < 550); chase.style.setProperty('--p', `${100 - Math.min(100, lead / 18)}%`); text('lead', `${Math.round(lead / 25)} m`);
+  if (here.id !== zone) { zone = here.id; const e = $('zone'); e.textContent = here.name; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); zoneTime = 1.9; } // neuer Abschnitt: Name läuft durchs Bild
+  zoneTime -= dt; trickTime -= dt; $('trick').classList.toggle('on', trickTime > 0);
+  const full = !a && game.charge >= 1, b = $('power'); b.style.setProperty('--p', `${(a ? Math.max(0, a.left / POWERS[a.kind].time) : game.charge) * 100}%`);
   b.classList.toggle('live', !!a); b.classList.toggle('ready', full); b.classList.toggle('now', full && game.goodMoment);
   let hint = '';
   if (!save.turned) hint = 'Finger ziehen: lenken'; else if (!save.jumped) hint = 'Tippen oder hochwischen: springen'; else if (!save.flipped && r.state === 'air' && r.airTime > 0.12) hint = 'Neu drücken und halten: Backflip';
   else if (!save.powered && full) hint = `${POWERS[game.ability].name} bereit: Symbol links antippen`;
-  if (hint) text('hint', hint); $('hint').classList.toggle('on', !!hint);
+  if (hint) text('hint', hint); $('hint').classList.toggle('on', !!hint && zoneTime <= 0);
   if (!save.turned && Math.abs(game.steer) > 0.4 && game.time > 1) { save.turned = true; store(); }
 }
 
@@ -143,7 +146,8 @@ function react(e) {
   sound.play(e); view.event(e);
   if (e.type === 'jump' && save.turned && !save.jumped) { save.jumped = true; store(); }
   if (e.type === 'power') { text('trick', `${e.name}!`); trickTime = 1.2; }
-  if (e.type === 'trick') { text('trick', `${e.name} +${e.points}`); trickTime = 1.4; if (game.stats.flips && !save.flipped) { save.flipped = true; store(); } }
+  if (e.type === 'avalanche') { text('trick', 'Die Lawine kommt!'); trickTime = zoneTime = 2.3; } // ein Hinweis wartet so lange
+  if (e.type === 'trick') { text('trick', `${e.name} +${e.points}`); trickTime = 1.4; const t = $('trick'); t.classList.remove('on'); void t.offsetWidth; if (game.stats.flips && !save.flipped) { save.flipped = true; store(); } }
 }
 
 // Bildrate messen und bei Bedarf die Auflösung senken
@@ -151,8 +155,8 @@ const meter = { n: 0, t: 0 }; let pace;
 function measure(dt) {
   meter.n++; meter.t += dt;
   if (meter.t < 0.5) return;
-  const fps = meter.n / meter.t, i = view.gl.info.render;
-  $('tech').textContent = `${Math.round(fps)} Bilder/s · ${i.calls} Aufrufe · ${Math.round(i.triangles / 1000)}k · ${view.quality.toFixed(2)}x`;
+  const fps = meter.n / meter.t;
+  $('tech').textContent = `${Math.round(fps)} Bilder/s · ${view.quality.toFixed(2)}x`;
   meter.n = meter.t = 0;
   if (screen !== 'run') return pace.rest();
   const n = pace.sample(fps); if (n != null) { view.setLevel(n); size(); }
@@ -169,7 +173,7 @@ function frame(now) {
     while (acc >= DT) { prev = snap(); touch.update(); game.step(DT); acc -= DT; }
     stick();
     for (const e of game.drainEvents()) react(e);
-    if (game.over && (endTime += dt) > 1) finish();
+    if (game.over && (endTime += dt) > (game.overReason === 'avalanche' ? 1 : 1.7)) finish(); // dem Absturz darf man nachsehen
     hud(dt); if (screen === 'run') sound.update(game);
   }
   const a = running ? acc / DT : 1, r = game.rider, mix = k => prev[k] + (r[k] - prev[k]) * a, turn = Math.abs(r.angle - prev.angle) > 3;
@@ -180,11 +184,11 @@ function frame(now) {
 async function boot() {
   try {
     const { View } = await import('./view.js');
-    view = new View(surface); pace = new Pace(view.levels.length - 1);
+    view = new View(surface); surface.addEventListener('webglcontextlost', () => pause()); pace = new Pace(view.levels.length - 1);
   } catch (e) { $('loading').textContent = `3D startet auf diesem Gerät nicht (${String(e?.message ?? e).slice(0, 90)})`; return; }
   const late = new Promise(r => setTimeout(r, 12000));
   await Promise.race([Promise.all([view.ready, view.wear(shown).catch(() => { failed = shown.id; })]), late]); // Bilder; notfalls ohne sie starten
   size(); addEventListener('resize', size); upright.addEventListener?.('change', size); newGame(); labels(); show('menu'); requestAnimationFrame(frame); choose(0);
 }
 boot();
-if (new URLSearchParams(location.search).has('test')) window.__spiel = { touch, sound, choose, get save() { return save; }, get game() { return game; }, get view() { return view; }, get screen() { return screen; }, start, step(n) { for (let i = 0; i < n; i++) { prev = snap(); touch.update(); game.step(DT); for (const e of game.drainEvents()) react(e); } } };
+if (new URLSearchParams(location.search).has('test')) window.__spiel = { touch, sound, choose, get save() { return save; }, get game() { return game; }, get view() { return view; }, get screen() { return screen; }, start, hud, step(n) { for (let i = 0; i < n; i++) { prev = snap(); touch.update(); game.step(DT); for (const e of game.drainEvents()) react(e); } } };
