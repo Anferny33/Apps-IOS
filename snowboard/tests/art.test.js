@@ -121,7 +121,7 @@ test('Drehung: beginnt und endet von vorn, zeigt dazwischen den Rücken und wird
 
 test('Geheime Figuren: alle Teile, jede Haltung, jede Mütze; Ballon auf jeder Map', () => {
   const { c, used } = recorder(), own = new Set(Object.values(FIGUREN_ATLAS).map(s => `${s.x},${s.y},${s.w},${s.h}`)), secret = HEROES.filter(h => FIGUREN_ATLAS[`${h.look}head`]);
-  assert.equal(secret.length, 8); assert.ok(existsSync(new URL('../assets/figuren.webp', import.meta.url)));
+  assert.equal(secret.length, 9); assert.ok(existsSync(new URL('../assets/figuren.webp', import.meta.url)));
   for (const h of secret) {
     assert.ok(FIT[h.look], h.id); if (h.secret) { assert.ok(h.riddle && h.price === Infinity); assert.ok(MAPS.some(m => m.id === h.secret.map)); } else assert.ok(h.price < 5000);
     for (const pose of Object.values(POSES)) for (const hat of [undefined, 'hat-cowboy']) for (const cool of [0, 0.4]) for (const back of [false, true]) art.rider(c, pose, { look: h.look, scarf: h.scarf, outfit: { hat }, cool, back });

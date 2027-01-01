@@ -15,13 +15,13 @@ export const CHASE = { vulkan: 'lava', wueste: 'sandsturm', rummel: 'popcorn' };
 export const MUSIC = { menu: 67.1971, berg: 54.8628, vulkan: 46.3427, wueste: 59.0832, stadt: 45.0098, rummel: 51.2008, gipfel: 75.0043, ski: 54.8559, globus: 45.2284 };
 
 const BY_EVENT = {
-  teufel: 'teufel', rampe: 'absprung', katze: 'katze', schuetteln: 'stampfer', trommel: 'trommel', landen: 'absprung', stups: 'sprung',
+  teufel: 'teufel', werkLos: 'schub', rampe: 'absprung', katze: 'katze', schuetteln: 'stampfer', trommel: 'trommel', landen: 'absprung', stups: 'sprung',
   jump: 'sprung', crash: 'sturz', hit: 'fels', smash: 'fels', grindStart: 'schiene', boost: 'schub', herd: 'ente', gliderEnd: 'absprung', skyUp: 'glider', loop: 'looping',
   dismount: 'abwurf', shot: 'schuss', blast: 'explosion', geyser: 'geysir', stomp: 'stampfer', freeze: 'gefroren', land: 'landung', crack: 'knacken', breakIn: 'einbruch', leap: 'absprung', plunge: 'fallen', plungeEnd: 'stampfer', raceEnd: 'absprung', flap: 'sprung', gangAhead: 'kichern', gangFlee: 'kichern', gangThrow: 'sprung', gangReturn: 'sprung', gangSplat: 'platsch', gangHit: 'platsch', gangBust: 'zerlegt', sturmIn: 'wirbel', sturmOut: 'absprung', sturmSpit: 'abwurf', gondelGrab: 'schiene', gondelSwing: 'schub', gondelDone: 'absprung', gondelDrop: 'fallen', ballonHop: 'sprung', surfOn: 'explosion', surfFlip: 'schub', surfDone: 'absprung', walAhead: 'knacken', walUp: 'stampfer', walIn: 'einbruch', walOut: 'geysir', portalIn: 'mond', portalOut: 'mond', pizzaThrow: 'sprung', pizzaLost: 'platsch', pizzaDone: 'schub', ballonDone: 'absprung', ballonSlip: 'fallen', taxiOut: 'abwurf', fever: 'schub', burst: 'explosion', iceTrack: 'gefroren', maneuver: 'schub', molten: 'fallen', skim: 'schub', thaw: 'zerlegt', dazzle: 'mond', chime: 'notaus', boing: 'quietsch', ufoAhead: 'ufo', ufoShot: 'fangring', ufoCatch: 'ufo', ufoDown: 'zerlegt', raupeAhead: 'raupe', raupeRamp: 'knacken', raupeDump: 'landung', raupeHeap: 'platsch', raupeBust: 'notaus', raupeHit: 'fels', raupeShake: 'abwurf', raupeRoof: 'schiene',
 };
 const BY_KIND = {
   mount: { duck: 'ente', yeti: 'yeti', snowmobile: 'schneemobil', glider: 'glider', racer: 'rakete' },
-  power: { rakete: 'rakete', eis: 'eis', bruell: 'brueller', schirm: 'schirm', mond: 'mond', werfer: 'werfer', kugel: 'wirbel', glut: 'geysir', griff: 'teppich', duese: 'rakete', feder: 'quietsch', bahn: 'mond', glocke: 'notaus', flug: 'glider' },
+  power: { rakete: 'rakete', eis: 'eis', bruell: 'brueller', schirm: 'schirm', mond: 'mond', werfer: 'werfer', kugel: 'wirbel', glut: 'geysir', griff: 'teppich', duese: 'rakete', feder: 'quietsch', bahn: 'mond', glocke: 'notaus', flug: 'glider', werk: 'aufzieh' },
   over: { avalanche: 'verschuettet', gap: 'absturz' },
 };
 const BY_MAP = {

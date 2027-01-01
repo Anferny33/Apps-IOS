@@ -25,21 +25,21 @@ export const SOLVE = {
     schirm: solve('flug', 'Brückensegler', 'frei', 0, 'wind'), mond: solve('tipp', 'Pfeilerhüpfer', 'bogen', 210, 'staub'), werfer: solve('tipp', 'Raketensprung', 'bogen', 150, 'knall'),
     kugel: solve('tipp', 'Lückenfüller', 'gleiten', 0, 'schnee'), glut: solve('halt', 'Lavabrücke', 'gleiten', 0, 'glut'), griff: solve('tipp', 'Bandagen-Schwung', 'schwung', 120, 'binde'),
     duese: solve('flug', 'Düsenbrücke', 'frei', 0, 'rauch'), feder: solve('tipp', 'Pfeiler-Salto', 'bogen', 170, 'feder', { spin: 1 }), bahn: solve('halt', 'Nordlicht-Brücke', 'gleiten', 0, 'licht'),
-    glocke: solve('tipp', 'Steine-Läuten', 'huepf', 46, 'steine'), flug: solve('wisch', 'Brückentaucher', 'tauchen', 190, 'federn', { dirs: ['down', 'right', 'down'] }),
+    glocke: solve('tipp', 'Steine-Läuten', 'huepf', 46, 'steine'), flug: solve('wisch', 'Brückentaucher', 'tauchen', 190, 'federn', { dirs: ['down', 'right', 'down'] }), werk: solve('halt', 'Federsprung', 'bogen', 110, 'steine'),
   },
   tor: {
     rakete: solve('halt', 'Rammbock', 'gleiten', 0, 'rauch', { gate: 'spreng' }), eis: solve('mal', 'Eisrampe', 'frei', 0, 'eis', { gate: 'drueber' }), bruell: solve('tipp', 'Torbrüller', 'gleiten', 0, 'welle', { gate: 'um' }),
     schirm: solve('flug', 'Burgsegler', 'frei', 0, 'wind', { gate: 'drueber' }), mond: solve('tipp', 'Zinnenspringer', 'bogen', 190, 'staub', { gate: 'drueber' }), werfer: solve('tipp', 'Torsprenger', 'gleiten', 0, 'schuss', { gate: 'spreng' }),
     kugel: solve('tipp', 'Schneewalze', 'gleiten', 0, 'schnee', { gate: 'spreng' }), glut: solve('halt', 'Torschmelzer', 'gleiten', 0, 'glut', { gate: 'schmelz' }), griff: solve('tipp', 'Türöffner', 'gleiten', 0, 'binde', { gate: 'auf' }),
     duese: solve('flug', 'Turmflieger', 'frei', 0, 'rauch', { gate: 'drueber' }), feder: solve('tipp', 'Burg-Salto', 'bogen', 160, 'feder', { gate: 'drueber', spin: 1 }), bahn: solve('halt', 'Lichtschlüssel', 'gleiten', 0, 'licht', { gate: 'auf' }),
-    glocke: solve('tipp', 'Burgglocke', 'huepf', 40, 'klang', { gate: 'auf' }), flug: solve('wisch', 'Turmlooping', 'bogen', 150, 'federn', { gate: 'drueber', spin: 1, dirs: ['up', 'right', 'up'] }),
+    glocke: solve('tipp', 'Burgglocke', 'huepf', 40, 'klang', { gate: 'auf' }), flug: solve('wisch', 'Turmlooping', 'bogen', 150, 'federn', { gate: 'drueber', spin: 1, dirs: ['up', 'right', 'up'] }), werk: solve('halt', 'Tornuss geknackt', 'gleiten', 0, 'schuss', { gate: 'spreng' }),
   },
   riese: {
     rakete: solve('halt', 'Fußkitzler', 'gleiten', 0, 'rauch'), eis: solve('mal', 'Bauchrutsche', 'frei', 0, 'eis'), bruell: solve('tipp', 'Brüll-Duett', 'huepf', 50, 'welle'),
     schirm: solve('flug', 'Schnarchsegler', 'frei', 0, 'wind'), mond: solve('tipp', 'Bauchtrampolin', 'bogen', 220, 'staub'), werfer: solve('tipp', 'Feuerwerk-Wecker', 'huepf', 70, 'knall'),
     kugel: solve('tipp', 'Riesenmassage', 'huepf', 40, 'schnee'), glut: solve('halt', 'Fußwärmer', 'gleiten', 0, 'glut'), griff: solve('tipp', 'Bartschaukel', 'bogen', 120, 'binde'),
     duese: solve('flug', 'Nasenflieger', 'frei', 0, 'rauch'), feder: solve('tipp', 'Bauch-Salto', 'bogen', 180, 'feder', { spin: 1 }), bahn: solve('halt', 'Nordlicht-Decke', 'gleiten', 0, 'licht'),
-    glocke: solve('tipp', 'Riesenwecker', 'huepf', 50, 'klang'), flug: solve('wisch', 'Riesenkunstflug', 'bogen', 190, 'federn', { spin: 1, dirs: ['up', 'left', 'right'] }),
+    glocke: solve('tipp', 'Riesenwecker', 'huepf', 50, 'klang'), flug: solve('wisch', 'Riesenkunstflug', 'bogen', 190, 'federn', { spin: 1, dirs: ['up', 'left', 'right'] }), werk: solve('halt', 'Spieluhr-Wecker', 'huepf', 60, 'klang'),
   },
 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => t * t * (3 - 2 * t), TAU = Math.PI * 2;

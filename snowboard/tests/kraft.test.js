@@ -4,7 +4,7 @@ import { Game, POWERS, railAt } from '../js/game.js';
 import { MAPS } from '../js/maps.js';
 import { HEROES } from '../js/progress.js';
 
-const DT = 1 / 120, NEW = ['kugel', 'glut', 'griff', 'duese', 'feder', 'bahn', 'glocke'];
+const DT = 1 / 120, NEW = ['werk', 'kugel', 'glut', 'griff', 'duese', 'feder', 'bahn', 'glocke'];
 /** Fährt ohne einen einzigen Sprung und zündet die Kraft, sobald sie bereit ist; hold: Finger bleibt währenddessen liegen. */
 function use(power, { map = 'berg', seed = 1, hold = false, from = 8 } = {}) {
   const g = new Game({ seed, map, power, gang: false }), log = []; let low = 1e9, high = 0;

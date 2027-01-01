@@ -40,7 +40,7 @@ export const KICK = { min: 640, max: 780, slope: 0.42 };
 const FREE_LAND = 1.1;
 
 /** Die geheimen Kräfte nutzen die Paradestrecke, die am besten zu ihnen passt. */
-const SHOW_LIKE = { kugel: 'rakete', glut: 'werfer', griff: 'schirm', duese: 'schirm', feder: 'mond', bahn: 'schirm', glocke: 'werfer', flug: 'schirm' };
+const SHOW_LIKE = { kugel: 'rakete', glut: 'werfer', griff: 'schirm', duese: 'schirm', feder: 'mond', bahn: 'schirm', glocke: 'werfer', flug: 'schirm', werk: 'rakete' };
 const GANG_RUN = { gang: 11000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500, balloon: 7400, pizza: 10400, portal: 6200, whale: 3600 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
 const FOE_GAP = [24000, 14000]; // so viel gewöhnliche Strecke liegt mindestens zwischen zwei Überraschungen, plus Zufall: rund 35 bis 60 Sekunden
 const FOE_LIST = { gang: 'gangs', raupe: 'raupen', storm: 'storms', swing: 'swings', ufo: 'ufos', balloon: 'balloons', pizza: 'pizzas', portal: 'portals', whale: 'whales' };

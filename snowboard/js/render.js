@@ -10,6 +10,7 @@ import { railAt } from './game.js';
 import { UFO } from './ufo.js';
 import { SURF } from './surf.js';
 import { FLUG } from './flug.js';
+import { WERK, wound } from './werk.js';
 import { toys, train, catBehind, dome } from './globus-bild.js';
 import { ortBack, ortFront, ortTasks, placeName } from './ort-bild.js';
 import { PORTAL } from './portal.js';
@@ -51,7 +52,7 @@ function softDot([inner, mid, outer]) {
 }
 
 /** Funken am Kraftort in den Farben der Superkraft. */
-const ORT_TONE = { rakete: ['#ff8a1f', '#ffe066', '#ffffff'], eis: ['#8df0ff', '#ffffff'], bruell: ['#58c94a', '#ffffff'], schirm: ['#ffd25a', '#ffffff'], mond: ['#b9a2ff', '#ffffff'], werfer: ['#ff6a1e', '#ffe066'], kugel: ['#ffffff', '#cfe6ff'], glut: ['#ff5a1e', '#ffd25a'], griff: ['#f1e3c0', '#c9ae78'], duese: ['#39e0c8', '#ffb14f'], feder: ['#ff8fd0', '#8df0ff', '#ffe066'], bahn: ['#5bf0b8', '#7f9cff', '#ffffff'], glocke: ['#ffe066', '#b5701a'], flug: ['#ffffff', '#ffe9b0', '#ffc43d'] };
+const ORT_TONE = { rakete: ['#ff8a1f', '#ffe066', '#ffffff'], eis: ['#8df0ff', '#ffffff'], bruell: ['#58c94a', '#ffffff'], schirm: ['#ffd25a', '#ffffff'], mond: ['#b9a2ff', '#ffffff'], werfer: ['#ff6a1e', '#ffe066'], kugel: ['#ffffff', '#cfe6ff'], glut: ['#ff5a1e', '#ffd25a'], griff: ['#f1e3c0', '#c9ae78'], duese: ['#39e0c8', '#ffb14f'], feder: ['#ff8fd0', '#8df0ff', '#ffe066'], bahn: ['#5bf0b8', '#7f9cff', '#ffffff'], glocke: ['#ffe066', '#b5701a'], flug: ['#ffffff', '#ffe9b0', '#ffc43d'], werk: ['#ffd25a', '#ff5a4a', '#ffffff'] };
 
 export class Renderer {
   constructor(canvas, map) {
@@ -136,6 +137,7 @@ export class Renderer {
     if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); say(e.saucer ? 'Du fliegst das Ufo!' : 'Tippen, tippen!', 'Jeder Tipp bringt dich höher', '#8df0ff'); }
     if (e.type === 'stomp') { this.puff(e.x, e.y, 30, 330); this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 70 + 200, -120 - Math.random() * 220, 0.7, 2 + Math.random() * 3, i % 2 ? '#ffe9a8' : '#b9a6ff', 500); }
     if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
+    if (e.type === 'werkLos') { this.shake = Math.max(this.shake, e.good ? 0.35 : 0.15); this.puff(e.x, e.y, e.good ? 24 : 12, 320); if (e.good) { this.turbo = 1; this.booms.push({ x: e.x - 20, y: e.y - 24, age: 0.15 }); this.pops.push({ x: e.x + 60, y: e.y - 60, text: `Volle Feder! +${e.coins}`, color: '#ffe066', age: 0 }); } else if (e.slip) this.pops.push({ x: e.x + 40, y: e.y - 60, text: 'Überdreht!', color: '#ffd9d9', age: 0 }); }
     if (e.type === 'teufel') { say('Schachtelteufel!', 'Flieg durch das Glockenspiel', '#ffe066'); this.shake = 0.35; this.turbo = 1; for (let i = 0; i < 30; i++) this.add(e.x, e.y - 60, (Math.random() - 0.3) * 420, -200 - Math.random() * 560, 0.8 + Math.random() * 0.5, 4 + Math.random() * 4, ['#ff5a5a', '#ffe066', '#5aa8ff', '#7dff8a'][i % 4], 500); }
     if (e.type === 'rampe') { say('Durch die Ringe!', 'Mit Trick zählt es doppelt', '#ff9db4'); this.puff(e.x, e.y, 18, 240); }
     if (e.type === 'glocke') { for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; this.add(e.x, e.y, Math.cos(a) * 170 + game.rider.vx * 0.6, Math.sin(a) * 170, 0.5, 3, i % 2 ? '#ffe066' : '#ffffff', 60); } }
@@ -328,6 +330,7 @@ export class Renderer {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (Math.min(...pal.tint) < 254) { c.globalCompositeOperation = 'multiply'; c.fillStyle = rgb(pal.tint); c.fillRect(0, 0, this.w, this.h); c.globalCompositeOperation = 'source-over'; }
     if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
+    if (game.active?.kind === 'werk' && game.active.wind != null && !game.over) { c.setTransform(world); this.winder(game); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
     if (game.ort?.here) { c.setTransform(world); ortTasks(this, game); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
     this.heat(game); this.streaks(game, dt);
     if (!inside && !game.above) { this.snowfall(dt, r, mode, game.toys?.floating); if (this.look.dome) dome(this, game); }
@@ -402,6 +405,7 @@ export class Renderer {
     if (game.surfer?.here) wantH = Math.max(wantH, 620); if (game.wal?.here && game.wal.here.x - r.x < 1000) wantH = Math.max(wantH, 640); if (game.portal?.here && game.portal.here.x - r.x < 1000) wantH = Math.max(wantH, 520); if (game.pizza?.ammo) wantH = Math.max(wantH, 600);
     if (game.active?.kind === 'flug') wantH = clamp(wantH, 600, 820);
     const ort = game.ort && !game.hidden && mode !== 'menu' && (game.ort.here?.show ?? game.world.shows.find(s => s.ort && r.x > s.x0 - 800 && r.x < s.x1 && !s.over)); if (ort) wantH = ort.ort === 'tor' && (game.ort.here?.u > 1280 || (!game.ort.here && r.x > ort.x0 + 1300)) ? 740 : ort.ort === 'riese' ? 690 : 610;
+    if (game.active?.dash) wantH = Math.max(wantH, 600);
     if (game.drawing) wantH = Math.max(wantH, 680); // Platz zum Zeichnen
     if (saucer?.lead < 900) wantH = Math.max(wantH, 500, Math.min(660, (UFO.lead + 130) / (0.8 * this.w / this.h)));
     if (r.soar) wantH = Math.max(wantH, 560 + 300 * Math.min(1, r.airTime / 1.6));
@@ -1116,8 +1120,9 @@ export class Renderer {
     if (kind === 'bahn') { colors = ['#5dffc0', '#b48cff']; if (dt && Math.random() < 0.7) this.add(r.x - 20, r.y - 2, r.vx * 0.3, 20 + Math.random() * 90, 0.8, 2 + Math.random() * 3, Math.random() < 0.5 ? '#8dffd8' : '#c9a6ff', -20); }
     if (kind === 'flug') { colors = ['#ffe066', '#fff3c4']; const hot = game.active.heat ?? 0; if (dt && Math.random() < 0.25 + hot) this.add(r.x - 30 - Math.random() * 30, r.y - 40 + Math.random() * 30, r.vx * 0.35, 30 + Math.random() * 80, 1, 2 + Math.random() * 3, Math.random() < hot ? '#ff9a2e' : '#fff8e2', hot > 0.3 ? 420 : 60); }
     if (kind === 'feder') colors = ['#ff8fc7', '#ffe066'];
+    if (kind === 'werk') { colors = ['#ffd25a', '#ff5a4a']; if (dt && game.active.dash) { this.turbo = Math.max(this.turbo, 0.5); for (let i = 0; i < 2; i++) this.add(r.x - 24, r.y - 30 + Math.random() * 30, r.vx * 0.25, (Math.random() - 0.5) * 220, 0.45, 2 + Math.random() * 3, ['#ffe066', '#ff8a1f', '#ffffff'][(Math.random() * 3) | 0], 200); } }
     // Farbband bei Extratempo
-    if (dt) { this.ribbon.push((game.boost > 0 || r.mount === 'racer' || kind === 'rakete' || ['eis', 'mond', 'glut', 'duese', 'feder', 'bahn', 'flug'].includes(kind)) && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
+    if (dt) { this.ribbon.push((game.boost > 0 || r.mount === 'racer' || kind === 'rakete' || ['eis', 'mond', 'glut', 'duese', 'feder', 'bahn', 'flug'].includes(kind) || game.active?.dash) && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
     const c = this.c, rb = this.ribbon; c.lineCap = 'round';
     for (let i = 1; i < rb.length; i++) {
       const a = rb[i - 1], b = rb[i]; if (!a || !b) continue;
@@ -1173,6 +1178,14 @@ export class Renderer {
     const s = Math.min(1, (game.active.time - game.active.left) * 5, game.active.left * 4) * (1 + 0.16 * (this.toll / 0.4)); this.at(r.x + 4, r.y - 148, () => art.sprite(c, 'glocke', s), Math.sin(game.active.left * Math.PI / 0.8) * 0.5);
   }
 
+  /** Anzeige beim Aufziehen: ein Ring, der sich füllt, mit grünem Bereich zum Loslassen. */
+  winder(game) {
+    const c = this.c, r = game.rider, k = wound(game.active), from = -Math.PI * 0.75, span = Math.PI * 1.5, at = v => from + span * clamp(v / WERK.over, 0, 1), good = k >= WERK.green[0] && k <= WERK.green[1] + 0.02; c.save(); c.translate(r.x, r.y - 32); c.lineCap = 'butt';
+    for (const [a, b, col, lw] of [[0, WERK.over, '#3a2130', 19], [0, WERK.over, 'rgba(255,248,234,.85)', 12], [WERK.green[0], WERK.green[1], '#58d96a', 12], [WERK.green[1], WERK.over, '#ff6a5a', 12]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.arc(0, 0, 74, at(a), at(b)); c.stroke(); }
+    const q = at(k); c.rotate(q); c.fillStyle = good ? '#7dff8a' : '#ffd23f'; c.strokeStyle = '#3a2130'; c.lineWidth = 4; c.beginPath(); c.moveTo(60, 0); c.lineTo(94, -11); c.lineTo(94, 11); c.closePath(); c.fill(); c.stroke(); c.restore();
+    if (good) this.tag(r.x, r.y - 126, 'Loslassen!', '#7dff8a', 30);
+  }
+
   /** Schallwellen des Brüllers, sie laufen der Lawine entgegen. */
   roar(r, dt) {
     if (!this.waves.length) return;
@@ -1196,7 +1209,7 @@ export class Renderer {
     this.squash = Math.max(0, this.squash - dt * 3.2);
     this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
     const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', fly = r.mount === 'glider', big = ['yeti', 'snowmobile', 'racer'].includes(r.mount);
-    const name = r.state === 'roof' && game.host === game.ort ? game.ort.pose : big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host === game.surfer ? game.surfer.here?.flip > 0 ? 'grab' : 'surf' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : !crash && game.active?.kind === 'eis' && !r.mount ? 'cast' : !crash && game.active?.kind === 'flug' && !r.mount ? game.active.man?.id === 'sturz' ? 'super' : game.active.man?.id === 'looping' ? 'tuck' : 'wings' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    const name = r.state === 'roof' && game.host === game.ort ? game.ort.pose : big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host === game.surfer ? game.surfer.here?.flip > 0 ? 'grab' : 'surf' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : !crash && game.active?.dash ? 'super' : !crash && game.active?.kind === 'werk' && game.active.wind != null ? 'tuck' : !crash && game.active?.kind === 'eis' && !r.mount ? 'cast' : !crash && game.active?.kind === 'flug' && !r.mount ? game.active.man?.id === 'sturz' ? 'super' : game.active.man?.id === 'looping' ? 'tuck' : 'wings' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
     const stunt = r.stunt && !r.mount ? { id: r.stunt.id, phase: clamp(1 - r.stunt.left / r.stunt.time, 0, 1) } : null;
     // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
     const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};
@@ -1210,7 +1223,7 @@ export class Renderer {
     const world = c.getTransform();
     if (this.proud > 0) this.proud = r.state === 'crash' || r.state === 'dead' || stunt || flip || fly ? 0 : this.proud - dt;
     const cool = this.proud > 0 ? 1 - this.proud / 1.35 : 0;
-    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : cool && !big && name === 'ride' ? 'cool' : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, jet = game.active?.kind === 'duese' ? { t, full: game.holding } : null, launcher = (game.active?.kind === 'werfer' || this.tube > 0) && !crash ? this.recoil : null, figure = opts => art.rider(c, pose, { tail: (_, neck) => this.drawScarf(world, neck, r, dt, scarf), look, scarf, outfit, rocket, jet, launcher, wings: this.wing > 0.01 ? { open: this.wing, beat: Math.sin(this.beat) * (game.holding ? 1 : 0.28) } : null, back: this.aimBack, stunt, cool, ...opts });
+    const pose = this.puppet.update(stunt ? STUNT_POSE[stunt.id] : cool && !big && name === 'ride' ? 'cool' : name, dt, stunt ? {} : add), rocket = game.active?.kind === 'rakete' ? t : null, jet = game.active?.kind === 'duese' ? { t, full: game.holding } : null, launcher = (game.active?.kind === 'werfer' || this.tube > 0) && !crash ? this.recoil : null, figure = opts => art.rider(c, pose, { tail: (_, neck) => this.drawScarf(world, neck, r, dt, scarf), look, scarf, outfit, rocket, jet, launcher, wings: this.wing > 0.01 ? { open: this.wing, beat: Math.sin(this.beat) * (game.holding ? 1 : 0.28) } : null, key: this.key, back: this.aimBack, stunt, cool, ...opts });
     this.recoil = Math.max(0, this.recoil - dt * 5); this.tube = Math.max(0, (this.tube ?? 0) - dt);
     this.shells(game, dt);
     // Schatten am Boden zeigt, wo man landet
@@ -1219,6 +1232,7 @@ export class Renderer {
     if (r.invuln > 0 && !r.mount && !r.plunge && !r.loop && r.state !== 'roof' && !game.active && !(ground - r.y > 300) && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt); this.buddy(game, dt);
     const pivot = big ? 40 : 28; this.airbag(r, dt); this.coil(dt); this.helmet(dt);
+    this.key = (this.key ?? 0.5) + dt * (game.active?.dash ? -46 : game.active?.wind != null ? 7 + wound(game.active) * 5 : game.active?.ort && game.active.kind === 'werk' ? 12 : 0.5);
     this.wing = clamp((this.wing ?? 0) + (game.active?.kind === 'flug' && !crash ? dt * 5 : -dt * 3), 0, 1); this.beat = (this.beat ?? 0) + dt * (game.holding ? 15 : 4);
     this.chute = clamp(this.chute + ((game.active?.kind === 'schirm' || r.wing === 2) && (air || game.ort?.here) && !fly ? dt * 4 : -dt * 3.5), 0, 1);
     if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
@@ -1258,7 +1272,7 @@ export class Renderer {
         const p = clamp(man.t / man.time, 0, 1), s = p * p * (3 - 2 * p), turns = man.id === 'rolle' ? 1 : man.id === 'schraube' ? 2 : 0;
         if (turns) { const k = Math.cos(s * TAU * turns), orbit = man.id === 'schraube' ? 34 * Math.sin(p * Math.PI) : 0; c.translate(Math.cos(s * TAU * 2) * orbit * 0.4, Math.sin(s * TAU * 2) * orbit - 28); c.scale(1, Math.abs(k) < 0.14 ? 0.14 * (Math.sign(k) || 1) : k); c.translate(0, 28); }
       }
-      if (own === 'griff') this.bandages(game);
+      if (own === 'griff') this.bandages(game); if (own === 'werk' && game.active.wind != null) { const k = wound(game.active); c.translate((Math.random() - 0.5) * k * 2.4, (Math.random() - 0.5) * k * 2.4); }
       figure({ board });
     }
     c.restore(); c.globalAlpha = 1;

@@ -190,6 +190,8 @@ export class Sound {
       case 'cushion': this.sweep(420, 1500, 0.26, 0.3); this.tone('sine', 260 + 160 * e.weak, 420 + 220 * e.weak, 0.16, 0.12); break;
       case 'gliderEnd': this.sweep(1800, 300, 0.6, 0.4); this.tone('triangle', 660, 330, 0.25, 0.14); break;
       case 'shot': this.sweep(900, 260, 0.3, 0.55); this.tone('square', 190, 70, 0.14, 0.16); break;
+      case 'werkTick': { const f = 420 * 2 ** (e.n / 8); this.tone('square', f, f * 0.8, 0.035, 0.07); this.tone('triangle', f * 3, f * 2, 0.03, 0.05); break; }
+      case 'werkLos': if (e.good) [0, 7, 12].forEach((n, i) => { const f = 784 * 2 ** (n / 12); this.tone('triangle', f, f, 0.2, 0.17, i * 0.035); }); else if (e.slip) this.tone('sawtooth', 320, 70, 0.4, 0.14); break;
       case 'glocke': { const f = 523.25 * 2 ** (e.note / 12); this.tone('sine', f * 2, f * 2, 0.5, 0.2); this.tone('triangle', f * 4, f * 4, 0.28, 0.07); this.tone('sine', f * 5.4, f * 5.4, 0.16, 0.04); break; }
       case 'ring': [0, 7, 12].forEach((n, i) => { const f = 659 * 2 ** ((n + (e.n - 1) * 2 + (e.trick ? 5 : 0)) / 12); this.tone('triangle', f, f, 0.24, 0.17, i * 0.04); }); break;
       case 'glockenAlle': case 'ringAlle': [0, 4, 7, 12, 16].forEach((n, i) => { const f = 659 * 2 ** (n / 12); this.tone('triangle', f, f, 0.26, 0.17, i * 0.07); }); break;

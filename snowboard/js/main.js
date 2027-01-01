@@ -146,7 +146,7 @@ function picture(width, uw, uh, ox, oy, paint) {
 }
 const boardPicture = (id, width) => picture(width, 82, 10, 41, 9, c => sprite(c, `board-${id}`));
 const emblem = (power, width) => picture(width, 66, 66, 33, 33, c => sprite(c, `power-${power}`));
-const facePicture = h => picture(30, 30, 30, 14, 27, c => { if (h.outfit?.hat) c.scale(0.82, 0.82); head(c, h.look, h.outfit); });
+const facePicture = h => picture(30, 30, 30, 14, 27, c => { const tall = (h.outfit?.hat ?? (h.look === 'nuss-' ? 'hat-nussknacker' : null)) === 'hat-nussknacker'; if (tall) { c.translate(0, 1); c.scale(0.66, 0.66); } else if (h.outfit?.hat) c.scale(0.82, 0.82); head(c, h.look, h.outfit); });
 function heroPicture(h) { const cv = picture(150, 72, 80, 38, 78, c => rider(c, undefined, h)); cv.style.width = 'auto'; cv.style.height = ''; return cv; }
 
 function refresh() {
@@ -377,6 +377,7 @@ function updateHud(dt) {
   if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
   if (game.active?.kind === 'flug' && !game.over && game.active.time - game.active.left < 3.2) hint = 'Halten: steigen. Loslassen: gleiten. Wischen: Flugmanöver!';
+  if (game.active?.kind === 'werk' && !game.active.ort && !game.over && game.active.n < 2) hint = game.active.wind != null ? 'Im grünen Bereich loslassen!' : 'Halten: aufziehen. Loslassen: losschießen!';
   if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
   if (game.drawing && !game.over && game.active.time - game.active.left < 3) hint = 'Finger hoch und runter bewegen: So zeichnest du die Eisbahn';
   if (game.active?.kind === 'bahn' && game.rider.state === 'grind' && !game.over) hint = 'Abspringen, Trick machen, wieder landen!';
