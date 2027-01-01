@@ -64,7 +64,7 @@ let trek = null;
 const homeMap = () => trek?.home ?? view.map;
 function packTrek() {
   const g = game; if (ride || !g.portal?.soon || g.portal.ready || g.packing) return; g.packing = true;
-  const others = MAPS.filter(m => m.id !== view.map.id), to = others[Math.floor(Math.random() * others.length)];
+  const all = MAPS.filter(m => m.id !== view.map.id), lack = all.filter(m => !countOf(save, `portal-${m.id}`)), others = lack.length ? lack : all, to = others[Math.floor(Math.random() * others.length)];
   loadArt(to).then(swap => { if (g === game && !g.over) { g.trek = { to, swap }; g.portal.ready = to.id; } }).catch(() => {}); // ohne Netz bleibt das Portal einfach weg
 }
 function beam(e) {
@@ -243,11 +243,11 @@ let page = PAGES[0].id;
 const albumPicture = (art, width = 120) => picture(width, 50, 50, 25, 25, c => sprite(c, `al-${art}`));
 function renderAlbum() {
   const p = pageOf(page), have = foundOn(save, p), done = save.pages.includes(p.id);
-  $('albumCount').textContent = `${foundAll(save)} von ${STICKERS.length}`;
+  $('albumCount').textContent = `${foundAll(save)}/${STICKERS.length}`;
   $('albumTabs').replaceChildren(...PAGES.map(q => { const b = document.createElement('button'); b.textContent = q.name; b.setAttribute('aria-pressed', q === p); b.onclick = () => { page = q.id; sound.play({ type: 'ui' }); renderAlbum(); $('stickers').scrollLeft = 0; }; return b; }));
   const box = $('prize'), bar = document.createElement('div'), text = document.createElement('span'), small = document.createElement('small'), w = p.wear && wearOf(p.wear);
   bar.className = 'bar'; bar.style.setProperty('--p', `${have / p.items.length * 100}%`); box.classList.toggle('done', done);
-  text.textContent = w ? `${w.name} + ${p.coins} Münzen` : `${p.coins} Münzen`; small.textContent = done ? w ? 'Geschafft! Anziehen kannst du ihn unter Figuren.' : 'Geschafft!' : `${have} von ${p.items.length}: Volle Seite bringt`;
+  text.textContent = w ? `${w.name} + ${p.coins} Münzen` : `${p.coins} Münzen`; small.textContent = done ? w ? 'Geschafft! Anziehen geht unter Figuren.' : 'Geschafft!' : `${have} von ${p.items.length}: Volle Seite bringt`;
   box.replaceChildren(...(w ? [wearPicture(hero(), 'hat', w)] : [picture(70, 62, 50, 31, 25, c => { for (const [x, y] of [[-15, 8], [15, 8], [0, -8]]) { c.save(); c.translate(x, y); sprite(c, 'coin', 1.05); c.restore(); } })]), ...(done ? [text, small] : [small, text]), bar);
   const few = p.items.length < 7; $('stickers').classList.toggle('few', few); $('stickers').style.setProperty('--n', few ? p.items.length : Math.ceil(p.items.length / 2));
   $('stickers').replaceChildren(...p.items.map(s => {

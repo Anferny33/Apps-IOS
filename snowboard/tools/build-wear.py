@@ -1,6 +1,6 @@
 """Baut assets/wear.webp und js/wear-atlas.js: Kleidung und Köpfe ohne Mütze oder Brille.
 
-python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, k_hinten, k_hintenbar, k_cool, k_coolbar, hats, hats2, hats3, hats4, schal1, schal2, gogs, gogs2, jack, jack2 als .png
+python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, k_hinten, k_hintenbar, k_cool, k_coolbar, hats, hats2, hats3, hats4, hats5, schal1, schal2, gogs, gogs2, jack, jack2 als .png
 Köpfe: gleiches Raster wie die Vorlage (3 x 2 Zellen), Nullpunkt ist der Hals wie bei den Köpfen in build-art.py.
 Mützen: Nullpunkt ist die Mitte des vorderen Rands, `-back` liegt hinter dem Kopf. Brillen: Nullpunkt zwischen den Augen.
 Wie sie auf jedem Kopf sitzen, steht in FIT in js/wear.js.
@@ -80,6 +80,8 @@ for name, box, rim, gone in (
     ('hat-juwelen', (974, 630, 1426, 990), (1230, 908), [(1035, 1000), (1050, 968), (1062, 962), (1100, 943), (1200, 912), (1300, 888), (1395, 870), (1412, 872), (1430, 900), (1430, 1000)])):
     box, rim, gone = [v * 3 for v in box], [v * 3 for v in rim], [(x * 3, y * 3) for x, y in gone]
     add(name, cut(S4, gone), box, U, rim); add(name + '-back', S4, box, U, rim)
+
+add('hat-wal', cut(load('hats5'), [(x * 3, y * 3) for x, y in [(320, 560), (333, 508), (358, 476), (400, 449), (450, 416), (500, 393), (550, 380), (600, 372), (638, 371), (652, 380), (650, 398), (664, 404), (700, 400), (700, 560)]]), (345, 165, 2046, 1608), U, (1430, 1230))
 
 add('hat-pharao', cut(S3, [(1195, 2470), (1240, 2400), (1310, 2302), (1420, 2247), (1560, 2220), (1700, 2214), (1745, 2237), (1715, 2330), (1690, 2360), (1705, 2500), (1755, 2690), (1600, 2650), (1400, 2650), (1255, 2690), (1215, 2560)]), (728, 1768, 2070, 3165), U, (1480, 2300))
 add('hat-pharao-back', S3, (728, 1768, 2070, 3165), U, (1480, 2300))

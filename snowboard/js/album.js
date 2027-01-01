@@ -12,16 +12,17 @@ const maps = MAPS.map(m => m.id), on = id => `Map ${mapOf(id).name}`, each = (ki
 export const PAGES = [
   { id: 'gegner', name: 'Gegner', wear: 'hat-pirat', coins: 100, items: [...each('gang', GANG_NAMES, 'Triff die Gang dreimal'), { id: 'ufo', name: 'Ufo', how: 'Weich den Ringen vom Ufo aus', art: 'ufo' }, ...each('raupe', RAUPE_NAMES, 'Drück den Notausknopf')] },
   { id: 'abenteuer', name: 'Abenteuer', wear: 'hat-flieger', coins: 100, items: [...each('sturm', STURM_NAMES, 'Spring im richtigen Moment aus dem Wirbel'), ...each('gondel', 'Gondel-Akrobat', 'Schwing an allen drei Gondeln'), ...each('ballon', 'Ballon-Hüpfer', 'Hüpf über alle fünf Ballons')] },
+  { id: 'reisen', name: 'Reisen', wear: 'hat-wal', coins: 150, items: [{ id: 'surf', name: 'Lawinen-Surfer', how: 'Spring auf die Lawine, wenn sie ganz dicht ist', art: 'surf' }, { id: 'wal', name: 'Riesenwal', how: `Lass dich vom Wal verschlucken (${on('gipfel')})`, art: 'wal' }, ...maps.map(m => ({ id: `pizza-${m}`, name: `Pizza: ${mapOf(m).name}`, how: `Beliefere alle vier Hütten (${on(m)})`, art: `pizza-${m}` })), ...maps.map(m => ({ id: `portal-${m}`, name: `Portal: ${mapOf(m).name}`, how: `Spring auf einer anderen Map durch ein Portal zu: ${mapOf(m).name}`, art: `portal-${m}` }))] },
   { id: 'orte', name: 'Orte', wear: null, coins: 250, items: Object.entries(SECRETS).map(([m, s]) => ({ id: `ort-${m}`, name: s.name, how: `Finde den geheimen Ort (${on(m)})`, art: `ort-${m}` })) },
   { id: 'tricks', name: 'Tricks', wear: 'hat-champion', coins: 100, items: TRICKS.map(t => ({ id: `trick-${t.id}`, name: t.name, how: `${t.how} und landen`, trick: t })) },
-  { id: 'steine', name: 'Edelsteine', wear: 'hat-juwelen', coins: 100, items: GEMS.map((g, i) => ({ id: `gem-${i}`, name: g.name, how: `Sammle einen ${g.name} (${g.value} Münzen wert)`, art: `gem-${i}` })) },
+  { id: 'steine', name: 'Steine', wear: 'hat-juwelen', coins: 100, items: GEMS.map((g, i) => ({ id: `gem-${i}`, name: g.name, how: `Sammle einen ${g.name} (${g.value} Münzen wert)`, art: `gem-${i}` })) },
 ];
 export const STICKERS = PAGES.flatMap(p => p.items);
 export const stickerOf = id => STICKERS.find(s => s.id === id);
 export const pageOf = id => PAGES.find(p => p.id === id);
 
 /** Welcher Sticker zu einem Spielereignis gehört, sonst null. Tricks und Orte merkt sich der Spielstand an anderer Stelle. */
-export const stickerFor = (e, map) => ({ gangBust: `gang-${map}`, raupeBust: `raupe-${map}`, ufoDown: 'ufo', sturmOut: `sturm-${map}`, gondelDone: `gondel-${map}`, ballonDone: `ballon-${map}`, gem: `gem-${e.gem}` })[e.type] ?? null;
+export const stickerFor = (e, map) => ({ gangBust: `gang-${map}`, raupeBust: `raupe-${map}`, ufoDown: 'ufo', sturmOut: `sturm-${map}`, gondelDone: `gondel-${map}`, ballonDone: `ballon-${map}`, gem: `gem-${e.gem}`, surfDone: 'surf', walOut: 'wal', pizzaDone: e.fed === e.of ? `pizza-${map}` : null, portalIn: `portal-${e.to}` })[e.type] ?? null;
 
 /** Wie oft man einen Sticker schon hat. */
 export const countOf = (save, id) => id.startsWith('ort-') ? +save.secrets.includes(id.slice(4)) : id.startsWith('trick-') ? +save.landed.includes(id.slice(6)) : save.album[id] ?? 0;

@@ -19,6 +19,8 @@ test('Jedes Ereignis führt auf jeder Map zu einem vorhandenen Sticker', () => {
   const ids = STICKERS.map(s => s.id);
   for (const { id } of MAPS) for (const type of ['gangBust', 'raupeBust', 'ufoDown', 'sturmOut', 'gondelDone']) assert.ok(ids.includes(stickerFor({ type }, id)), `${type} ${id}`);
   GEMS.forEach((_, gem) => assert.ok(ids.includes(stickerFor({ type: 'gem', gem }, 'berg')))); assert.equal(stickerFor({ type: 'coin' }, 'berg'), null);
+  for (const { id } of MAPS) for (const e of [{ type: 'surfDone' }, { type: 'walOut' }, { type: 'pizzaDone', fed: 4, of: 4 }, { type: 'portalIn', to: id }]) assert.ok(ids.includes(stickerFor(e, id)), `${e.type} ${id}`);
+  assert.equal(stickerFor({ type: 'pizzaDone', fed: 3, of: 4 }, 'berg'), null, 'nur mit allen vier Hütten');
 });
 
 test('Sticker zählen hoch, nur der erste ist neu, Unbekanntes wird ignoriert', () => {

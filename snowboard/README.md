@@ -39,7 +39,7 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 
 ## Sammelalbum
 
-`js/album.js` kennt fünf Seiten mit 58 Stickern und ordnet Spielereignisse zu. Tricks und geheime Orte kommen aus `landed` und `secrets` im Spielstand, alles andere aus `album`. Volle Seiten zahlen einmalig Münzen und eine Mütze (`album: '<Seite>'` in `js/wear.js`). Die Bilder baut `tools/build-album.py` aus den fertigen Spielbildern.
+`js/album.js` kennt sechs Seiten mit 74 Stickern und ordnet Spielereignisse zu. Tricks und geheime Orte kommen aus `landed` und `secrets` im Spielstand, alles andere aus `album`. Volle Seiten zahlen einmalig Münzen und eine Mütze (`album: '<Seite>'` in `js/wear.js`). Die Bilder baut `tools/build-album.py` aus den fertigen Spielbildern.
 
 ## Geheime Figuren, Ballons, Tier-Taxi, Punkterausch
 
