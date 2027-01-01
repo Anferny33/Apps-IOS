@@ -171,3 +171,6 @@ body[data-screen=album] .toast { left: 50%; transform: translateX(-50%); max-wid
 @media (max-width: 720px) { #albumCount { font-size: 16px; } }
 .streak { position: absolute; right: calc(var(--r) + 68px); top: calc(var(--t) + 54px); display: flex; align-items: center; gap: 1px; font-size: 17px; line-height: 1; opacity: 0; transition: opacity .2s; } .streak.on { opacity: 1; } .streak b { color: rgba(58, 33, 48, .55); } .streak b.lit { color: var(--sun); text-shadow: 0 1px 0 var(--ink); } .streak span { display: none; } .streak.fever b { display: none; } .streak.fever span { display: block; text-shadow: none; padding: 3px 8px 4px; border: 2px solid var(--ink); border-radius: 9px; background: #ff9df0; color: var(--ink); font-size: 14px; font-weight: 900; animation: fever .6s ease-in-out infinite alternate; } @keyframes fever { to { transform: scale(1.1); } }
 .mystery .deck .body { filter: brightness(0); opacity: .32; } .mystery .deck > :not(.body) { visibility: hidden; }
+/* Entwickler-Modus: Schild im Startbild, Tippen schaltet ihn aus */
+#title { width: max-content; max-width: 100%; touch-action: manipulation; }
+.dev { margin-top: 8px; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 3px solid var(--ink); background: var(--sun); font-weight: 800; font-size: 16px; } .dev b { margin-left: 6px; } .dev[hidden] { display: none; }

@@ -1,6 +1,6 @@
 // Liefert das Spiel vollständig aus dem Cache, damit es ohne Netz läuft.
 // Eine geänderte VERSION lädt alle Dateien neu; nie werden zwei Versionen gemischt.
-const VERSION = 'c08be9f6aa89';
+const VERSION = '54917da1625a';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/art.js', 'js/atlas.js', 'js/audio.js', 'js/fullscreen.js', 'js/game.js', 'js/gems.js', 'js/album.js', 'assets/album.webp', 'js/album-atlas.js', 'js/schatz-atlas.js', 'assets/schatz.webp', 'js/gang.js', 'js/gang-atlas.js', 'js/raupe.js', 'js/sturm.js', 'js/gondel.js', 'js/ballon.js', 'js/taxi.js', 'js/figuren-atlas.js', 'assets/figuren.webp', 'assets/ballon-berg.webp', 'assets/ballon-vulkan.webp', 'assets/ballon-wueste.webp', 'assets/ballon-stadt.webp', 'assets/ballon-rummel.webp', 'js/ufo.js', 'js/wunder-atlas.js', 'js/raupe-atlas.js', 'js/main.js', 'js/maps.js', 'js/items.js', 'js/mounts-atlas.js', 'js/park-atlas.js', 'js/rummel-atlas.js', 'js/pace.js', 'js/pets.js', 'js/pose.js', 'js/progress.js', 'js/render.js', 'js/samples.js', 'js/tap.js', 'js/secrets.js', 'js/tricks.js', 'js/wear-atlas.js', 'js/wear.js', 'js/world.js',

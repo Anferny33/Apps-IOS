@@ -24,9 +24,12 @@ const num = n => Math.floor(n).toLocaleString('de-DE');
 
 CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, w, h) { this.rect(x, y, w, h); };
 
-// Testmodus, nur über die Adresse mit `?test`: alles freigeschaltet, mit eigenem Spielstand. Der echte bleibt unberührt.
-const test = query.has('test');
-let save = test ? unlockAll(loadSave(storage, TEST_KEY)) : loadSave(storage);
+// Entwickler-Modus: fünfmal auf den Titel tippen (oder Adresse mit `?test`). Alles freigeschaltet, mit eigenem Spielstand. Der echte bleibt unberührt.
+const DEV_ON = 'pulverjagd.entwickler';
+let test = query.has('test');
+try { test ||= storage.getItem(DEV_ON) === '1'; } catch { /* Speicher gesperrt */ }
+const profile = on => on ? unlockAll(loadSave(storage, TEST_KEY)) : loadSave(storage);
+let save = profile(test), other = null; // other: der gerade nicht benutzte Spielstand
 let game, screen = 'menu', last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
 // Kommen die Bilder der gewählten Map nicht, fährt man auf einer anderen; die Wahl in `save.map` bleibt gespeichert.
@@ -132,6 +135,7 @@ const facePicture = h => picture(30, 30, 30, 14, 27, c => { if (h.outfit?.hat) c
 function heroPicture(h) { const cv = picture(150, 72, 80, 38, 78, c => rider(c, undefined, h)); cv.style.width = 'auto'; cv.style.height = ''; return cv; }
 
 function refresh() {
+  $('dev').hidden = !test;
   const b = board();
   $('best').textContent = save.best ? `Rekord ${num(save.best)}` : 'Fahr der Lawine davon.';
   $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero())); $('place').style.backgroundImage = `url(assets/map-${shownMap()}.webp)`;
@@ -383,6 +387,18 @@ function start() { sound.unlock(); sound.play({ type: 'ui' }); newGame(); settle
 function pause() { if (screen === 'run' && !game.over) { show('pause'); refresh(); store(); } }
 function toMenu() { if (updated) return location.reload(); const back = view.map === PARK; ride = null; newGame(); refresh(); show('menu'); if (back) travel(); else retry(); }
 
+/** Wechselt zwischen echtem Spielstand und Entwickler-Modus. */
+function developer() {
+  store(); const next = other ?? profile(!test), { muted, music } = save;
+  other = save; test = !test; save = { ...next, muted, music }; missing = false; store();
+  try { storage.setItem(DEV_ON, test ? '1' : '0'); } catch { /* gilt dann nur bis zum Schließen */ }
+  ride = null; newGame(); refresh(); travel(); sound.play({ type: test ? 'win' : 'ui' });
+  toast(test ? 'Entwickler-Modus: Alles ist freigeschaltet!' : 'Entwickler-Modus aus, dein Spielstand ist wieder da.');
+  clearTimeout(developer.timer); developer.timer = setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 3000);
+}
+let taps = [];
+$('title').onclick = () => { const now = performance.now(); taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; sound.unlock(); developer(); } };
+$('dev').onclick = () => { sound.unlock(); developer(); };
 $('start').onclick = () => { ride = null; start(); }; $('again').onclick = start;
 $('toFree').onclick = () => { sound.play({ type: 'ui' }); $('freeBest').textContent = save.bestFree ? `Rekord ${num(save.bestFree)}` : 'Hol den ersten Rekord'; fetchPark().catch(() => {}); show('free'); };
 // Der Snowpark lädt, sobald man die Auswahl öffnet; der Lauf beginnt, wenn seine Bilder da sind
