@@ -187,7 +187,8 @@ test('Tricks kaufen; sie bleiben gespeichert, Unbekanntes fliegt raus', () => {
   const t = TRICKS[0]; let s = { ...loadSave(mem()), coins: t.price + 7 }; const m = mem();
   s = buyTrick(s, t.id); assert.deepEqual([s.coins, s.tricks], [7, [t.id]]); assert.equal(buyTrick(s, t.id), s); assert.equal(buyTrick(s, TRICKS[1].id), s);
   writeSave(m, { ...s, tricks: [t.id, 'quatsch'], landed: [t.id, 5] }); assert.deepEqual([loadSave(m).tricks, loadSave(m).landed], [[t.id], [t.id]]);
-  assert.deepEqual(unlockAll(s).tricks.length, TRICKS.length); assert.equal(new Set(TRICKS.map(x => x.dir)).size, TRICKS.length);
+  assert.deepEqual(unlockAll(s).tricks.length, TRICKS.length); assert.equal(new Set(TRICKS.map(x => `${x.dir}${x.twice ? 2 : 1}`)).size, TRICKS.length);
+  const big = TRICKS.find(x => x.twice === t.id), rich = { ...loadSave(mem()), coins: 5000 }; assert.equal(buyTrick(rich, big.id), rich, 'erst der einfache Trick'); assert.ok(buyTrick(buyTrick(rich, t.id), big.id).tricks.includes(big.id)); for (const x of TRICKS) if (x.twice) { const one = TRICKS.find(y => y.id === x.twice); assert.ok(one.dir === x.dir && x.points > one.points && x.price > one.price); }
 });
 
 test('Geheime Orte: beim ersten Mal ein Kleidungsstück, das man nicht kaufen kann', () => {

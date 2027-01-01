@@ -669,7 +669,7 @@ const ALL = TRICKS.map(t => t.id), railWorld = { rails: [{ x0: 400, y0: 400 * 0.
 const onRail = tricks => { const g = make(railWorld); g.tricks = tricks; g.rider.x = 380; g.rider.y = 380 * 0.32 - 90; g.rider.vx = 500; g.rider.state = 'air'; g.rider.vy = 100; run(g, 2, x => x.rider.state === 'grind'); assert.equal(g.rider.state, 'grind'); return g; };
 
 test('Wischen in der Luft: gekaufter Trick bringt nach der Landung Boost, Münzen und Punkte', () => {
-  for (const t of TRICKS.filter(x => x.dir !== 'rail')) {
+  for (const t of TRICKS.filter(x => x.dir !== 'rail' && !x.twice)) {
     const g = make(); g.tricks = ALL; run(g, 1); launch(g, -500); const coins = g.stats.coins, points = g.trickPoints;
     assert.ok(g.stunt(t.dir), t.id); assert.ok(!g.stunt(t.dir), 'nicht zwei zugleich');
     let ev = run(g, t.time + 0.05); assert.equal(g.stats.coins, coins, 'noch nicht gelandet');
@@ -1048,4 +1048,24 @@ test('Der Läufer dreht viel träger als das Board, schafft den Salto im weiten 
   const spin = (mount, vy) => { const g = new Game({ seed: 1 }), r = g.rider; for (let i = 0; i < 60; i++) g.step(1 / 120); Object.assign(r, { mount, state: 'air', y: r.y - 60, vy, jumped: true, airTime: 0 }); g.armed = true; g.holding = true; g.holdTime = 1; let t = 0; while (r.rot < Math.PI * 2 - 1.3 && r.state === 'air' && t < 4) { g.step(1 / 120); t += 1 / 120; } return { t, ok: r.rot >= Math.PI * 2 - 1.3 }; };
   const board = spin(null, -1400), yeti = spin('yeti', -1400);
   assert.ok(board.ok && yeti.ok); assert.ok(yeti.t > board.t * 1.7, `${yeti.t} gegen ${board.t}`); assert.ok(yeti.t < 1.8);
+});
+
+test('Zweimal in dieselbe Richtung gewischt: aus dem Trick wird der große', () => {
+  for (const t of TRICKS.filter(x => x.twice && x.dir !== 'rail')) {
+    const g = make(); g.tricks = ALL; run(g, 1); launch(g, -1000); const coins = g.stats.coins;
+    assert.ok(g.stunt(t.dir, true)); assert.equal(g.rider.stunt.id, t.twice); run(g, 0.2); assert.equal(g.stunt(t.dir), false, 'derselbe lange Wisch zählt nicht doppelt'); assert.ok(g.stunt(t.dir, true)); assert.equal(g.rider.stunt.id, t.id);
+    const ev = run(g, 5, x => x.rider.state === 'ground'); assert.ok(!has(ev, 'crash') && has(ev, 'stunt'), t.id); assert.equal(g.stats.coins, coins + t.coins, 'nur der große zählt'); assert.equal(g.stats.stunts, 1);
+  }
+});
+
+test('Doppelt gewischt ohne den großen Trick, zu spät oder zu niedrig: alles wie bisher', () => {
+  const f = (tricks, vy) => { const g = make(); g.tricks = tricks; run(g, 1); launch(g, vy); return g; };
+  let g = f(ALL.filter(id => !TRICKS.find(t => t.id === id).twice), -1000); g.stunt('left', true); run(g, 0.2); g.stunt('left', true); assert.equal(g.rider.stunt.id, 'wirbel'); assert.equal(g.rider.next, 'left');
+  g = f(ALL, -1000); g.stunt('left', true); run(g, 0.55); g.stunt('left', true); assert.equal(g.rider.stunt.id, 'wirbel');
+  g = f(ALL, -330); g.stunt('down', true); run(g, 0.15); assert.ok(g.stunt('down', true)); assert.equal(g.rider.stunt.id, 'grab', 'zu niedrig für den Meteor'); assert.ok(!has(run(g, 3, x => x.rider.state === 'ground'), 'crash'));
+});
+
+test('Handstand auf der Schiene', () => {
+  const g = onRail(ALL); g.press(); run(g, 0.05); assert.ok(g.stunt('left')); g.release(); run(g, 0.15); g.press(); run(g, 0.03); assert.ok(g.stunt('right')); assert.equal(g.rider.stunt.id, 'handstand'); g.release();
+  const ev = run(g, 1); assert.ok(has(ev, 'stunt') && g.rider.state === 'grind');
 });

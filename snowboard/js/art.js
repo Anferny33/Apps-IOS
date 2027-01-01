@@ -231,6 +231,43 @@ function flare(c, p1, front) {
   c.restore();
 }
 
+/** Meteor: glühende Kugel mit Schweif, der nach hinten oben zieht. */
+function comet(c, p1, front, power) {
+  if (power <= 0.01) return;
+  c.save(); c.translate(0, -30);
+  if (!front) {
+    c.save(); c.rotate(0.45); c.lineCap = 'round';
+    for (const [col, len, w, n] of [['#d8301a', 158, 50, 0], ['#ff8a1f', 122, 38, 2], ['#ffe26a', 84, 25, 4]]) for (const [dy, k] of [[-0.55, 0.72], [0.55, 0.66], [0, 1]]) { // drei Flammenzungen je Farbe
+      const L = len * k * power * (1 + Math.sin(p1 * 46 + n + dy * 3) * 0.09), W = w * power * (dy ? 0.6 : 1), y = dy * w * 0.8; c.fillStyle = col;
+      c.beginPath(); c.moveTo(14, y - W); c.bezierCurveTo(-L * 0.35, y - W * 1.05, -L * 0.55, y - W * 0.2, -L, y * 0.7 + Math.sin(p1 * 38 + n + dy) * 9); c.bezierCurveTo(-L * 0.5, y + W * 0.45, -L * 0.3, y + W * 1.05, 14, y + W); c.fill();
+    }
+    c.restore();
+    const g = c.createRadialGradient(0, 0, 10, 0, 0, 70); g.addColorStop(0, `rgba(255,244,190,${0.95 * power})`); g.addColorStop(0.6, `rgba(255,150,40,${0.7 * power})`); g.addColorStop(1, 'rgba(255,90,20,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 70, 0, TAU); c.fill();
+  } else { c.lineCap = 'round'; for (let i = 0; i < 3; i++) { const a = p1 * 22 + i * TAU / 3; c.strokeStyle = `rgba(255,240,170,${0.85 * power})`; c.lineWidth = 5; c.beginPath(); c.arc(0, 0, 41, a, a + 1.1); c.stroke(); } }
+  c.restore();
+}
+
+/** 1080: drei eisblaue Ringe auf verschiedener Höhe. */
+function rings3(c, turns, front, power) {
+  if (power <= 0.01) return; c.lineCap = 'round';
+  for (const [y, rx, off] of [[0, 62, 0], [-30, 74, 2.1], [-58, 56, 4.2]]) for (const [col, lw] of [['#2f8fe6', 9], ['#8df0ff', 5.4], ['#ffffff', 2.2]]) for (let i = 0; i < 16; i++) {
+    const a = turns * TAU * 1.15 + off - i * 0.19, b = a - 0.22; if ((Math.sin(a) > 0) !== front) continue; const f = 1 - i / 16;
+    c.globalAlpha = power * f; c.strokeStyle = col; c.lineWidth = lw * f + 0.5; c.beginPath(); c.moveTo(Math.cos(a) * rx, y + Math.sin(a) * rx * 0.27); c.lineTo(Math.cos(b) * rx, y + Math.sin(b) * rx * 0.27); c.stroke();
+  }
+  c.globalAlpha = 1;
+}
+
+/** Phönix: schlagende Feuerflügel und Schweiffedern hinter der Figur. */
+function phoenix(c, p1, power) {
+  if (power <= 0.01) return;
+  c.save(); c.translate(0, -36);
+  const g = c.createRadialGradient(0, 0, 8, 0, 0, 130); g.addColorStop(0, `rgba(255,232,140,${0.8 * power})`); g.addColorStop(0.5, `rgba(255,130,30,${0.35 * power})`); g.addColorStop(1, 'rgba(255,80,20,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 130, 0, TAU); c.fill();
+  const flap = Math.sin(p1 * TAU * 2.5) * 0.42, feather = (a, len, w, k) => { c.save(); c.rotate(a); for (const [col, s] of [['#c8280f', 1], ['#ff7a1c', 0.78], ['#ffd94f', 0.5], ['#fff6cf', 0.24]]) { c.fillStyle = col; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(len * 0.45 * s, -w * s, len * s * k, -w * 0.15); c.quadraticCurveTo(len * 0.5 * s, w * s, 0, 0); c.fill(); } c.restore(); };
+  for (const side of [-1, 1]) { c.save(); c.scale(side, 1); c.translate(6, 4); for (let i = 6; i >= 0; i--) feather(0.62 - i * 0.24 - flap * (0.5 + i * 0.09), (62 + i * 12 - (i === 6 ? 16 : 0)) * power, 11 + i * 0.8, 1 + Math.sin(p1 * 50 + i * 2) * 0.05); c.restore(); }
+  for (let i = -1; i <= 1; i++) { c.save(); c.translate(-6, 30); feather(Math.PI * 0.72 + i * 0.26 + Math.sin(p1 * 18 + i) * 0.08, 74 * power, 9, 1); c.restore(); }
+  c.restore();
+}
+
 /** Feuer-Tornado: Flammenbänder, die sich nach oben weiten; die hintere Hälfte liegt hinter der Figur. */
 function tornado(c, turns, front, power) {
   if (power <= 0.01) return;
@@ -255,16 +292,24 @@ function tornado(c, turns, front, power) {
  * scarf: Kennung des Schals; tail(c, hals): malt das lose Ende, es liegt hinter der Figur.
  */
 export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, outfit = {}, rocket = null, launcher = null, back: rear = false, stunt = null, cool = 0, tail: loose = null } = {}) {
-  const p1 = stunt ? stunt.phase : 0, storm = stunt?.id === 'wirbel', turns = p1 * p1 * (3 - 2 * p1) * 3, w = storm ? whirl(p1 >= 1 ? 1 : turns % 1) : stunt && ['dreher', 'schiene'].includes(stunt.id) ? whirl(p1) : null, blaze = Math.sin(p1 * Math.PI) ** 0.5;
+  const p1 = stunt ? stunt.phase : 0, storm = stunt?.id === 'wirbel', id = stunt?.id, spin3 = id === 'kreisel', glow = stunt ? Math.min(1, p1 * 7, (1 - p1) * 5) : 0, turns = p1 * p1 * (3 - 2 * p1) * 3, w = storm || spin3 ? whirl(p1 >= 1 ? 1 : turns % 1) : stunt && ['dreher', 'schiene'].includes(stunt.id) ? whirl(p1) : null, blaze = Math.sin(p1 * Math.PI) ** 0.5;
   // Beim Drehen verkürzen sich Board, Arme und Beine, Rumpf und Kopf bleiben rund und zeigen den Rücken
   const turned = (k, f) => { if (!w) return f(); c.save(); c.scale(k, 1); f(); c.restore(); }, limbs = f => turned(w && Math.sign(w.flat) * Math.max(0.56, Math.abs(w.flat)), f), body = f => { if (!w) return f(); c.save(); c.scale(w.face * w.wide, 1); f(); c.restore(); };
   c.save(); const grab = stunt?.id === 'grab'; if (grab) { const k = Math.sin(p1 * Math.PI) ** 0.6; flare(c, p1, false); c.translate(0, -30); c.rotate(-0.62 * k); c.scale(1 + 0.24 * k, 1 + 0.24 * k); c.translate(0, 30); }
-  if (storm) { const s = 1 + 0.22 * blaze; c.translate(0, -34); c.rotate(0.42 * Math.sin(p1 * TAU)); c.scale(s, s); c.translate(0, 34); tornado(c, turns, false, blaze); } else if (w) { c.rotate(-0.12 * Math.sin(p1 * Math.PI)); swoosh(c, w.angle, false, Math.sin(p1 * Math.PI)); }
+  
+  if (id === 'meteor') { comet(c, p1, false, glow); c.translate(0, -30); c.rotate(-TAU * 3 * p1 * p1 * (3 - 2 * p1)); c.scale(1.08, 1.08); c.translate(0, 30); }
+  if (id === 'phoenix') { const s = 1 + 0.2 * glow; c.translate(0, -12 * glow); c.rotate(-0.2 * Math.sin(p1 * TAU)); c.scale(s, s); phoenix(c, p1, glow); }
+  if (spin3) { const s = 1 + 0.16 * glow; c.scale(s, s); c.rotate(0.16 * Math.sin(p1 * TAU)); rings3(c, turns, false, glow); } else if (storm) { const s = 1 + 0.22 * blaze; c.translate(0, -34); c.rotate(0.42 * Math.sin(p1 * TAU)); c.scale(s, s); c.translate(0, 34); tornado(c, turns, false, blaze); } else if (w) { c.rotate(-0.12 * Math.sin(p1 * Math.PI)); swoosh(c, w.angle, false, Math.sin(p1 * Math.PI)); }
   if (board) turned(w?.flat, () => {
     c.save();
+    if (id === 'jongleur') { // das Board fliegt hoch über den Kopf und dreht sich dabei
+      const h = Math.sin(p1 * Math.PI), s = 1 + 0.35 * h; c.translate(0, -118 * h); c.rotate(-TAU * 2 * p1);
+      if (h > 0.25) { c.lineCap = 'round'; for (let i = 0; i < 2; i++) for (let j = 0; j < 7; j++) { const a = i * Math.PI + j * 0.16 + 0.1; c.strokeStyle = `rgba(141,240,255,${0.8 * (1 - j / 7)})`; c.lineWidth = 6 * (1 - j / 8); c.beginPath(); c.arc(0, 0, 50 * s, a, a + 0.18); c.stroke(); } } c.scale(s, s);
+    }
     if (stunt?.id === 'superman') { const k = Math.sin(Math.min(1, p1 * 3, (1 - p1) * 4) * Math.PI / 2); c.translate(20 * k, -14 * k); c.rotate(-0.16 * k); }
     sprite(c, `board-${board}`); c.restore();
   });
+  if (id === 'handstand') { const k = Math.min(1, p1 * 4.5, (1 - p1) * 4.5), q = k * k * (3 - 2 * k); c.translate(0, -38); c.rotate(-Math.PI * q + Math.sin(p1 * 26) * 0.07 * q); c.translate(0, 34); }
   const deck = board ? -3.4 : 0, hx = p.hx, hy = p.hy + deck, back = seated ? 1 : -1, bend = seated ? -1 : 1;
   const coat = outfit.jacket ? `${outfit.jacket}-` : look, T = cut(coat + 'torso'), cs = Math.cos(p.torso), sn = Math.sin(p.torso);
   const on = ([x, y]) => [hx + x * cs - y * sn, hy + x * sn + y * cs];
@@ -290,7 +335,8 @@ export function rider(c, p = POSES.ride, { board = null, seated = false, look = 
   }
   limbs(() => arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', coat));
   if (grab) flare(c, p1, true);
-  if (storm) tornado(c, turns, true, blaze); else if (w) swoosh(c, w.angle, true, Math.sin(p1 * Math.PI));
+  if (id === 'meteor') comet(c, p1, true, glow);
+  if (storm) tornado(c, turns, true, blaze); else if (spin3) rings3(c, turns, true, glow); else if (w) swoosh(c, w.angle, true, Math.sin(p1 * Math.PI));
   c.restore();
 }
 

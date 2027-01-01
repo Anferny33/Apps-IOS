@@ -151,14 +151,17 @@ const face = b => { const body = heroPicture(dressed(b)); body.className = 'body
 const photo = b => { const im = new Image(); im.src = `assets/map-${b.id}.webp`; im.alt = ''; return [im]; };
 /** Die eigene Figur mitten im Trick, daneben die Wischrichtung. */
 function stuntPicture(t) {
-  const phase = { grab: 0.45, dreher: 0.08, schiene: 0.42, superman: 0.5, wirbel: 0.36 }[t.id], h = hero(), dir = document.createElement('span');
+  const phase = { grab: 0.45, dreher: 0.08, schiene: 0.42, superman: 0.5, wirbel: 0.36, meteor: 0.34, handstand: 0.5, kreisel: 0.36, jongleur: 0.44, phoenix: 0.3 }[t.id], h = hero(), dir = document.createElement('span');
   const cv = picture(150, 78, 82, 39, 75, c => {
-    if (t.dir === 'rail') for (const [col, w] of [['#3a2130', 6], ['#cf3a50', 3.4]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-60, 5); c.lineTo(60, 5); c.stroke(); }
-    if (t.id === 'wirbel') { c.translate(0, -2); c.scale(0.5, 0.5); } else if (t.id === 'grab') { c.translate(0, -8); c.scale(0.5, 0.5); }
+    c.save(); if (t.dir === 'rail') for (const [col, w] of [['#3a2130', 6], ['#cf3a50', 3.4]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(-60, 5); c.lineTo(60, 5); c.stroke(); }
+    if (t.id === 'wirbel') { c.translate(0, -2); c.scale(0.5, 0.5); } else if (t.twice) { const [y, k] = { meteor: [-6, 0.62], handstand: [0, 0.86], kreisel: [-4, 0.62], jongleur: [3, 0.44], phoenix: [-12, 0.5] }[t.id]; c.translate(0, y); c.scale(k, k); } else if (t.id === 'grab') { c.translate(0, -8); c.scale(0.5, 0.5); }
     rider(c, POSES[STUNT_POSE[t.id]], { ...h, board: save.board, stunt: { id: t.id, phase } });
+    if (!['meteor', 'phoenix', 'wirbel'].includes(t.id)) return c.restore();
+    c.restore(); c.save(); c.globalCompositeOperation = 'destination-in'; const g = c.createRadialGradient(0, -36, 24, 0, -36, 41); g.addColorStop(0, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(-60, -100, 120, 130); // weicher Rand statt abgeschnittener Flammen
+    c.restore();
   });
   cv.className = 'body'; cv.style.width = 'auto'; cv.style.height = '';
-  dir.className = `dir to-${t.dir}`; dir.innerHTML = `<svg viewBox="0 0 24 24"><path d="${t.dir === 'rail' ? 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4' : 'M4 12h15M13 6l6 6-6 6'}" fill="none" stroke="#3a2130" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  dir.className = `dir to-${t.dir}${t.twice ? ' twice' : ''}`; dir.innerHTML = `<svg viewBox="0 0 24 24"><path d="${t.dir === 'rail' ? 'M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4' : t.twice ? 'M5 6l6 6-6 6M13 6l6 6-6 6' : 'M4 12h15M13 6l6 6-6 6'}" fill="none" stroke="#3a2130" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   return [cv, dir];
 }
 const itemPicture = i => { const im = new Image(); im.src = `assets/item-${i.id}.webp`; im.alt = ''; return im; };
@@ -194,6 +197,7 @@ function renderShop() {
     else {
       const c = document.createElement('span'); c.className = 'coin'; btn.append(c, num(b.price)); btn.disabled = save.coins < b.price;
       btn.setAttribute('aria-label', `${b.name} für ${b.price} Münzen kaufen`);
+      if (b.twice && !save.tricks.includes(b.twice)) { btn.textContent = `Erst ${trickOf(b.twice).name} lernen`; btn.disabled = true; btn.removeAttribute('aria-label'); btn.classList.add('need'); }
     }
     if (tab === 'items') { const n = stockOf(save, b.id), s = document.createElement('b'); s.className = 'stock'; s.textContent = `${n} dabei`; s.classList.toggle('none', !n); deck.append(s); if (n >= ITEM_MAX) { btn.textContent = 'Vorrat voll'; btn.disabled = true; } }
     btn.onclick = () => {

@@ -2,7 +2,7 @@
 // und die Ereignisse aus drainEvents().
 import { World, Cave, GEYSER, LEAP, STEP, PLUNGE, freeCourse, KICK, LOOP } from './world.js';
 import { mapOf } from './maps.js';
-import { TRICKS, trickOf } from './tricks.js';
+import { TRICKS, trickOf, AGAIN } from './tricks.js';
 import { HELP } from './pets.js';
 import { Gang, dice } from './gang.js';
 import { Raupe } from './raupe.js';
@@ -206,11 +206,16 @@ export class Game {
   stunt(dir, fresh = false) {
     const r = this.rider, onRail = r.state === 'grind';
     if (dir === 'up' && r.sky && r.mount === 'glider' && !this.over) { r.sky = false; r.rise = SKY.rise; r.more = 0; this.holding = false; this.emit('skyUp'); return true; }
+    const big = r.stunt && !r.mount && !this.over && (r.state === 'air' || onRail) && this.time - r.stunt.at < AGAIN && (fresh || this.grip?.at > r.stunt.at) && TRICKS.find(x => x.twice === r.stunt.id && (onRail || x.dir === dir) && this.tricks.includes(x.id));
+    if (big) { // zweimal in dieselbe Richtung: aus dem Trick wird der große; reicht die Luft oder die Schiene dafür nicht, bleibt es beim kleinen
+      if (onRail ? (r.rail.x1 - r.x) / Math.max(200, r.vx) < big.time : !this.clear(big.time - LATE)) { this.holding = false; this.armed = false; this.buffer = 0; this.wait = 0; if (!onRail) this.emit('tooLow'); return true; }
+      r.stunt = { id: big.id, left: big.time, time: big.time, at: this.time }; r.next = null; this.holding = false; this.wait = 0; this.armed = false; this.buffer = 0; this.emit('stuntStart', { id: big.id, big: true }); return true;
+    }
     if (r.stunt && r.state === 'air' && (fresh || this.grip?.at > r.stunt.at) && this.tricks.includes(TRICKS.find(x => x.dir === dir)?.id)) { // zu früh gewischt: kommt gleich danach
       r.next = dir; this.holding = false; this.armed = false; this.buffer = 0; return true;
     }
     if (this.over || r.stunt || r.mount || r.ghost || this.active?.kind === 'schirm' || (r.state !== 'air' && !onRail)) return false;
-    const t = TRICKS.find(x => x.dir === (onRail ? 'rail' : dir) && this.tricks.includes(x.id));
+    const t = TRICKS.find(x => !x.twice && x.dir === (onRail ? 'rail' : dir) && this.tricks.includes(x.id));
     if (!t) return false;
     // Die Berührung selbst hat schon eine Drehung begonnen: zurücknehmen
     if (!onRail && this.grip && this.time - this.grip.at < 0.3 && r.rot - this.grip.rot < 1.2) { r.angle = this.grip.angle; r.rot = this.grip.rot; }

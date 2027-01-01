@@ -20,10 +20,14 @@ export const POSES = {
   super: { ...base, hx: -6, hy: -24, torso: 1.36, head: -1.1, ru: -0.75, rl: -1.45, fu: -1.0, fl: -1.5, rx: -31, ry: -21, ra: 1.4, fx: -30, fy: -27, fa: 1.4 },
   cool: { ...base, hx: -1, hy: -20, torso: -0.05, head: 0, ru: 2.3, rl: 3.0, fu: -1.9, fl: -2.9 },
   tornado: { ...base, hx: 0, hy: -22, torso: 0.02, ru: 2.6, rl: 2.95, fu: -2.6, fl: -2.95, rx: -6, ry: -3, fx: 6, fy: -3 },
+  tuck: { ...base, hx: 1, hy: -15, torso: 0.85, head: 0.25, ru: 0.5, rl: -0.7, fu: -0.1, fl: 0.5, rx: -7, fx: 8 },
+  hand: { ...base, hx: 0, hy: -24, torso: 0, head: 0, ru: 3.05, rl: 3.1, fu: -3.05, fl: -3.1, rx: -6, ry: -1, fx: 7, fy: -2 },
+  juggle: { ...base, hx: 0, hy: -25, torso: -0.05, head: -0.35, ru: 2.5, rl: 2.9, fu: -2.5, fl: -2.9, rx: -8, ry: -6, fx: 8, fy: -7 },
+  wings: { ...base, hx: 0, hy: -23, torso: 0.05, head: -0.1, ru: 1.75, rl: 1.7, fu: -1.75, fl: -1.7 },
   hop: { ...base, hx: 0, hy: -27, torso: 0.2, ru: 2.0, rl: 2.3, fu: -2.0, fl: -2.3, rx: -9, ry: -10, fx: 9, fy: -10 },
 };
 /** Haltung zu jedem Trick aus tricks.js. */
-export const STUNT_POSE = { grab: 'reach', dreher: 'twist', schiene: 'twist', superman: 'super', wirbel: 'tornado' };
+export const STUNT_POSE = { grab: 'reach', dreher: 'twist', schiene: 'twist', superman: 'super', wirbel: 'tornado', meteor: 'tuck', handstand: 'hand', kreisel: 'twist', jongleur: 'juggle', phoenix: 'wings' };
 const KEYS = Object.keys(base);
 
 export class Puppet {

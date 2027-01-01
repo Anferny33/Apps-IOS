@@ -177,7 +177,7 @@ export function findSecret(save, kind) {
 
 export function buyTrick(save, id) {
   const t = TRICKS.find(x => x.id === id);
-  if (!t || save.tricks.includes(id) || save.coins < t.price) return save;
+  if (!t || save.tricks.includes(id) || save.coins < t.price || (t.twice && !save.tricks.includes(t.twice))) return save; // erst den einfachen, dann den großen Trick
   return { ...save, coins: save.coins - t.price, tricks: [...save.tricks, id] };
 }
 
