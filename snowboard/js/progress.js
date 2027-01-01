@@ -2,6 +2,7 @@
 import { PAGES, STICKERS } from './album.js';
 import { MAPS } from './maps.js';
 import { WEAR, SLOTS, wearOf } from './wear.js';
+import { PLACES } from './ort.js';
 import { TRICKS } from './tricks.js';
 import { ITEMS, ITEM_MAX } from './items.js';
 import { PETS } from './pets.js';
@@ -81,6 +82,7 @@ const defaults = () => ({
   coins: 0, best: 0, bestFree: 0, // bestFree: Rekord im Freeride
   level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
   secrets: [], // entdeckte geheime Orte
+  kraft: {}, // je Kraftort die Figuren, die ihn gelöst haben
   album: {}, pages: [], albumNew: false, // Sticker mit Anzahl, belohnte Seiten, ungesehene Sticker
   pets: [], pet: null, // gekaufte Begleiter und der, der mitfährt
   items: {}, // Vorrat an Verbrauchs-Items
@@ -112,6 +114,7 @@ export function loadSave(storage, key = KEY) {
   for (const { id } of ITEMS) { const n = Math.min(ITEM_MAX, count(raw.items?.[id])); if (n) s.items[id] = n; }
   if (Array.isArray(raw.secrets)) s.secrets = Object.keys(SECRETS).filter(k => raw.secrets.includes(k));
   for (const { id } of STICKERS) { const n = Math.min(9999, count(raw.album?.[id])); if (n) s.album[id] = n; }
+  for (const k of Object.keys(PLACES)) if (Array.isArray(raw.kraft?.[k])) { const l = HEROES.filter(h => raw.kraft[k].includes(h.id)).map(h => h.id); if (l.length) s.kraft[k] = l; }
   if (Array.isArray(raw.pages)) s.pages = PAGES.filter(p => raw.pages.includes(p.id)).map(p => p.id);
   s.albumNew = raw.albumNew === true;
   if (Array.isArray(raw.wear)) s.wear = WEAR.filter(w => raw.wear.includes(w.id)).map(w => w.id);

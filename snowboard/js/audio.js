@@ -189,6 +189,11 @@ export class Sound {
       case 'cushion': this.sweep(420, 1500, 0.26, 0.3); this.tone('sine', 260 + 160 * e.weak, 420 + 220 * e.weak, 0.16, 0.12); break;
       case 'gliderEnd': this.sweep(1800, 300, 0.6, 0.4); this.tone('triangle', 660, 330, 0.25, 0.14); break;
       case 'shot': this.sweep(900, 260, 0.3, 0.55); this.tone('square', 190, 70, 0.14, 0.16); break;
+      case 'ortStart': [0, 7, 12, 19].forEach((n, i) => { const f = 523 * 2 ** (n / 12); this.tone('triangle', f, f, 0.24, 0.17, i * 0.05); }); break;
+      case 'ortHit': [0, 4, 7].forEach((n, i) => { const f = 523 * 2 ** ((n + (e.n - 1) * 5) / 12); this.tone('triangle', f, f, 0.26, 0.19, i * 0.045); }); this.burst('bandpass', 900, 0.14, 0.5); break;
+      case 'ortMiss': this.tone('sine', e.soft ? 240 : 300, e.soft ? 190 : 130, 0.18, e.soft ? 0.08 : 0.16); break;
+      case 'ortGate': if (e.solved && ['spreng', 'um'].includes(e.how)) { this.burst('lowpass', 420, 0.7, 1); this.tone('sine', 120, 36, 0.5, 0.34); } else this.tone('sawtooth', 90, 150, 0.6, 0.07); break;
+      case 'ortDone': (e.solved ? [0, 4, 7, 12, 7, 12, 16] : [0, 4, 7]).forEach((n, i) => { const f = 523 * 2 ** (n / 12); this.tone('triangle', f, f, 0.26, 0.2, i * 0.08); }); break;
       case 'blast': this.burst('lowpass', 520, 0.45, 1); this.tone('sine', 140, 40, 0.35, 0.3); break;
       case 'geyser': this.sweep(240, 2400, 0.9, 0.8); this.tone('sine', 70, 190, 0.5, 0.26); break;
       case 'stomp': this.burst('lowpass', 240, 0.4, 1); this.tone('sine', 120, 45, 0.35, 0.3); break;

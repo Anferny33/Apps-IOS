@@ -8,6 +8,7 @@ import { RAUPE_ATLAS } from './raupe-atlas.js';
 import { WUNDER_ATLAS } from './wunder-atlas.js';
 import { SCHATZ_ATLAS } from './schatz-atlas.js';
 import { REISE_ATLAS } from './reise-atlas.js';
+import { KRAFT_ATLAS } from './kraft-atlas.js';
 import { SCHNEE_ATLAS } from './schnee-atlas.js';
 import { RUMMEL_ATLAS } from './rummel-atlas.js';
 import { PARK_ATLAS } from './park-atlas.js';
@@ -33,6 +34,15 @@ async function fetchImage(n) {
 /** Bild eines Items, wird erst beim ersten Lauf damit gebraucht. */
 export const fetchItem = id => images[id] ??= fetchImage(`item-${id}`).then(im => { images[id] = im; }).catch(() => { images[id] = null; });
 
+/** Kraftorte in den Farben der Map: Stein, Burg und Riese werden eingefärbt, Holz bleibt Holz. Farbe und wie stark. */
+const DYE = { vulkan: ['#8a4a3c', 0.6, '#9a8488'], wueste: ['#d9953c', 0.8, '#ffe9c8'], stadt: ['#7a55e0', 0.7, '#b8b4dc'], rummel: ['#f06ab4', 0.72, '#ffffff'] };
+function dye(im, id, sheet) {
+  const d = DYE[id]; if (!d) return im; const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height; const c = cv.getContext('2d'); c.drawImage(im, 0, 0);
+  for (const n of sheet === 'riese' ? ['kr-schlaf', 'kr-wach'] : ['kt-burg', 'kb-stein', 'kb-deck']) { let s = KRAFT_ATLAS[n]; if (n === 'kb-deck') s = { x: s.x + (s.ax - 52) * s.u, y: s.y + (s.ay + 17) * s.u, w: 104 * s.u, h: s.h - (s.ay + 17) * s.u }; // nur der Pfeilerkopf unter den Planken
+    c.save(); c.beginPath(); c.rect(s.x, s.y, s.w, s.h); c.clip(); c.globalCompositeOperation = 'color'; c.globalAlpha = d[1]; c.fillStyle = d[0]; c.fillRect(s.x, s.y, s.w, s.h); c.globalCompositeOperation = 'multiply'; c.globalAlpha = 1; c.fillStyle = d[2]; c.fillRect(s.x, s.y, s.w, s.h); c.restore(); }
+  c.globalCompositeOperation = 'destination-in'; c.drawImage(im, 0, 0); return cv;
+}
+
 /** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
 export async function loadArt({ id, look }) {
   const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])], ride = MOUNT_ATLAS[id] ? [`mounts-${id}`] : [];
@@ -42,6 +52,7 @@ export async function loadArt({ id, look }) {
     for (const n of Object.keys(images)) delete images[n];
     for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`], ['belly', `bauch-${like}`], ...(GANG_ATLAS[id] ? [['gang', `gang-${id}`], ['raupe', `raupe-${id}`], ['wunder', `wunder-${id}`], ['ufo', 'ufo'], ['ballon', `ballon-${id}`]] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     for (const n of ['reise', ...(id === 'gipfel' ? ['wal', 'walbauch'] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
+    for (const n of ['kraft', 'riese']) fetchImage(n).then(im => { if (theme.id === id) images[n] = dye(im, id, n); }).catch(() => {});
     fetchImage('schatz').then(im => { if (theme.id === id) images.schatz = im; }).catch(() => {});
     fetchImage(`secret-${like}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
     images.sprites = sprites; images.wear = wear; images.pets = pets; images.album = album; images.figuren = figuren; names.forEach((n, i) => { images[n] = loaded[i]; }); if (ride.length) images.mounts = loaded.at(-1);
@@ -55,7 +66,7 @@ export function keepArt(look) { const kept = { ...images }, id = theme.id; retur
 export function useTheme(id, look) { theme.id = id; theme.cuts = id === 'park' ? PARK_ATLAS : id === 'rummel' ? { ...RUMMEL_ATLAS, ...MOUNT_ATLAS[id] } : SCHNEE_ATLAS[id] ? { ...SCHNEE_ATLAS[id], ...MOUNT_ATLAS[id] } : MAP_ATLAS[id] ? { ...MAP_ATLAS[id], ...MOUNT_ATLAS[id] } : null; theme.shadow = look.shadow; }
 
 /** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
-export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ALBUM_ATLAS[name] ?? FIGUREN_ATLAS[name] ?? REISE_ATLAS[name] ?? BALLON_ATLAS[theme.id]?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
+export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ALBUM_ATLAS[name] ?? FIGUREN_ATLAS[name] ?? REISE_ATLAS[name] ?? KRAFT_ATLAS[name] ?? BALLON_ATLAS[theme.id]?.[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
 export function sprite(c, name, sx = 1, sy = sx) {

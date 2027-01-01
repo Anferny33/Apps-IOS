@@ -3,7 +3,8 @@ import { Game, POWERS, powerAt } from './game.js';
 import { loadArt, keepArt, fetchItem, sprite, cut, rider, head, tail, restTail, petSprite } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
 import { SECRETS } from './secrets.js';
-import { PAGES, STICKERS, stickerFor, stickerOf, pageOf, countOf, foundOn, foundAll, stick, reward } from './album.js';
+import { PAGES, STICKERS, stickerFor, stickerOf, pageOf, countOf, foundOn, foundAll, stick, reward, solveOrt, partOf } from './album.js';
+import { ORT } from './ort.js';
 import { TRICKS, trickOf, swipe } from './tricks.js';
 import { POSES, STUNT_POSE } from './pose.js';
 import { Renderer } from './render.js';
@@ -253,6 +254,9 @@ function renderAlbum() {
   $('stickers').replaceChildren(...p.items.map(s => {
     const n = countOf(save, s.id), b = document.createElement('button'), pic = document.createElement('div'), name = document.createElement('span');
     b.className = `sticker${n ? '' : ' lack'}`; pic.className = 'pic'; pic.append(s.trick ? stuntPicture(s.trick)[0] : albumPicture(s.art)); name.textContent = n ? s.name : '???'; b.append(pic, name);
+    const part = s.place ? partOf(save, s.place) : null; if (part && !n) { // Kraftorte: jede Figur deckt ein Stück auf
+      name.textContent = `${part.have} von ${part.of} Figuren`; if (part.have) { b.classList.remove('lack'); const veil = albumPicture(s.art); veil.className = 'veil'; veil.style.setProperty('--open', `${part.have / part.of * 100}%`); pic.append(veil); }
+    }
     if (n > 1) { const i = document.createElement('i'); i.textContent = `×${num(n)}`; b.append(i); }
     b.setAttribute('aria-label', n ? s.name : `Fehlt noch: ${s.how}`); b.onclick = () => { sound.play({ type: 'ui' }); toast(n ? `${s.name}: ${s.how}` : s.how); clearTimeout(renderAlbum.timer); renderAlbum.timer = setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 3000); }; return b;
   }));
@@ -264,7 +268,8 @@ const notes = []; // Meldungen im Lauf, eine nach der anderen, damit keine die a
 function collect(e, before) {
   const id = stickerFor(e, homeMap().id); let next = save, fresh = [];
   if (id && !ride) { const r = stick(save, id); next = r.save; if (r.fresh) fresh.push(stickerOf(id).name); }
-  for (const s of STICKERS) if (!s.art || s.id.startsWith('ort-')) { if (!countOf(before, s.id) && countOf(next, s.id)) fresh.push(s.name); }
+  if (e.type === 'ortDone' && e.solved && !ride) { const was = (next.kraft[e.place] ?? []).length; next = solveOrt(next, e.place, save.hero); const n = next.kraft[e.place].length; if (n > was && n < ORT.need) notes.push(`${stickerOf(`kraft-${e.place}`).name}: ${n} von ${ORT.need} Figuren`); }
+  for (const s of STICKERS) if (!s.art || /^(ort|kraft)-/.test(s.id)) { if (!countOf(before, s.id) && countOf(next, s.id)) fresh.push(s.name); }
   const star = !ride && !test && deedDone(next, homeMap().id, game.stats); if (star) { next = freeHero(next, star.id); notes.push(`Geheime Figur entdeckt: ${star.name}!`); }
   const paid = reward(next); if (next === save && !paid.full.length && !fresh.length) return;
   persist({ ...paid.save, albumNew: paid.save.albumNew || fresh.length > 0 || paid.full.length > 0 });
@@ -374,6 +379,7 @@ function updateHud(dt) {
   if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
   if (game.drawing && !game.over && game.active.time - game.active.left < 3) hint = 'Finger hoch und runter bewegen: So zeichnest du die Eisbahn';
   if (game.active?.kind === 'bahn' && game.rider.state === 'grind' && !game.over) hint = 'Abspringen, Trick machen, wieder landen!';
+  if (game.ort?.near && ready && !game.over) { hint = 'Superkraft antippen: Löse den Kraftort!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.rider.sky) { hint = 'Nach oben wischen: über die Wolken!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.surfer?.open) { hint = 'Jetzt tippen: auf die Lawine springen!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.rider.state === 'roof' && game.host?.hint) { hint = game.host.hint; toastTime = 0; $('toast').classList.remove('on'); }
@@ -472,7 +478,7 @@ addEventListener('pointerdown', e => {
 });
 const drag = e => {
   if (screen !== 'run' || e.pointerId !== pointer) return;
-  finger = e.clientY; if (game.drawing) { from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; return; }
+  finger = e.clientY; if (game.sketching) { from = { x: e.clientX, y: e.clientY, t: e.timeStamp }; return; }
   const dir = swipe(e.clientX - from.x, e.clientY - from.y);
   if ((dir && game.stunt(dir)) || e.timeStamp - from.t > 200) from = { x: e.clientX, y: e.clientY, t: e.timeStamp };
 };
@@ -518,7 +524,7 @@ function frame(now) {
   if (upright.matches || (['shop', 'hero', 'album'].includes(screen) && !stale)) return;
   stale = false;
   if (screen === 'run') {
-    game.aim = game.drawing && finger != null && view.cam ? view.worldY(finger) : null;
+    game.aim = game.sketching && finger != null && view.cam ? view.worldY(finger) : null;
     for (let i = 0; i < n; i++) game.step(h);
     if (pace.struggles()) view.lighten(); packTrek();
     for (const e of game.drainEvents()) { const before = save; beam(e); if (e.type === 'rescue') persist(useItem(save, 'rettung')); if (e.type === 'helmet') persist(useItem(save, 'helm')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { notes.push(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } collect(e, before); }

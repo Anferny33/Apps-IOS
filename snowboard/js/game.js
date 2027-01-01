@@ -15,6 +15,7 @@ import { Ufo } from './ufo.js';
 import { Surf } from './surf.js';
 import { takeWing, maneuver, fly } from './flug.js';
 import { Wal } from './wal.js';
+import { Ort } from './ort.js';
 import { Portal } from './portal.js';
 import { Pizza } from './pizza.js';
 
@@ -141,6 +142,7 @@ export class Game {
     this.sturm = gang && !free ? new Sturm(this) : null; this.gondel = gang && !free ? new Gondel(this) : null; this.ufo = gang && !free ? new Ufo(this, dice(seed ^ 0x0F0)) : null; this.ballons = gang && !free ? new Ballons(this) : null;
     this.taxi = free ? null : new Taxi(this, dice(seed ^ 0x7A1)); this.streak = 0; this.fever = false; // Tier-Taxi; perfekte Landungen in Folge und der Punkterausch danach
     this.surfer = gang && !free ? new Surf(this) : null; this.wal = gang && !free ? new Wal(this) : null; this.portal = gang && !free ? new Portal(this) : null; this.pizza = gang && !free ? new Pizza(this) : null;
+    this.ort = gang && !free ? new Ort(this) : null; // Kraftorte
     this.host = null; // was den Fahrer im Zustand 'roof' gerade trägt: Raupe, Wirbelsturm, Gondel oder Ufo
     this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? { air: FREE.air } : mapOf(map).course.feel) }; // Fahrgefühl der Map
     this.mods = { ...NO_MODS, ...board };
@@ -175,7 +177,7 @@ export class Game {
     this.avalanche = { x: -850, speed: 0 };
     this.stats = {
       distance: 0, coins: 0, flips: 0, bestFlip: 0, grind: 0, mounts: 0, ducks: 0, flights: 0, caves: 0, towers: 0, sleds: 0, plunges: 0, gangs: 0, raupen: 0, storms: 0, swings: 0, ufos: 0, balloons: 0, guests: 0, surfs: 0, whales: 0, portals: 0, pizzas: 0, splats: 0, geysers: 0, stars: 0, fevers: 0, gems: 0, combos: 0, loops: 0,
-      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, secrets: 0,
+      smashed: 0, gaps: 0, maxMult: 1, crashes: 0, cleanRun: 0, powers: 0, stunts: 0, shows: 0, orte: 0, secrets: 0,
     };
     this.cleanStart = 0;
     const slope = this.world.slopeAt(0);
@@ -249,6 +251,7 @@ export class Game {
   stunt(dir, fresh = false) {
     const r = this.rider, onRail = r.state === 'grind';
     if (this.drawing) return false;
+    if (r.state === 'roof' && this.host?.swipe) return this.host.swipe(dir);
     if (this.active?.kind === 'flug' && r.state === 'air' && !this.over) return maneuver(this, dir);
     if (dir === 'up' && r.sky && r.mount === 'glider' && !this.over) { r.sky = false; r.rise = SKY.rise; r.more = 0; this.holding = false; this.emit('skyUp'); return true; }
     const one = r.stunt ?? (r.ended && this.time - r.ended.over < AGAIN ? r.ended : null); // läuft noch oder ist gerade erst zu Ende
@@ -399,15 +402,15 @@ export class Game {
       if (!s.taken && !s.missed && Math.abs(s.x - r.x) < 60) { // reicht hoch genug, dass auch ein Sprung hindurchführt
         if (r.y < s.y - 190) continue;
         s.taken = true; s.crashes = this.stats.crashes; this.spent = false;
-        if (this.active) { this.active.left = this.active.time; s.used = true; } else this.charge = 1;
-        this.emit('showStart', { x: s.x, y: s.y, kind: s.kind, name: POWERS[s.kind].name, used: s.used });
+        if (this.active) { this.active.left = this.active.time; s.used = !s.ort; } else this.charge = 1;
+        this.emit('showStart', { x: s.x, y: s.y, kind: s.kind, name: POWERS[s.kind].name, used: s.used, ort: s.ort });
       } else if (!s.taken && r.x > s.x + 60) s.missed = true;
       if (!s.begun && r.x > s.x0 - (s.kind === 'bruell' ? 320 : 0)) {
         s.begun = true;
         if (s.kind === 'bruell' && s.taken && !s.used && r.mount !== 'glider') { this.avalanche.x = Math.max(this.avalanche.x, r.x - SURGE); this.emit('surge'); }
       }
       if (!s.done && r.x > s.x1) {
-        s.done = true;
+        s.done = true; if (s.ort) continue;
         if (!s.used || this.stats.crashes > s.crashes || r.state === 'crash') continue;
         this.stats.shows++; this.stats.coins += SHOW.coins;
         this.boost = Math.min(4, this.boost + SHOW.boost); this.emit('boost', { flips: 0 });
@@ -466,7 +469,8 @@ export class Game {
     const r = this.rider, w = this.world, near = r.x - this.avalanche.x < CLOSE;
     if (this.over || this.active || this.charge < 1) return false;
     if (near || r.state === 'crash') return true;
-    if (w.shows.some(s => s.taken && !s.used && r.x > s.x0 - (s.kind === 'bruell' ? 310 : 260) && r.x < s.x1)) return true;
+    if (this.ort?.near) return true;
+    if (w.shows.some(s => s.taken && !s.used && !s.ort && r.x > s.x0 - (s.kind === 'bruell' ? 310 : 260) && r.x < s.x1)) return true;
     if (r.mount === 'glider') return false; // der Flug bringt einen schon über alles hinweg
     if (this.ability === 'rakete') return w.coins.filter(c => !c.taken && c.x > r.x && c.x < r.x + 1000).length >= 6;
     const big = r.mount && r.mount !== 'duck';
@@ -542,12 +546,13 @@ export class Game {
   usePower() {
     const kind = this.ability, r = this.rider;
     if (!kind || this.over || this.charge < 1 || r.loop || r.state === 'roof') return false;
+    if (this.ort?.near) return this.ort.take();
     this.charge = 0;
     this.slack = 1900; // der Vorsprung aus einer Superkraft schmilzt nur langsam
     this.spent = true; // geladen wird erst wieder, wenn der Fahrer danach auf dem Boden steht
     this.active = { kind, left: this.strength.time, time: this.strength.time, next: 0.15 };
     this.stats.powers++;
-    for (const s of this.world.shows) if (s.taken && r.x < s.x1) s.used = true;
+    for (const s of this.world.shows) if (s.taken && !s.ort && r.x < s.x1) s.used = true;
     r.invuln = Math.max(r.invuln, 0.8);
     if (r.state === 'crash') r.crashTime = 0; // hilft sofort wieder auf
     this.emit('power', { kind, name: POWERS[kind].name });
@@ -623,6 +628,8 @@ export class Game {
     const at = railAt(rail, r.x); Object.assign(r, { state: 'grind', rail, floor: null, plunge: null, ghost: false, grindStart: r.x, y: at.y, angle: Math.atan(at.k), spin: 0, rot: 0, flips: 0, speed: Math.max(r.speed, 620) }); this.active.rail = rail; this.armed = false; this.emit('grindStart');
   }
 
+  /** Folgt etwas gerade der Höhe des Fingers? */
+  get sketching() { return this.drawing || !!this.ort?.draws; }
   /** Zeichnet sie gerade ihre Eisbahn und fährt darauf? */
   get drawing() { const a = this.active, r = this.rider; return a?.kind === 'eis' && r.state === 'grind' && !!a.rail && r.rail === a.rail; }
 
@@ -692,6 +699,7 @@ export class Game {
   stepPower(dt) {
     const a = this.active, r = this.rider;
     if (!a) return this.gain(TIME_CHARGE * dt);
+    if (a.ort) { a.left = Math.max(0.5, a.left - dt); return; } // am Kraftort bestimmt ort.js, was geschieht
     if (CARRIES.includes(a.kind)) r.rocketed = true;
     if (a.kind === 'mond' && r.state === 'air' && !r.ghost) { r.vx = Math.max(r.vx, Math.min(this.airSpeed, r.vx + 900 * dt)); r.speed = Math.max(r.speed, r.vx); }
     if (a.kind === 'mond' && r.state === 'ground') r.speed = Math.max(r.speed, Math.min(this.airSpeed, r.speed + 900 * dt));
@@ -936,7 +944,7 @@ export class Game {
     if (!this.over) this.stepDeck(dt);
     if (!this.over) { this.stepShows(); this.stepSecrets(); }
     if (!this.over) this.touchObjects(dt);
-    if (!this.over) { this.gang?.step(dt); this.raupe?.step(dt); this.sturm?.step(dt); this.gondel?.step(dt); this.ufo?.step(dt); this.ballons?.step(dt); this.taxi?.step(); this.surfer?.step(dt); this.wal?.step(dt); this.portal?.step(dt); this.pizza?.step(dt); if (r.saucer && r.mount !== 'glider') r.saucer = false; }
+    if (!this.over) { this.gang?.step(dt); this.raupe?.step(dt); this.sturm?.step(dt); this.gondel?.step(dt); this.ufo?.step(dt); this.ballons?.step(dt); this.taxi?.step(); this.surfer?.step(dt); this.wal?.step(dt); this.ort?.step(); this.portal?.step(dt); this.pizza?.step(dt); if (r.saucer && r.mount !== 'glider') r.saucer = false; }
     if (this.double) { this.stats.coins += this.stats.coins - this.counted; this.counted = this.stats.coins; } // Münz-Verdoppler
     if (!this.over) this.stepAvalanche(dt);
 
@@ -1430,7 +1438,7 @@ export class Game {
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
     a.speed = this.active?.kind === 'eis' ? 0 : this.active?.kind === 'bruell' ? 60 : this.rolling * (HOLD[this.active?.kind] ?? 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
-    if ([...(this.world.hangs ?? []), ...(this.world.banks ?? [])].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
+    if ([...(this.world.hangs ?? []), ...(this.world.banks ?? []), ...(this.world.shows ?? []).filter(s => s.ort)].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
     // In den Revieren der Überraschungen hat man anderes zu tun: Dort rollt sie gemächlich. Treffer kosten trotzdem Vorsprung.
     const w = this.world; if ((this.gang?.here && !this.gang.here.fled) || [w.gangs, w.raupen, w.storms, w.swings, w.ufos, w.balloons, w.pizzas, w.portals, w.whales].some(l => l?.some(z => r.x > z.x0 - 300 && r.x < z.x1 + 700))) { a.speed = Math.min(a.speed, CALM); this.slack = Math.max(this.slack, 1700); } // der Vorsprung daraus schmilzt danach nur langsam
     if (this.surfer) a.speed = this.surfer.pace(a.speed);

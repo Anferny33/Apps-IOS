@@ -51,7 +51,9 @@ export class World {
   /** course: Eigenheiten einer Map aus maps.js; ohne Angaben entsteht der Schneeberg. power: Superkraft der Figur, für ihre Paradestrecken. */
   constructor(seed = 1, course = {}, power = null, gang = false) {
     this.course = course; this.power = power;
-    this.nextShowX = power ? 15000 : Infinity;
+    this.nextShowX = power ? gang === 'neu' ? 6500 : 15000 : Infinity;
+    // Kraftorte: zwei von drei Abschnitten für die Superkraft, im Entwickler-Modus jeder
+    this.orte = power && gang === true ? 3 : power && gang === 'neu' ? 1 : 0; this.ortTurn = 0; this.ortNext = Math.floor(createRng(seed * 41 + 9)() * 3);
     this.lastFlight = -Infinity; this.quiet = 0;
     // Eigener Würfel, damit die übrige Strecke dieselbe bleibt; nicht jeder Lauf hat einen geheimen Eingang
     const luck = createRng(seed * 31 + 7);
@@ -186,7 +188,7 @@ export class World {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextSecretX && x - this.lastFlight > 6500) { this.nextSecretX = Infinity; return 'secretSegment'; }
     if (x > this.quiet && x - this.lastFlight > 6500) { // Besonderes: was am längsten überfällig ist; danach erst einmal normale Piste
-      const due = [['gang', this.nextGangX - (this.fresh > 0 ? 60000 : 6000)], ['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1] && (d[0] !== 'gang' || x > this.nextGangX)).sort((a, b) => a[1] - b[1])[0];
+      const due = [['gang', this.nextGangX - (this.fresh > 0 ? 60000 : 6000)], ['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX - (this.orte ? 9000 : 0)]].filter(d => x > d[1] && (d[0] !== 'gang' || x > this.nextGangX) && (d[0] !== 'show' || x > this.nextShowX)).sort((a, b) => a[1] - b[1])[0];
       if (due) return `${due[0]}Segment`;
     }
     if (x > this.nextLoopX && x - this.lastFlight > 3000) return 'loopSegment';
@@ -353,6 +355,7 @@ export class World {
 
   /** Paradestrecke: Ladesymbol, etwas Anlauf, dann ein Abschnitt, der zur Superkraft passt. Auch ohne sie mit normalen Sprüngen fahrbar. */
   showSegment(hard) {
+    if (this.orte && (this.orte === 1 || this.ortTurn++ % 3 < 2)) return this.ortSegment();
     this.emit(260, 0.32);
     const show = { x: this.endX, y: this.h - 62, x0: 0, x1: 0, kind: this.power, taken: false, used: false, begun: false, done: false };
     this.emit(620, 0.34);
@@ -363,6 +366,17 @@ export class World {
     this.emit(420, 0.33);
     this.nextShowX = this.endX + (this.range(21000, 27000)) * this.gap('show');
     this.rest();
+  }
+
+  /** Kraftort: Ladesymbol, Anlauf, dann ruhige Piste ohne Hindernisse, auf der Brücke, Burgtor oder Riese stehen (ort.js). Unten entlang führt immer ein einfacher Weg mit ein paar Münzen. */
+  ortSegment() {
+    const ort = ['bruecke', 'tor', 'riese'][this.ortNext++ % 3]; this.emit(260, 0.34);
+    const show = { x: this.endX, y: this.h - 62, x0: 0, x1: 0, y0: 0, kind: this.power, ort, taken: false, used: false, begun: false, done: false };
+    this.emit(480, 0.36); this.emit(200, ort === 'bruecke' ? 0.16 : ort === 'riese' ? 0.2 : 0.3); show.x0 = this.endX; show.y0 = this.h;
+    if (ort === 'bruecke') { this.emit(160, 0.8); this.emit(280, 0.8); this.emit(200, 0.4); this.emit(1620, 0.4); } else if (ort === 'riese') { this.emit(2100, 0.2); } else { this.emit(1380, 0.3); this.emit(160, 0.1); this.emit(540, 0.1); this.emit(160, 0.3); }
+    show.x1 = this.endX; for (const u of [700, 1300]) this.coinLine(show.x0 + u, 6);
+    this.shows.push(show); this.emit(1300, 0.36); this.lastLip = Math.max(this.lastLip, this.endX - 600);
+    this.nextShowX = this.endX + (this.orte === 1 ? 9000 : this.range(21000, 27000) * this.gap('show')); this.rest();
   }
 
   /**
