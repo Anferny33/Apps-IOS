@@ -13,7 +13,7 @@ test('Ikarus fliegt die ganze Zeit, auf jeder Map, und kommt heil wieder herunte
     for (let i = 0; i < 400 && g.rider.state === 'air'; i++) g.step(DT); assert.ok(!g.over && g.rider.state !== 'crash', id); }
 });
 test('Halten steigt bis über die Sonnengrenze, Loslassen gleitet bis knapp über den Schnee', () => {
-  const up = wing(); up.press(); let top = 0; for (let i = 0; i < 420 && up.active; i++) { up.step(DT); top = Math.max(top, high(up)); } assert.ok(top > FLUG.sun, `${top}`);
+  const up = wing(); up.press(); let top = 0; for (let i = 0; i < 600 && up.active; i++) { up.step(DT); top = Math.max(top, high(up)); } assert.ok(top > FLUG.sun && top > 3000, `${top}`);
   const low = wing(); for (let i = 0; i < 500; i++) low.step(DT); assert.ok(high(low) < FLUG.skim && high(low) > 15, `${high(low)}`); assert.ok(low.rider.vx > 880, 'im Tiefflug am schnellsten');
 });
 test('Zu lange an der Sonne: erst die Warnung, dann schmelzen die Flügel; wer rechtzeitig sinkt, fliegt weiter', () => {
@@ -24,4 +24,8 @@ test('Flugmanöver: jede Wischrichtung zählt wie ein Trick, Abwechslung verlän
   const g = wing(), names = []; let t = 0; for (const dir of Object.keys(MANEUVERS)) { assert.ok(g.stunt(dir, true), dir); assert.equal(g.stunt(dir, true), false, 'nicht zwei zugleich'); while (g.active?.man) { g.step(DT); t += DT; } for (let i = 0; i < 20; i++) { g.step(DT); t += DT; } } for (const e of g.drainEvents()) if (e.type === 'trick') names.push(e.name);
   assert.deepEqual(names, Object.values(MANEUVERS).map(m => m.name)); assert.equal(g.stats.stunts, 4); assert.ok(g.mult >= 4); assert.ok(g.active.left > g.active.time - t + 2, 'länger in der Luft');
   const p = g.trickPoints; g.mult = 1; g.stunt('left', true); while (g.active?.man) g.step(DT); assert.ok(g.trickPoints - p < MANEUVERS.left.points / 2, 'Wiederholung zählt weniger');
+});
+test('Auch von ganz oben kommt er auf jeder Map heil herunter', () => {
+  for (const { id } of MAPS) for (const seed of [1, 2, 3]) { const g = wing(id, seed), c = g.stats.crashes; let top = 0; while (g.active) { g[high(g) > FLUG.sun + 200 ? 'release' : 'press'](); g.step(DT); top = Math.max(top, high(g)); } g.release();
+    assert.ok(top > 2500, `${id} ${top}`); let n = 0; while (g.rider.state === 'air' && n++ < 2400) g.step(DT); for (let i = 0; i < 60; i++) g.step(DT); assert.ok(!g.over && g.stats.crashes === c, `${id} ${seed} ${g.overReason}`); }
 });

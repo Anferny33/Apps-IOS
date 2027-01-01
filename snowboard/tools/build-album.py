@@ -20,6 +20,7 @@ for m in ('berg', 'vulkan', 'wueste', 'stadt', 'rummel', 'gipfel', 'ski'):
     a = Image.open(OUT / f'assets/map-{m}.webp').convert('RGBA'); s = min(a.size); a = a.crop(((a.width - s) // 2, (a.height - s) // 2, (a.width + s) // 2, (a.height + s) // 2)); d = round(ring.width * 0.72); a = a.resize((d, d), Image.LANCZOS)
     mask = Image.new('L', (d * 4, d * 4)); ImageDraw.Draw(mask).ellipse((0, 0, d * 4, d * 4), fill=255); p = Image.new('RGBA', ring.size); p.paste(a, ((ring.width - d) // 2, (ring.height - d) // 2), mask.resize((d, d), Image.LANCZOS)); p.alpha_composite(ring); out[f'portal-{m}'] = p  # im Ring ist die andere Map zu sehen
 out['wal'] = piece('wal', reise['wal']); keep = OUT / 'tools/sticker-surf.png'; out['surf'] = Image.open(keep).convert('RGBA')
+for k in ('bruecke', 'tor', 'riese'): out[f'kraft-{k}'] = Image.open(OUT / f'tools/sticker-kraft-{k}.png').convert('RGBA')
 ufo = wunder['ufo']; out['ufo'] = piece('ufo', ufo.get('ufo0') or ufo.get('ufo') or next(iter(ufo.values())))
 for i in range(5): out[f'gem-{i}'] = piece('schatz', schatz[f'gem{i}'])
 W, x, y, row, res, sheet = 1160, 2, 2, 0, {}, Image.new('RGBA', (1160, 3200))

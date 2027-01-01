@@ -79,8 +79,15 @@ test('Eiszauber: Sie fährt von Anfang bis Ende auf ihrer Bahn, auf jeder Map un
 });
 test('Eiszauber: Die Bahn folgt dem Finger nach oben und unten, und Münzen hängen auf dem Weg', () => {
   const ride = want => { const g = ice(), h = [], n = g.stats.coins; while (g.active) { const l = g.line(g.rider.x + 300); g.aim = l.y - want(g); g.step(DT); if (g.drawing) h.push(g.line(g.rider.x).y - g.rider.y); } return { max: Math.max(...h), end: h.slice(200), coins: g.stats.coins - n }; };
-  const high = ride(() => 480), low = ride(() => 60); assert.ok(high.max > 360 && high.max < 560, `${high.max}`); assert.ok(Math.max(...low.end) < 150, `${Math.max(...low.end)}`);
+  const high = ride(() => 480), low = ride(() => 60); assert.ok(high.max > 360 && high.max < 620, `${high.max}`); assert.ok(Math.max(...low.end) < 150, `${Math.max(...low.end)}`);
   const along = ride(g => { const c = g.world.coins.find(o => !o.taken && o.x > g.rider.x + 290); return c ? g.line(c.x).y - c.y - 26 : 190; }); assert.ok(along.coins > low.coins + 6 && along.coins > high.coins + 20, `${along.coins} ${low.coins} ${high.coins}`);
+});
+test('Eiszauber weit oben: Die Bahn beginnt dort, bleibt ohne Finger oben und geht mit ihm noch höher; danach landet sie heil', () => {
+  for (const { id } of MAPS) for (const up of [false, true]) {
+    const g = new Game({ seed: 2, map: id, power: 'eis' }); for (let i = 0; i < 300; i++) g.step(DT); const r = g.rider; Object.assign(r, { state: 'air', mount: null, jumped: true, crashTime: 0, y: g.line(r.x).y - 1600, vx: 600, vy: 0 }); g.charge = 1; g.spent = false; g.avalanche.x = r.x - 900; assert.ok(g.usePower());
+    const h = []; while (g.active) { g.aim = up ? r.y - 250 : null; g.step(DT); if (g.drawing) h.push(g.line(r.x).y - r.y); } assert.ok(h.length > 700 && Math.min(...h) > 900, `${id} ${Math.min(...h)}`); if (up) assert.ok(Math.max(...h) > 2600, `${id} ${Math.max(...h)}`);
+    const c = g.stats.crashes; for (let i = 0; i < 1800 && r.state === 'air'; i++) g.step(DT); assert.ok(!g.over && g.stats.crashes === c, `${id} ${g.overReason}`);
+  }
 });
 test('Eiszauber: Tippen und Wischen werfen sie nicht von der Bahn; am Ende springt sie ab, und Schienenmeter zählen nicht', () => {
   const g = ice(), before = g.stats.grind; g.tricks = ['grab', 'schiene']; for (let i = 0; i < 300; i++) { if (i % 40 === 0) { g.press(); g.stunt('down', true); } if (i % 40 === 15) g.release(); g.step(DT); assert.ok(g.drawing); } g.release();

@@ -9,6 +9,7 @@ import { BALLON } from './ballon.js';
 import { railAt } from './game.js';
 import { UFO } from './ufo.js';
 import { SURF } from './surf.js';
+import { FLUG } from './flug.js';
 import { PORTAL } from './portal.js';
 import { mapOf } from './maps.js';
 import { STEP, LOOP } from './world.js';
@@ -82,7 +83,7 @@ export class Renderer {
 
   /** Ikarus nahe der Sonne: Sie wird riesig, und der Bildrand glüht, je weicher das Wachs wird. */
   sunny(game, dt) {
-    const a = game.active?.kind === 'flug' && !game.over ? game.active : null, l = a && game.line(game.rider.x), near = a ? clamp((l.y - game.rider.y - 450) / 650, 0, 1) : 0; this.sunUp = (this.sunUp ?? 0) + (near - (this.sunUp ?? 0)) * (1 - Math.exp(-dt * 3)); if (this.sunUp < 0.02) return;
+    const a = game.active?.kind === 'flug' && !game.over ? game.active : null, l = a && game.line(game.rider.x), near = a ? clamp((l.y - game.rider.y - FLUG.sun * 0.35) / (FLUG.sun * 0.6), 0, 1) : 0; this.sunUp = (this.sunUp ?? 0) + (near - (this.sunUp ?? 0)) * (1 - Math.exp(-dt * 3)); if (this.sunUp < 0.02) return;
     const c = this.c, { w, h } = this, k = this.sunUp, x = w * 0.72, y = h * (0.3 - 0.22 * k), rad = h * (0.12 + 0.24 * k), g = c.createRadialGradient(x, y, rad * 0.5, x, y, rad * 2.6);
     c.save(); c.globalAlpha = k; g.addColorStop(0, 'rgba(255,214,100,.85)'); g.addColorStop(0.3, 'rgba(255,190,80,.4)'); g.addColorStop(1, 'rgba(255,170,60,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h);
     c.translate(x, y); c.rotate(this.t * 0.15); c.fillStyle = '#ffc43d'; for (let i = 0; i < 14; i++) { c.rotate(TAU / 14); const long = rad * (i % 2 ? 1.5 : 1.32) + Math.sin(this.t * 4 + i) * rad * 0.05; c.beginPath(); c.moveTo(-rad * 0.17, rad * 0.94); c.quadraticCurveTo(rad * 0.1, rad * 1.2, 0, long); c.quadraticCurveTo(rad * 0.2, rad * 1.15, rad * 0.17, rad * 0.94); c.fill(); }
@@ -386,7 +387,8 @@ export class Renderer {
     if (game.over && game.overReason === 'gap') return;
     const focus = Math.min(ground, Math.max(r.y + 90, ground - cam.viewH * 0.42)); // so tief, dass die Piste unten im Bild liegt
     cam.focus += (focus - cam.focus) * ease(11);
-    cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.24);
+    const level = game.drawing ? 0.24 * (1 - clamp((alt - 250) / 450, 0, 1)) : 0.24; // hoch oben auf der Eisbahn steht sie in der Bildmitte: So kann der Finger beliebig weit hinauf und hinunter
+    cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * level);
     cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
     cam.dip = lerp(cam.dip, game.active?.kind === 'flug' ? -0.16 * clamp((alt - 150) / 350, 0, 1) : ring || nearRing ? -0.32 : r.plunge ? 0.12 : deck ? game.above ? -0.1 : 0.2 : gap?.big ? 0.2 : tower ? -0.16 : game.gang?.here?.lead < 900 ? 0.1 : big ? beast.phase === 'ride' ? 0 : 0.08 : lift && lift.phase !== 'gone' && lift.x - r.x < 1100 ? -0.12 : 0, ease(3));
     cam.y = cam.focus - cam.viewH * ((mode === 'menu' ? 0.62 : 0.5) - cam.dip);
@@ -1180,7 +1182,7 @@ export class Renderer {
     // Schatten am Boden zeigt, wo man landet
     const ground = game.under(r.x, r.y);
     if (ground != null && !r.loop && r.state !== 'roof') { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.slopeAt(r.x))); }
-    if (r.invuln > 0 && !r.mount && !r.plunge && !r.loop && r.state !== 'roof' && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
+    if (r.invuln > 0 && !r.mount && !r.plunge && !r.loop && r.state !== 'roof' && !game.active && !(ground - r.y > 300) && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
     this.followers(r, dt); this.buddy(game, dt);
     const pivot = big ? 40 : 28; this.airbag(r, dt); this.coil(dt); this.helmet(dt);
     this.wing = clamp((this.wing ?? 0) + (game.active?.kind === 'flug' && !crash ? dt * 5 : -dt * 3), 0, 1); this.beat = (this.beat ?? 0) + dt * (game.holding ? 15 : 4);

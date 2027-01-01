@@ -88,7 +88,7 @@ const ROCKET = 900;
 const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const ROLL = { speed: 800, throw: 1500, blast: 800 }; // Riesenschneeball: Tempo; so weit fliegt die Lawine zurück und so weit zerspringen Felsen, wenn er platzt
 const MELT = { far: 850, pause: 0.16, coins: 4 }; // Goldglut: Reichweite, Takt, Münzen je Fels
-const FROST = { speed: 760, throw: 1300, ahead: 300, low: 45, top: 420, rest: 120, climb: 0.95, sink: 0.75, bend: 0.07, hop: 300 }; // Eiszauber: Tempo auf dem Eis; so weit liegt die Lawine danach zurück; so weit vor ihr entsteht die Bahn, tiefste, höchste und (ohne Finger) übliche Höhe; Steigung und Gefälle gegenüber der Piste, Krümmung je Stützpunkt; Absprung am Ende
+const FROST = { speed: 760, throw: 1300, ahead: 300, low: 45, top: 6000, hold: 420, rest: 120, climb: 0.95, sink: 0.75, bend: 0.07, hop: 300 }; // Eiszauber: Tempo auf dem Eis; so weit liegt die Lawine danach zurück; so weit vor ihr entsteht die Bahn, tiefste und höchste Höhe, Höhe beim Halten ohne Ziel und ohne Finger übliche Höhe (wer hoch oben anfängt, bleibt oben); Steigung und Gefälle gegenüber der Piste, Krümmung je Stützpunkt; Absprung am Ende
 const JET = { up: 400, down: 250, top: 430, low: 75, speed: 700 }; // Raketenrucksack: Steigen beim Halten, Sinken beim Loslassen, größte und kleinste Höhe
 const LIGHTS = { speed: 790, high: 175, wave: 70, step: 20 }; // Polarlicht-Bahn: Tempo, mittlere Höhe über der Piste, Wellen, Abstand der Stützpunkte
 const BELL = { every: 0.8, far: 560, push: 150, pull: 420 }; // Kuhglocke: Takt, so weit zerspringen Felsen, so weit weicht die Lawine, so weit fliegen Münzen heran
@@ -634,8 +634,8 @@ export class Game {
     w.rails.push(rail); w.rails.sort((p, q) => p.x0 - q.x0); if (r.flips) this.scoreFlips(r.flips, false); this.settle();
     Object.assign(r, { state: 'grind', rail, floor: null, plunge: null, stunt: null, next: null, done: [], grindStart: r.x, angle: Math.atan(k), spin: 0, rot: 0, flips: 0, speed: Math.max(r.speed, 560) }); this.armed = false; this.wait = 0; a.rail = rail;
     if (!a.begun) { // Münzen in einer großen Welle: Wer hindurchzeichnet, bekommt sie
-      a.begun = true; const end = r.x + a.left * FROST.speed - 200; w.ensure(end + 800);
-      for (let x = r.x + 420, i = 0; x < end; x += 84, i++) { if (i % 9 > 6) continue; const l = this.line(x); if (l.y != null) w.coins.push({ x, y: l.y - 205 - 130 * Math.sin((x - r.x) / 330), taken: false }); } w.coins.sort((p, q) => p.x - q.x);
+      const up = Math.max(0, this.line(r.x).y - r.y); a.begun = true; a.from = up > FROST.hold ? up : 0; const wave = Math.max(205, a.from); const end = r.x + a.left * FROST.speed - 200; w.ensure(end + 800);
+      for (let x = r.x + 420, i = 0; x < end; x += 84, i++) { if (i % 9 > 6) continue; const l = this.line(x); if (l.y != null) w.coins.push({ x, y: l.y - wave - 130 * Math.sin((x - r.x) / 330), taken: false }); } w.coins.sort((p, q) => p.x - q.x);
     }
     this.drawTrack(); this.emit('iceTrack', {});
   }
@@ -645,7 +645,7 @@ export class Game {
     const r = this.rider, w = this.world, rail = this.active.rail; if (!w.rails.includes(rail)) w.rails.push(rail); w.ensure(rail.x1 + 900);
     while (rail.x1 < r.x + FROST.ahead) {
       const x = rail.x1 + LIGHTS.step, l = this.line(x), base = l.y ?? rail.y1, roof = w.roofAt ? base - w.roofAt(x) - HEAD - 30 : this.hidden ? 240 : FROST.top, top = Math.max(FROST.low + 10, Math.min(FROST.top, roof));
-      const want = this.aim != null ? base - this.aim : this.holding ? top : Math.min(FROST.rest, top), goal = base - clamp(want, FROST.low, top), slope = clamp(l.k + clamp((goal - rail.y1 - l.k * LIGHTS.step) / 130, -FROST.climb, FROST.sink), -1.1, 2);
+      const from = this.active.from ?? 0, want = this.aim != null ? base - this.aim : this.holding ? Math.min(top, Math.max(FROST.hold, from)) : Math.min(Math.max(FROST.rest, from), top), goal = base - clamp(want, FROST.low, top), slope = clamp(l.k + clamp((goal - rail.y1 - l.k * LIGHTS.step) / 130, -FROST.climb, FROST.sink), -1.1, 2);
       rail.k += clamp(slope - rail.k, -FROST.bend, FROST.bend); rail.x1 = x; rail.y1 = Math.min(rail.y1 + rail.k * LIGHTS.step, base - 14); rail.ys.push(rail.y1);
     }
   }
@@ -654,7 +654,7 @@ export class Game {
   endTrack() {
     const r = this.rider; this.avalanche.x = Math.min(this.avalanche.x, r.x - FROST.throw); this.slack = Math.max(this.slack, 1900); this.emit('thaw');
     if (this.drawing) { const k = railAt(r.rail, r.x).k; this.endGrind(); this.takeOff(); r.jumped = true; r.vx = FROST.speed; r.vy = Math.min(k, this.line(r.x).k) * r.vx - FROST.hop; r.speed = FROST.speed; }
-    this.aim = null; this.safeUntil = Math.max(this.safeUntil, this.time + 3); r.invuln = Math.max(r.invuln, 2);
+    const fall = Math.max(0, this.line(r.x).y - r.y) / 700; this.aim = null; this.safeUntil = Math.max(this.safeUntil, this.time + 3 + fall); r.invuln = Math.max(r.invuln, 2 + fall); // von weit oben dauert der Fall länger
   }
 
   /** Ein Schlag der Kuhglocke. */
@@ -741,7 +741,7 @@ export class Game {
     }
     if (a.kind === 'werfer' && (a.next -= dt) <= 0) this.shoot();
     if (a.kind === 'eis') for (const g of this.world.gaps) if (!g.ice && g.x1 > r.x && g.x0 < r.x + 1400) { this.world.freeze(g); this.emit('freeze', { x: g.x0, y: g.y0 }); }
-    if ((a.left -= dt) <= 0) { this.active = null; if (a.kind === 'flug') { r.angle = wrap(r.angle); r.invuln = Math.max(r.invuln, 2); this.safeUntil = Math.max(this.safeUntil, this.time + 4); this.slack = Math.max(this.slack, 1900); r.airTime = 0; this.armed = false; } if (a.kind === 'bahn') { this.avalanche.x = Math.min(this.avalanche.x, r.x - DAZZLE); this.slack = Math.max(this.slack, 2100); this.boost = Math.max(this.boost, 2); r.invuln = Math.max(r.invuln, 1.5); this.emit('dazzle'); } this.emit('powerEnd', { kind: a.kind }); }
+    if ((a.left -= dt) <= 0) { this.active = null; if (a.kind === 'flug') { const fall = Math.max(0, this.line(r.x).y - r.y) / 700; r.angle = wrap(r.angle); r.invuln = Math.max(r.invuln, 2 + fall); this.safeUntil = Math.max(this.safeUntil, this.time + 4 + fall); this.slack = Math.max(this.slack, 1900); r.airTime = 0; this.armed = false; } if (a.kind === 'bahn') { this.avalanche.x = Math.min(this.avalanche.x, r.x - DAZZLE); this.slack = Math.max(this.slack, 2100); this.boost = Math.max(this.boost, 2); r.invuln = Math.max(r.invuln, 1.5); this.emit('dazzle'); } this.emit('powerEnd', { kind: a.kind }); }
   }
 
   /** Feuert auf das nächste Hindernis; ist keines in Sicht, nach hinten auf die Lawine. */
