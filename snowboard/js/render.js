@@ -6,6 +6,7 @@ import { GEMS } from './gems.js';
 import { RAUPE } from './raupe.js';
 import { GONDEL } from './gondel.js';
 import { BALLON } from './ballon.js';
+import { railAt } from './game.js';
 import { UFO } from './ufo.js';
 import { STEP, LOOP } from './world.js';
 import { petOf } from './pets.js';
@@ -63,7 +64,7 @@ export class Renderer {
   }
 
   reset() {
-    this.proud = 0; this.spring = null; this.lid = null; this.parts = []; this.pops = []; this.hops = []; this.texts = []; this.trail = []; this.ribbon = [];
+    this.proud = 0; this.spring = null; this.lid = null; this.parts = []; this.pops = []; this.hops = []; this.tolls = []; this.texts = []; this.trail = []; this.ribbon = [];
     this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.steps = []; this.petJoy = 0; this.petAt = null; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.smear = null; this.gangTilt = null; this.beastTilt = null; this.plank = 0; this.chute = 0; this.flash = 0;
   }
 
@@ -83,7 +84,7 @@ export class Renderer {
     if (e.type === 'land') { this.squash = clamp(e.impact / 600, 0.2, 1); this.puff(e.x, e.y, 6 + e.impact / 50, 130); }
     if (e.type === 'jump') this.puff(e.x, e.y, 7, 90);
     if (e.type === 'crash') { this.puff(e.x, e.y, 26, 260); this.shake = 0.5; say('Autsch!', 'Tippen zum Aufstehen', '#ffd9d9'); }
-    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ free: 'Weiter geht’s, nur die Serie ist weg', rentier: 'Rudi trägt dich hinüber', schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal', kugel: 'Der Schneeball rollt einfach hinüber', griff: 'Die Bandagen ziehen dich heraus', duese: 'Der Rucksack zündet noch einmal', feder: 'Die Federn werfen dich hinüber' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
+    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ free: 'Weiter geht’s, nur die Serie ist weg', rentier: 'Rudi trägt dich hinüber', schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal', kugel: 'Der Schneeball rollt einfach hinüber', griff: 'Die Bandagen ziehen dich heraus', duese: 'Der Rucksack zündet noch einmal', feder: 'Die Federn werfen dich hinüber', bahn: 'Das Polarlicht fängt dich auf' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
     if (e.type === 'power') {
       say(e.name + '!', 'Superkraft', '#8df0ff'); this.shake = e.kind === 'bruell' ? 0.9 : 0.3; this.puff(e.x, e.y, 18, 260); this.turbo = 1;
       if (e.kind === 'bruell') this.waves = [0, -0.14, -0.28, -0.42, -0.9, -1.04, -1.18].map(age => ({ age }));
@@ -166,6 +167,7 @@ export class Renderer {
     if (e.type === 'gondelDone') { this.turbo = 1; this.puff(e.x, e.y, 20, 320); }
     if (e.type === 'gondelDrop') say(e.early ? 'Losgelassen!' : 'Abgerutscht!', 'Beim Schwung nach vorn loslassen', '#ffd9d9');
     if (e.type === 'burst') { say('Bumm!', 'Die Lawine fliegt zurück', '#8df0ff'); this.shake = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 40, 60, 620, game.rider.vx * 0.8); this.puff(e.x, e.y - 20, 50, 520); }
+    if (e.type === 'chime') { this.tolls.push({ age: 0 }, { age: -0.1 }); this.toll = 0.4; this.shake = Math.max(this.shake, 0.3); say('Dong!', `Multiplikator ×${e.mult}`, '#ffe066'); }
     if (e.type === 'melt') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10 - Math.random() * 30, (Math.random() - 0.5) * 260, -80 - Math.random() * 240, 0.5 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 500); }
     if (e.type === 'boing') { this.puff(e.x, e.y, 8, 160); this.squash = Math.max(this.squash, 0.8); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 50 + game.rider.vx * 0.5, -140 - Math.random() * 220, 0.7, 2.5 + Math.random() * 2, ['#ff6b9d', '#ffe066', '#5fd6ff', '#7dff8a'][i % 4], 420); }
     if (e.type === 'ballonAhead') say('Ballon-Hüpfen!', 'Spring auf den ersten Ballon', '#ffe066');
@@ -228,7 +230,7 @@ export class Renderer {
     this.rings(w, cx, viewW); this.on = r; this.high(w, cx, viewW);
     this.decks(w, pal, cx, viewW, cy, viewH);
     this.updateTrails(game, dt, board.colors);
-    this.roar(r, dt);
+    this.roar(r, dt); this.bell(game, dt);
     if (r.plunge && !r.plunge.sky) this.clouds(r, false); this.skyClouds(w, cx, cy, viewW, viewH, false); this.hangClouds(w, cx, viewW);
     if (game.gang) this.gang(game.gang, r, dt);
     if (game.raupe) this.groomer(game.raupe, r, dt);
@@ -918,6 +920,7 @@ export class Renderer {
     for (const v of w.vents) if (seen(v.x)) this.at(v.x, v.y + 13, () => art.geyser(c, this.t + v.x, v.secret), Math.atan(w.slopeAt(v.x)));
     for (const r of w.rails) {
       if (r.x1 < cx || r.x0 > cx + vw) continue;
+      if (r.lights) { this.polar(r, cx, vw); continue; }
       const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / (look.every ?? 90)), neon = r.secret ? (Math.sin(this.t * 23) + Math.sin(this.t * 9) > -0.9 ? '#ffd23f' : '#7a5a10') : look.neon?.[Math.floor(hash(r.x0) * 3)];
       c.lineCap = 'butt';
       for (let i = 0; i <= n; i++) {
@@ -959,9 +962,10 @@ export class Renderer {
     if (kind === 'mond') { colors = ['#8f7bff', '#ffe9a8']; if (dt && Math.random() < 0.6) this.add(r.x - 14, r.y - 20 - Math.random() * 20, r.vx * 0.5, -20 + Math.random() * 60, 0.8, 1.5 + Math.random() * 2, Math.random() < 0.5 ? '#ffe9a8' : '#cabfff', 40); }
     if (kind === 'glut') { colors = ['#ff6a1f', '#ffd94f']; if (dt) for (let i = 0; i < 2; i++) this.add(r.x - 10 - Math.random() * 40, r.y - 2, r.vx * 0.15, -40 - Math.random() * 130, 0.5 + Math.random() * 0.4, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][(Math.random() * 3) | 0], -40); }
     if (kind === 'duese') { colors = ['#3fe6ff', '#ffffff']; if (dt) for (let i = 0; i < (game.holding ? 3 : 1); i++) this.add(r.x - 22, r.y - 18, r.vx * 0.5 - 60 * Math.random(), r.vy * 0.4 + 120 + Math.random() * 160, 0.35 + Math.random() * 0.2, 2.5 + Math.random() * 3.5, ['#8df0ff', '#ffffff', '#3fb6ff'][i], -60); }
+    if (kind === 'bahn') { colors = ['#5dffc0', '#b48cff']; if (dt && Math.random() < 0.7) this.add(r.x - 20, r.y - 2, r.vx * 0.3, 20 + Math.random() * 90, 0.8, 2 + Math.random() * 3, Math.random() < 0.5 ? '#8dffd8' : '#c9a6ff', -20); }
     if (kind === 'feder') colors = ['#ff8fc7', '#ffe066'];
     // Farbband bei Extratempo
-    if (dt) { this.ribbon.push((game.boost > 0 || r.mount === 'racer' || kind === 'rakete' || ['eis', 'mond', 'glut', 'duese', 'feder'].includes(kind)) && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
+    if (dt) { this.ribbon.push((game.boost > 0 || r.mount === 'racer' || kind === 'rakete' || ['eis', 'mond', 'glut', 'duese', 'feder', 'bahn'].includes(kind)) && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
     const c = this.c, rb = this.ribbon; c.lineCap = 'round';
     for (let i = 1; i < rb.length; i++) {
       const a = rb[i - 1], b = rb[i]; if (!a || !b) continue;
@@ -969,6 +973,26 @@ export class Renderer {
       for (const [o, col] of [[-6, colors[1]], [4, colors[0]]]) { c.globalAlpha = f * 0.75; c.strokeStyle = col; c.lineWidth = 2 + f * 9; c.beginPath(); c.moveTo(a.x, a.y + o); c.lineTo(b.x, b.y + o); c.stroke(); }
     }
     c.globalAlpha = 1;
+  }
+
+  /** Polarlicht-Bahn: unter der hellen Kante wehen grüne und violette Schleier. */
+  polar(r, cx, vw) {
+    const c = this.c, a = Math.max(r.x0, cx - 20), b = Math.min(r.x1, cx + vw + 20), t = this.t; if (b <= a) return;
+    for (let x = Math.floor(a / 14) * 14; x < b; x += 14) {
+      const y = railAt(r, x).y, n = Math.sin(x * 0.011 + t * 1.3), deep = 62 + 34 * Math.sin(x * 0.023 - t * 2.1) + 18 * n, fade = Math.min(1, (x - r.x0) / 200, (r.x1 - x) / 200), g = c.createLinearGradient(0, y, 0, y + deep);
+      g.addColorStop(0, `rgba(${n > 0 ? '40,235,150' : '40,200,235'},${0.8 * fade})`); g.addColorStop(0.5, `rgba(140,70,245,${0.5 * fade})`); g.addColorStop(1, 'rgba(150,60,255,0)'); c.fillStyle = g; c.fillRect(x, y, 14, deep);
+    }
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const [w, col] of [[11, 'rgba(20,70,90,.55)'], [7, '#5dffc0'], [2.6, '#f4fff9']]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); for (let x = a; x < b; x += 10) c.lineTo(x, railAt(r, x).y + 2); c.stroke(); }
+  }
+
+  /** Ringe der Kuhglocke, und die Glocke selbst schwingt über dem Kopf. */
+  bell(game, dt) {
+    const c = this.c, r = game.rider, on = game.active?.kind === 'glocke'; c.lineCap = 'round';
+    this.tolls = this.tolls.filter(v => (v.age += dt) < 0.75);
+    for (const v of this.tolls) { const f = v.age / 0.75; if (f < 0) continue; for (const [col, lw] of [['#b5701a', 15], ['#ffe066', 8]]) { c.globalAlpha = Math.min(1, (1 - f) * 1.5); c.strokeStyle = col; c.lineWidth = lw * (1 - f * 0.5); c.beginPath(); c.arc(r.x, r.y - 70, 30 + f * 500, 0, TAU); c.stroke(); } }
+    c.globalAlpha = 1; this.toll = Math.max(0, (this.toll ?? 0) - dt); if (!on) return;
+    const s = Math.min(1, (game.active.time - game.active.left) * 5, game.active.left * 4) * (1 + 0.16 * (this.toll / 0.4)); this.at(r.x + 4, r.y - 148, () => art.sprite(c, 'glocke', s), Math.sin(game.active.left * Math.PI / 0.8) * 0.5);
   }
 
   /** Schallwellen des Brüllers, sie laufen der Lawine entgegen. */

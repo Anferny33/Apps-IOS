@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, POWERS } from '../js/game.js';
+import { Game, POWERS, railAt } from '../js/game.js';
 import { MAPS } from '../js/maps.js';
 import { HEROES } from '../js/progress.js';
 
-const DT = 1 / 120, NEW = ['kugel', 'glut', 'griff', 'duese', 'feder'];
+const DT = 1 / 120, NEW = ['kugel', 'glut', 'griff', 'duese', 'feder', 'bahn', 'glocke'];
 /** Fährt ohne einen einzigen Sprung und zündet die Kraft, sobald sie bereit ist; hold: Finger bleibt währenddessen liegen. */
 function use(power, { map = 'berg', seed = 1, hold = false, from = 8 } = {}) {
   const g = new Game({ seed, map, power, gang: false }), log = []; let low = 1e9, high = 0;
@@ -17,8 +17,8 @@ function use(power, { map = 'berg', seed = 1, hold = false, from = 8 } = {}) {
 
 test('Jede geheime Figur hat ihre eigene, neue Kraft', () => { assert.deepEqual(HEROES.filter(h => h.secret).map(h => h.power).sort(), [...NEW].sort()); for (const k of NEW) assert.ok(POWERS[k].time >= 5); });
 
-test('Mit Schneeball, Bandagen, Rucksack und Federn stürzt man auf keiner Map, auch ohne zu springen', () => {
-  for (const { id } of MAPS) for (const k of ['kugel', 'griff', 'duese', 'feder']) for (let seed = 1; seed <= 3; seed++) { const { g, ok, log, far } = use(k, { map: id, seed }); if (!ok) continue; assert.ok(!g.over, `${id} ${k} ${seed}: ${g.overReason}`); assert.ok(!log.some(e => e.type === 'crash'), `${id} ${k}`); assert.ok(far > 2000, `${id} ${k} ${far}`); }
+test('Mit Schneeball, Bandagen, Rucksack, Federn und Polarlicht stürzt man auf keiner Map, auch ohne zu springen', () => {
+  for (const { id } of MAPS) for (const k of ['kugel', 'griff', 'duese', 'feder', 'bahn']) for (let seed = 1; seed <= 3; seed++) { const { g, ok, log, far } = use(k, { map: id, seed }); if (!ok) continue; assert.ok(!g.over, `${id} ${k} ${seed}: ${g.overReason}`); assert.ok(!log.some(e => e.type === 'crash'), `${id} ${k}`); assert.ok(far > 2000, `${id} ${k} ${far}`); }
 });
 
 test('Riesenschneeball: zertrümmert Felsen und wirft am Ende die Lawine zurück', () => {
@@ -41,4 +41,19 @@ test('Raketenrucksack: Halten steigt, Loslassen sinkt, beides in Grenzen', () =>
 
 test('Sprungfedern: immer wieder hoch, mit Zeit für Saltos', () => {
   const { log } = use('feder'); const n = log.filter(e => e.type === 'boing').length; assert.ok(n >= 3 && n <= 12, `${n}`);
+});
+
+test('Polarlicht-Bahn: trägt durch die Luft und führt weich zur Piste zurück', () => {
+  for (const { id } of MAPS) { const g = new Game({ seed: 3, map: id, power: 'bahn', gang: false }); g.charge = 1; g.usePower(); const { rail } = g.rider; assert.ok(rail.lights, id); let top = 0;
+    for (let x = rail.x0; x < rail.x1; x += 15) { const h = g.line(x).y - railAt(rail, x).y; top = Math.max(top, h); assert.ok(h > -2, `${id} ${Math.round(x)}: ${h}`); } assert.ok(top > 180, `${id} ${top}`); assert.ok(g.line(rail.x1).y - railAt(rail, rail.x1).y < 90, id); }
+});
+
+test('Polarlicht-Bahn: abspringen, Salto drehen und wieder auf dem Band landen', () => {
+  const g = new Game({ seed: 3, power: 'bahn', gang: false }); g.charge = 1; g.usePower(); const { rail } = g.rider; for (let i = 0; i < 120; i++) g.step(DT);
+  g.press(); g.step(DT); g.release(); assert.equal(g.rider.state, 'air'); let back = false; for (let i = 0; i < 360 && !back; i++) { g.step(DT); back = g.rider.rail === rail; } assert.ok(back);
+});
+
+test('Kuhglocke: Felsen zerspringen, die Lawine weicht, der Multiplikator steigt', () => {
+  const g = new Game({ seed: 2, power: 'glocke', gang: false }); g.charge = 1; g.world.ensure(3000); g.world.rocks = [300, 500].map(d => ({ x: g.rider.x + d, y: g.world.groundAt(g.rider.x + d), size: 1, hit: false })); g.avalanche.x = g.rider.x - 320; const a = g.avalanche.x; g.usePower(); for (let i = 0; i < 20; i++) g.step(DT);
+  assert.equal(g.stats.smashed, 2); assert.ok(g.avalanche.x < a - 100); assert.equal(g.mult, 2); const log = []; for (let i = 0; i < 720; i++) { g.step(DT); log.push(...g.drainEvents()); } assert.ok(log.filter(e => e.type === 'chime').length >= 6);
 });

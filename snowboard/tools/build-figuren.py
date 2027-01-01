@@ -1,14 +1,14 @@
 """Baut die geheimen Figuren und die Heißluftballons: assets/figuren.webp, assets/ballon-<map>.webp und js/figuren-atlas.js.
 
-python3 tools/build-figuren.py <Ordner>   Bögen (Higgsfield, nicht im Repo): f_schnee, f_lava, f_mumie, f_robo, f_clown (Teile wie in build-art.py),
-kf_rear und kf_cool (Köpfe von hinten und grinsend, Raster 3 x 2 wie in build-wear.py), ballon, kraft (Symbole und Zubehör der Superkräfte) als .png
+python3 tools/build-figuren.py <Ordner>   Bögen (Higgsfield, nicht im Repo): f_schnee, f_lava, f_mumie, f_robo, f_clown, f_drache, f_kuh (Teile wie in build-art.py),
+kf_rear und kf_cool, für Drache und Kuh kg_rear und kg_cool (Köpfe von hinten und grinsend, Raster 3 x 2 wie in build-wear.py), ballon, kraft und kraft2 (Symbole und Zubehör der Superkräfte) als .png
 """
 import json, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 SRC, OUT, B = Path(sys.argv[1]), Path(__file__).resolve().parent.parent, 27
-WHO = ['schnee', 'lava', 'mumie', 'robo', 'clown']
+WHO = ['schnee', 'lava', 'mumie', 'robo', 'clown', 'drache', 'kuh']
 sprites = {}
 
 def load(n): a = np.array(Image.open(SRC / f'{n}.png').convert('RGBA')).astype(np.float32); a[..., 3] = np.clip(a[..., 3] * 2.2 - 60, 0, 255); return a
@@ -25,14 +25,15 @@ def round_top(a, cx, cy, r): b = a.copy(); yy, xx = np.mgrid[:a.shape[0], :a.sha
 def dark(a): d = a.copy(); d[..., :3] *= np.array([0.8, 0.78, 0.86], np.float32); return d
 
 rear, cool, same = load('kf_rear'), load('kf_cool'), {}
+rear2, cool2 = load('kg_rear'), load('kg_cool')
 for i, n in enumerate(WHO):
     a, look, neck = load(f'f_{n}'), n + '-', (486, 620); head = tight(a, 0, 0, 900, 760); add(look + 'head', a, head, 21.8, neck, 4)
     if n == 'lava':  # unter einer Mütze bleiben die Flammen aus
         m = Image.new('L', (a.shape[1], a.shape[0]), 255); ImageDraw.Draw(m).polygon([(150, 0), (760, 0), (760, 300), (690, 300), (640, 262), (560, 246), (470, 250), (390, 270), (320, 300), (270, 345), (150, 345)], fill=0)
         b = a.copy(); b[..., 3] *= np.array(m, np.float32) / 255; add(look + 'bare', b, tight(b, 0, 0, 900, 760), 21.8, neck, 4)
     else: same[look + 'bare'] = look + 'head'
-    for sheet, kind in ((rear, 'rear'), (cool, 'cool')):
-        cx, cy = i % 3 * 1664, i // 3 * 1664; add(look + kind, sheet, tight(sheet, cx, cy, cx + 1664, cy + 1664), 41.6, (cx + 832, cy + 1331), 4); same[f'{look}{kind}bare'] = look + kind
+    for sheet, kind in ((rear if i < 5 else rear2, 'rear'), (cool if i < 5 else cool2, 'cool')):
+        j = i % 5; z = sheet.shape[1] / 3; cx, cy = round(j % 3 * z), round(j // 3 * z); add(look + kind, sheet, tight(sheet, cx, cy, round(cx + z), round(cy + z)), z / 40, (cx + z / 2, cy + z * 0.8), 4); same[f'{look}{kind}bare'] = look + kind
     add(look + 'torso', a, tight(a, 1000, 0, 1760, 760), B, (1365, 640), neck=(1372, 205), rear=(1205, 335), front=(1530, 310))
     fore, boot = round_top(a, 428, 1095, 84), round_top(a, 2245, 1185, 105); foot = tight(a, 1950, 1000, 2720, 1530)
     for k, f in (('', lambda v: v), ('2', dark)):
@@ -47,6 +48,9 @@ for n, cx in (('kugel', 143), ('glut', 412), ('griff', 680), ('duese', 948), ('f
 add('schneeball', K, tight(K, *two(20, 410, 270, 660)), 104 * 2 / 50, two(143, 537), 2.4); sprites['schneeball']['rad'] = 50
 add('jetpack', K, tight(K, *two(280, 420, 540, 660)), 420 / 36, two(408, 530), 4, j0=two(348, 614), j1=two(431, 638)); sprites['jetpack']['jets'] = [sprites['jetpack'].pop('j0'), sprites['jetpack'].pop('j1')]
 add('feder', K, tight(K, *two(590, 410, 770, 670)), 14.6, two(680, 438), 4)
+K = load('kraft2')
+for n, cx in (('bahn', 515), ('glocke', 1360)): add('power-' + n, K, tight(K, cx - 400, 365, cx + 400, 1165), 743 / 64, (cx, 765))
+add('glocke', K, tight(K, 1800, 100, 2640, 1420), 706 / 58, (2238, 200), 3)
 W, x, y, row, atlas = 1500, 2, 2, 0, {}
 order = sorted(sprites, key=lambda n: -sprites[n]['img'].height); sheet = Image.new('RGBA', (W, 4000))
 for n in order:

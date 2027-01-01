@@ -65,6 +65,8 @@ export const POWERS = {
   griff: { name: 'Bandagen-Griff', time: 8, cost: 1000 },
   duese: { name: 'Raketenrucksack', time: 5, cost: 1000 },
   feder: { name: 'Sprungfedern', time: 6, cost: 950 },
+  bahn: { name: 'Polarlicht-Bahn', time: 7, cost: 950 },
+  glocke: { name: 'Riesen-Kuhglocke', time: 6, cost: 1000 },
 };
 /** Mit jeder Stufe der Figur wirkt die Superkraft länger und braucht weniger Punkte. */
 export const powerAt = (kind, level = 1) => ({ time: POWERS[kind].time * (1 + 0.12 * (level - 1)), cost: POWERS[kind].cost * (1 - 0.07 * (level - 1)) });
@@ -74,12 +76,19 @@ const CLOSE = 600;        // ab hier sitzt die Lawine spürbar im Nacken
 const GLIDE = { height: 185, speed: 640 };
 const MOON_TOP = 380;     // ab hier bremst der Mondsprung den Aufstieg
 const MOON = 0.3;         // Anteil der Schwerkraft beim Mondsprung
-const CARRIES = ['rakete', 'schirm', 'mond', 'kugel', 'griff', 'duese', 'feder']; // tragen weiter, als man sehen kann
+const CARRIES = ['rakete', 'schirm', 'mond', 'kugel', 'griff', 'duese', 'feder', 'bahn']; // tragen weiter, als man sehen kann
 const ROCKET = 900;
 const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const ROLL = { speed: 800, throw: 1500, blast: 800 }; // Riesenschneeball: Tempo; so weit fliegt die Lawine zurück und so weit zerspringen Felsen, wenn er platzt
 const MELT = { far: 850, pause: 0.16, coins: 4, slow: 0.5 }; // Goldglut: Reichweite, Takt, Münzen je Fels; so zäh kommt die Lawine voran
 const JET = { up: 400, down: 250, top: 430, low: 75, speed: 700 }; // Raketenrucksack: Steigen beim Halten, Sinken beim Loslassen, größte und kleinste Höhe
+const LIGHTS = { speed: 790, high: 175, wave: 70, step: 20 }; // Polarlicht-Bahn: Tempo, mittlere Höhe über der Piste, Wellen, Abstand der Stützpunkte
+const BELL = { every: 0.8, far: 560, push: 150, pull: 420 }; // Kuhglocke: Takt, so weit zerspringen Felsen, so weit weicht die Lawine, so weit fliegen Münzen heran
+/** Höhe und Neigung einer Schiene; die Polarlicht-Bahn ist gekrümmt und hat Stützpunkte. */
+export function railAt(rail, x) {
+  if (!rail.ys) { const k = (rail.y1 - rail.y0) / (rail.x1 - rail.x0); return { y: rail.y0 + k * (x - rail.x0), k }; }
+  const f = Math.max(0, Math.min(rail.ys.length - 1.001, (x - rail.x0) / LIGHTS.step)), i = Math.floor(f), a = rail.ys[i], b = rail.ys[i + 1]; return { y: a + (b - a) * (f - i), k: (b - a) / LIGHTS.step };
+}
 const SPRING = { lift: 640, flip: 1.3, coins: 1 }; // Sprungfedern: Schwung nach jeder Landung, Drehtempo, Münzen je Hüpfer
 const RELOAD = 0.4;       // Rocket Launcher: Sekunden zwischen zwei Schüssen
 const SHOW = { coins: 25, points: 300, boost: 1.6 }; // Lohn einer Paradestrecke
@@ -419,7 +428,7 @@ export class Game {
     if (r.mount === 'glider') return false; // der Flug bringt einen schon über alles hinweg
     if (this.ability === 'rakete') return w.coins.filter(c => !c.taken && c.x > r.x && c.x < r.x + 1000).length >= 6;
     const big = r.mount && r.mount !== 'duck';
-    return (!['bruell', 'werfer', 'glut'].includes(this.ability) && w.gaps.some(g => !g.ice && g.x1 > r.x && g.x0 < r.x + 800)) || (!big && w.rocks.some(k => !k.hit && k.x > r.x && k.x < r.x + (this.ability === 'werfer' ? 900 : 450)));
+    return (!['bruell', 'werfer', 'glut', 'glocke'].includes(this.ability) && w.gaps.some(g => !g.ice && g.x1 > r.x && g.x0 < r.x + 800)) || (!big && w.rocks.some(k => !k.hit && k.x > r.x && k.x < r.x + (this.ability === 'werfer' ? 900 : 450)));
   }
 
   /** Reisetempo der Lawine, ohne das Aufholen bei großem Vorsprung: rollt langsam an, wird mit der Strecke schneller. */
@@ -506,6 +515,7 @@ export class Game {
     }
     if (kind === 'mond' && r.state !== 'crash') this.moonJump();
     if (kind === 'duese') this.ignite();
+    if (kind === 'bahn') { this.lights(); this.slack = Math.max(this.slack, 1900); }
     return true;
   }
 
@@ -555,6 +565,31 @@ export class Game {
     w.coins.sort((a, b) => a.x - b.x);
   }
 
+  /** Polarlicht-Bahn: ein leuchtendes Band, das vor den Füßen beginnt, sich in die Luft schwingt und wieder zur Piste führt. */
+  lights() {
+    const r = this.rider, w = this.world, x0 = r.x - 30, len = this.active.time * LIGHTS.speed, n = Math.round(len / LIGHTS.step); w.ensure(x0 + len + 900);
+    if (r.mount === 'glider' || r.mount === 'racer') { this.emit('dismount', { kind: r.mount, by: 'bahn' }); r.mount = null; r.herd = false; r.race = 0; }
+    const wide = Array.from({ length: n + 29 }, (_, i) => this.line(x0 + (i - 14) * LIGHTS.step).y), base = wide.slice(14, n + 15), lift = Math.max(0, this.line(r.x).y - r.y);
+    const ys = base.map((_, i) => { let s = 0; for (let j = i; j <= i + 28; j++) s += wide[j]; // geglättet, damit Kanten der Piste nicht durchschlagen
+      const u = i * LIGHTS.step, up = Math.min(1, u / 620), down = Math.min(1, (len - u) / 700), e = up * up * (3 - 2 * up), d = down * down * (3 - 2 * down);
+      return Math.min(base[i] - 22 - 30 * e, (base[i] * (1 - e) + s / 29 * e) - 22 - lift * (1 - e) - ((LIGHTS.high + LIGHTS.wave * Math.sin(u / 330)) * d + 40) * e); });
+    const rail = { x0, x1: x0 + len, y0: ys[0], y1: ys[n], ys, lights: true }; w.rails.push(rail); w.rails.sort((a, b) => a.x0 - b.x0);
+    for (let x = x0 + 260, i = 0; x < rail.x1 - 200; x += 58, i++) if (i % 8 < 6) w.coins.push({ x, y: railAt(rail, x).y - 30 - (i % 24 > 15 ? 120 : 0), taken: false }); // mal auf dem Band, mal darüber für alle, die abspringen
+    w.coins.sort((a, b) => a.x - b.x);
+    if (r.state === 'grind') this.endGrind(); if (r.stunt) r.stunt = null; r.next = null; r.done = [];
+    const at = railAt(rail, r.x); Object.assign(r, { state: 'grind', rail, floor: null, plunge: null, ghost: false, grindStart: r.x, y: at.y, angle: Math.atan(at.k), spin: 0, rot: 0, flips: 0, speed: Math.max(r.speed, 620) }); this.active.rail = rail; this.armed = false; this.emit('grindStart');
+  }
+
+  /** Ein Schlag der Kuhglocke. */
+  chime() {
+    const r = this.rider, w = this.world; let n = 0;
+    for (const k of w.rocks) if (!k.hit && k.x > r.x - 60 && k.x < r.x + BELL.far) { this.smash(k); n++; }
+    for (const c of w.coins) if (!c.taken && Math.abs(c.x - r.x) < BELL.pull && Math.abs(c.y - r.y) < BELL.pull) c.pulled = true;
+    this.avalanche.x = Math.min(this.avalanche.x - BELL.push, r.x - 300); this.slack = Math.max(this.slack, 1900);
+    this.mult = Math.min(10, this.mult + 1); this.stats.maxMult = Math.max(this.stats.maxMult, this.mult); this.comboTime = this.comboMax = COMBO_TIME * this.mods.combo; this.boost = Math.max(this.boost, 0.5);
+    this.emit('chime', { n, mult: this.mult });
+  }
+
   /** Der Schneeball platzt: Die Lawine fliegt zurück, Felsen ringsum zerspringen. */
   burst() {
     const r = this.rider; this.avalanche.x = Math.min(this.avalanche.x, r.x - ROLL.throw); this.slack = Math.max(this.slack, 1900);
@@ -584,11 +619,13 @@ export class Game {
     if (a.kind === 'mond' && r.state === 'air' && !r.ghost) { r.vx = Math.max(r.vx, Math.min(this.airSpeed, r.vx + 900 * dt)); r.speed = Math.max(r.speed, r.vx); }
     if (a.kind === 'mond' && r.state === 'ground') r.speed = Math.max(r.speed, Math.min(this.airSpeed, r.speed + 900 * dt));
     if (a.kind === 'mond' && !a.up && r.state === 'ground') this.moonJump(); // nach einem Sturz erst aufstehen, dann springen
-    if (['kugel', 'griff', 'feder', 'duese'].includes(a.kind)) r.invuln = Math.max(r.invuln, 0.3); // damit stürzt man nicht
+    if (['kugel', 'griff', 'feder', 'duese', 'bahn', 'glocke'].includes(a.kind)) r.invuln = Math.max(r.invuln, 0.3); // damit stürzt man nicht
     if (a.kind === 'kugel') {
       r.speed = Math.max(r.speed, Math.min(ROLL.speed, r.speed + 900 * dt)); if (r.state === 'air') r.vx = Math.max(r.vx, Math.min(ROLL.speed, r.vx + 700 * dt));
       if (a.left <= dt) this.burst();
     }
+    if (a.kind === 'glocke' && (a.next -= dt) <= 0) { a.next = BELL.every; this.chime(); }
+    if (a.kind === 'bahn' && r.state === 'grind' && r.rail === a.rail) { r.speed = toward(r.speed, LIGHTS.speed, 900 * dt); a.left = Math.max(a.left, 0.05); }
     if (a.kind === 'glut' && (a.next -= dt) <= 0) a.next = this.melt() ? MELT.pause : 0.05;
     if (a.kind === 'feder') {
       if (r.state === 'ground' && !r.mount) { const k = this.slopeAt(r.x); r.speed = Math.max(r.speed, 540); r.vx = Math.max(r.vx, 540); this.takeOff(); r.jumped = true; r.floor = null; r.vy = Math.min(0, k * r.vx) + Math.max(0, k * r.vx) * 0.6 - SPRING.lift; this.stats.coins += SPRING.coins; this.emit('boing', { coins: SPRING.coins }); for (const o of this.world.rocks) if (!o.hit && Math.abs(o.x - r.x) < 90) this.smash(o); }
@@ -911,8 +948,7 @@ export class Game {
 
     for (const rail of w.rails) {
       if (r.x < rail.x0 || r.x > rail.x1 || px > rail.x1) continue;
-      const k = (rail.y1 - rail.y0) / (rail.x1 - rail.x0);
-      const y0 = rail.y0 + k * (px - rail.x0), y1 = rail.y0 + k * (r.x - rail.x0);
+      const { y: y1, k } = railAt(rail, r.x), y0 = railAt(rail, Math.max(px, rail.x0)).y;
       if (py <= y0 + 3 && r.y >= y1 && !r.ghost) {
         r.y = y1;
         if (this.land(Math.atan(k), true)) {
@@ -1072,19 +1108,20 @@ export class Game {
 
   stepGrind(dt) {
     const r = this.rider, rail = r.rail;
-    const k = (rail.y1 - rail.y0) / (rail.x1 - rail.x0);
+    const { k } = railAt(rail, r.x);
     const th = this.accelerate(k, dt, 150 * this.feel.rail);
     r.angle += wrap(th - r.angle) * Math.min(1, dt * 22);
     this.stats.grind += r.vx * dt / UNITS_PER_M;
     r.x += r.vx * dt;
-    r.y = rail.y0 + k * (r.x - rail.x0);
+    r.y = railAt(rail, r.x).y;
     if (r.x >= rail.x1) { this.endGrind(); this.takeOff(); }
   }
 
   endGrind() {
     const r = this.rider, m = (Math.min(r.x, r.rail.x1) - r.grindStart) / UNITS_PER_M;
     r.rail = null;
-    if (m > 4) { this.boost = Math.min(4, this.boost + 0.5); this.trick('Grind', Math.round(m) * 10); }
+    if (this.active?.kind === 'bahn' && m > 20) { this.boost = Math.min(4, this.boost + 0.5); this.trick('Polarlicht-Ritt', Math.min(400, Math.round(m) * 4)); }
+    else if (m > 4) { this.boost = Math.min(4, this.boost + 0.5); this.trick('Grind', Math.round(m) * 10); }
     this.emit('grindEnd');
   }
 
@@ -1251,7 +1288,7 @@ export class Game {
   touchObjects(dt) {
     if (this.pet) this.stepPet(dt);
     const r = this.rider, w = this.world, cy = r.y - 26;
-    const pull = { rakete: 170, schirm: 260, mond: 110, kugel: 130, glut: 150, griff: 430, duese: 120, feder: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
+    const pull = { rakete: 170, schirm: 260, mond: 110, kugel: 130, glut: 150, bahn: 110, griff: 430, duese: 120, feder: 110 }[this.active?.kind] ?? (this.magnet ? 210 : r.plunge ? 150 : r.mount === 'racer' ? 120 : 0), reach = Math.max(40 * this.mods.magnet, pull);
     for (const c of w.coins) {
       if (c.x > r.x + 300) break;
       if (c.taken) continue;

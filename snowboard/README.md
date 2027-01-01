@@ -43,7 +43,7 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 
 ## Geheime Figuren, Ballons, Tier-Taxi, Punkterausch
 
-- Geheime Figuren stehen mit `secret: { map, stat, goal }` in `HEROES` (`js/progress.js`). Ihre Bilder und Kräfte-Symbole baut `tools/build-figuren.py`, die Kräfte selbst stehen in `js/game.js` (`kugel`, `glut`, `griff`, `duese`, `feder`).
+- Geheime Figuren stehen mit `secret: { map, stat, goal }` in `HEROES` (`js/progress.js`). Ihre Bilder und Kräfte-Symbole baut `tools/build-figuren.py`, die Kräfte selbst stehen in `js/game.js` (`kugel`, `glut`, `griff`, `duese`, `feder`, `bahn`, `glocke`).
 - `js/ballon.js`: Überraschung wie Gang oder Gondel, im Wechsel mit ihnen. `js/taxi.js`: Mitfahrer auf dem Schneemobil, höchstens drei je Ritt, sonst werden die Läufe zu lang.
 - Punkterausch: `judge()` in `js/game.js`, drei gerade Landungen mit Salto oder Trick in Folge verdoppeln die Punkte.
 

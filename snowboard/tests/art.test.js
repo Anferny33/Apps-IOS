@@ -112,12 +112,12 @@ test('Drehung: beginnt und endet von vorn, zeigt dazwischen den Rücken und wird
 
 test('Geheime Figuren: alle Teile, jede Haltung, jede Mütze; Ballon auf jeder Map', () => {
   const { c, used } = recorder(), own = new Set(Object.values(FIGUREN_ATLAS).map(s => `${s.x},${s.y},${s.w},${s.h}`)), secret = HEROES.filter(h => h.secret);
-  assert.equal(secret.length, 5); assert.ok(existsSync(new URL('../assets/figuren.webp', import.meta.url)));
+  assert.equal(secret.length, 7); assert.ok(existsSync(new URL('../assets/figuren.webp', import.meta.url)));
   for (const h of secret) {
     assert.ok(FIT[h.look], h.id); assert.ok(h.riddle && h.price === Infinity); assert.ok(MAPS.some(m => m.id === h.secret.map));
     for (const pose of Object.values(POSES)) for (const hat of [undefined, 'hat-cowboy']) for (const cool of [0, 0.4]) for (const back of [false, true]) art.rider(c, pose, { look: h.look, scarf: h.scarf, outfit: { hat }, cool, back });
   }
-  for (const h of secret) { art.sprite(c, `power-${h.power}`); art.sprite(c, `${h.look}rear`); } art.sprite(c, 'schneeball'); art.sprite(c, 'feder'); art.rider(c, POSES.air, { look: 'robo-', jet: { t: 1, full: true } });
+  for (const h of secret) { art.sprite(c, `power-${h.power}`); art.sprite(c, `${h.look}rear`); } art.sprite(c, 'schneeball'); art.sprite(c, 'glocke'); art.sprite(c, 'feder'); art.rider(c, POSES.air, { look: 'robo-', jet: { t: 1, full: true } });
   const seen = new Set(used.map(u => `${u.x},${u.y},${u.w},${u.h}`)); for (const k of own) assert.ok(seen.has(k), k);
   for (const { id } of MAPS) { assert.ok(BALLON_ATLAS[id].ballon.w > 100); assert.ok(existsSync(new URL(`../assets/ballon-${id}.webp`, import.meta.url))); }
 });
