@@ -1,4 +1,5 @@
 // Dauerhafter Fortschritt: Münzen, Rekord, Aufgaben, Boards, Figuren, Maps.
+import { PAGES, STICKERS } from './album.js';
 import { MAPS } from './maps.js';
 import { WEAR, SLOTS, wearOf } from './wear.js';
 import { TRICKS } from './tricks.js';
@@ -68,6 +69,7 @@ const defaults = () => ({
   coins: 0, best: 0, bestFree: 0, // bestFree: Rekord im Freeride
   level: 0, board: BOARDS[0].id, owned: [BOARDS[0].id], hero: HEROES[0].id, heroes: [HEROES[0].id], map: MAPS[0].id, maps: [MAPS[0].id], powerSeen: false, muted: false, music: true,
   secrets: [], // entdeckte geheime Orte
+  album: {}, pages: [], albumNew: false, // Sticker mit Anzahl, belohnte Seiten, ungesehene Sticker
   pets: [], pet: null, // gekaufte Begleiter und der, der mitfährt
   items: {}, // Vorrat an Verbrauchs-Items
   tricks: [], landed: [], // gekaufte Tricks; schon einmal gestandene brauchen keinen Hinweis mehr
@@ -97,6 +99,9 @@ export function loadSave(storage, key = KEY) {
   if (s.pets.includes(raw.pet)) s.pet = raw.pet;
   for (const { id } of ITEMS) { const n = Math.min(ITEM_MAX, count(raw.items?.[id])); if (n) s.items[id] = n; }
   if (Array.isArray(raw.secrets)) s.secrets = Object.keys(SECRETS).filter(k => raw.secrets.includes(k));
+  for (const { id } of STICKERS) { const n = Math.min(9999, count(raw.album?.[id])); if (n) s.album[id] = n; }
+  if (Array.isArray(raw.pages)) s.pages = PAGES.filter(p => raw.pages.includes(p.id)).map(p => p.id);
+  s.albumNew = raw.albumNew === true;
   if (Array.isArray(raw.wear)) s.wear = WEAR.filter(w => raw.wear.includes(w.id)).map(w => w.id);
   for (const h of HEROES) {
     const level = Math.min(count(raw.levels?.[h.id]), LEVELS.length + 1);

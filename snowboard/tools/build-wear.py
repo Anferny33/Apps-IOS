@@ -1,6 +1,6 @@
 """Baut assets/wear.webp und js/wear-atlas.js: Kleidung und Köpfe ohne Mütze oder Brille.
 
-python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, k_hinten, k_hintenbar, k_cool, k_coolbar, hats, hats2, hats3, schal1, schal2, gogs, gogs2, jack, jack2 als .png
+python3 tools/build-wear.py <Ordner>   Bögen (Higgsfield, nicht im Repo): k_bare, k_hat, k_gog, k_hinten, k_hintenbar, k_cool, k_coolbar, hats, hats2, hats3, hats4, schal1, schal2, gogs, gogs2, jack, jack2 als .png
 Köpfe: gleiches Raster wie die Vorlage (3 x 2 Zellen), Nullpunkt ist der Hals wie bei den Köpfen in build-art.py.
 Mützen: Nullpunkt ist die Mitte des vorderen Rands, `-back` liegt hinter dem Kopf. Brillen: Nullpunkt zwischen den Augen.
 Wie sie auf jedem Kopf sitzen, steht in FIT in js/wear.js.
@@ -57,7 +57,7 @@ for sheet, kind in (('k_hinten', 'rear'), ('k_hintenbar', 'rearbare'), ('k_cool'
         add(look + kind, a, box, unit, neck)
 
 # ---- Mützen ----
-S1, S2, S3 = load('hats'), load('hats2'), load('hats3')
+S1, S2, S3, S4 = (load(n) for n in ('hats', 'hats2', 'hats3', 'hats4'))
 for H, name, box, rim, line, back in (
     (S1, 'hat-flocke', (744, 248, 2060, 1600), (1430, 1230), [(890, 1620), (960, 1560), (985, 1490), (1060, 1410), (1200, 1300), (1400, 1185), (1600, 1105), (1760, 1070), (1880, 1080), (1950, 1125), (1965, 1190), (2060, 1230)], False),
     (S1, 'hat-fuchs', (2864, 280, 4240, 1560), (3600, 1220), [(3040, 1570), (3085, 1500), (3110, 1430), (3220, 1345), (3420, 1240), (3620, 1155), (3820, 1098), (3990, 1080), (4080, 1100), (4125, 1160), (4110, 1230), (4240, 1300)], False),
@@ -71,6 +71,15 @@ for H, name, box, rim, line, back in (
     (S3, 'hat-drache', (2912, 272, 4240, 1560), (3600, 1220), [(3030, 1560), (3080, 1490), (3130, 1420), (3240, 1330), (3420, 1222), (3620, 1150), (3820, 1095), (3990, 1085), (4110, 1100), (4150, 1160), (4120, 1240), (4240, 1300)], False)):
     add(name, cut(H, line + [(line[-1][0], 3300 if box[1] > 1700 else 1650), (line[0][0], 3300 if box[1] > 1700 else 1650)]), box, U, rim)
     if back: add(name + '-back', H, box, U, rim)
+
+# Belohnungen aus dem Sammelalbum; Kästen und Schnitte in Drittelpunkten des Bogens
+for name, box, rim, gone in (
+    ('hat-pirat', (106, 108, 750, 504), (500, 375), [(330, 520), (340, 470), (360, 440), (410, 405), (480, 380), (560, 363), (620, 360), (652, 368), (657, 385), (690, 410), (700, 520)]),
+    ('hat-flieger', (980, 74, 1408, 610), (1235, 348), [(1146, 620), (1146, 475), (1130, 455), (1128, 388), (1165, 378), (1215, 353), (1280, 337), (1330, 330), (1346, 345), (1350, 435), (1342, 620)]),
+    ('hat-champion', (196, 610, 674, 1024), (520, 836), [(434, 1040), (430, 945), (413, 915), (411, 880), (420, 856), (450, 841), (500, 833), (550, 838), (585, 847), (615, 822), (650, 804), (654, 900), (642, 1040)]),
+    ('hat-juwelen', (974, 630, 1426, 990), (1230, 908), [(1035, 1000), (1050, 968), (1062, 962), (1100, 943), (1200, 912), (1300, 888), (1395, 870), (1412, 872), (1430, 900), (1430, 1000)])):
+    box, rim, gone = [v * 3 for v in box], [v * 3 for v in rim], [(x * 3, y * 3) for x, y in gone]
+    add(name, cut(S4, gone), box, U, rim); add(name + '-back', S4, box, U, rim)
 
 add('hat-pharao', cut(S3, [(1195, 2470), (1240, 2400), (1310, 2302), (1420, 2247), (1560, 2220), (1700, 2214), (1745, 2237), (1715, 2330), (1690, 2360), (1705, 2500), (1755, 2690), (1600, 2650), (1400, 2650), (1255, 2690), (1215, 2560)]), (728, 1768, 2070, 3165), U, (1480, 2300))
 add('hat-pharao-back', S3, (728, 1768, 2070, 3165), U, (1480, 2300))

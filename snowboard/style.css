@@ -13,7 +13,7 @@ body[data-screen=run] #hud, body[data-screen=pause] #hud, body[data-screen=pause
 body[data-screen=result] #result, body[data-screen=guide] #guide, body[data-screen=free] #free { display: flex; }
 body[data-screen=menu] #menu { display: grid; }
 body[data-screen=loading] #loading { display: grid; place-items: center; text-align: center; font-size: 22px; font-weight: 700; color: var(--paper); }
-body[data-screen=shop] #shop, body[data-screen=hero] #dress { display: flex; }
+body[data-screen=shop] #shop, body[data-screen=hero] #dress, body[data-screen=album] #album { display: flex; }
 
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 button:focus-visible { outline: 3px solid var(--sun); outline-offset: 3px; }
@@ -160,3 +160,12 @@ body[data-screen=pause] :is(.hint, .toast) { visibility: hidden; }
 .kit.on:not(:empty) ~ .hint { left: calc(var(--l) + 92px); right: calc(var(--r) + 176px); transform: none; margin: 0 auto; width: fit-content; white-space: normal; font-size: 17px; line-height: 1.2; }
 @media (max-height: 330px) { .kit.on:not(:empty) ~ .hint { right: calc(var(--r) + 138px); left: calc(var(--l) + 80px); font-size: 15px; } }
 @media (max-height: 330px) { .throw { width: 72px; height: 72px; padding: 7px; } .throw.on ~ .kit { bottom: calc(var(--b) + 90px); } }
+#album { flex-direction: column; align-items: stretch; justify-content: flex-start; } #toAlbum { margin-left: 4px; position: relative; } #toAlbum.new::after { content: ""; position: absolute; right: -3px; top: -3px; width: 15px; height: 15px; border: 3px solid var(--ink); border-radius: 50%; background: var(--red); }
+.albumpage { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 10px 0 2px; }
+.prize { flex: 0 0 158px; background: var(--paper); border: 3px solid var(--ink); border-radius: 14px; padding: 8px 9px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; font-weight: 800; font-size: 16px; line-height: 1.15; } .prize canvas { zoom: 1.5; } #albumCount { white-space: nowrap; margin-left: auto; } .prize small { font-size: 14px; font-weight: 600; color: #6c6858; } .prize .bar { width: 100%; height: 12px; border: 2px solid var(--ink); border-radius: 7px; background: linear-gradient(90deg, #4cc46f var(--p), #e4dcc8 0); } .prize.done { background: var(--sun); } .prize.done small { color: var(--ink); }
+.stickers { flex: 1; min-width: 0; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); grid-template-columns: repeat(var(--n), minmax(104px, 1fr)); gap: 9px; overflow-x: auto; touch-action: pan-x; } .stickers.few { grid-template-rows: minmax(0, 1fr); align-items: center; } .stickers.few .sticker { max-height: 190px; height: 100%; }
+.sticker { min-width: 0; border: 3px solid var(--ink); border-radius: 12px; background: #fffdf5; padding: 5px 5px 4px; display: flex; flex-direction: column; align-items: center; position: relative; font-weight: 800; font-size: 13.5px; line-height: 1.08; color: var(--ink); text-align: center; } .sticker .pic { flex: 1; min-height: 0; width: 100%; display: grid; place-items: center; grid-template-rows: minmax(0, 1fr); } .sticker canvas { max-width: 100%; max-height: 100%; width: auto !important; height: 100% !important; object-fit: contain; }
+.sticker.lack { background: rgba(255, 248, 234, .55); border-style: dashed; } .sticker.lack canvas { filter: brightness(0); opacity: .26; } .sticker i { position: absolute; right: -2px; top: -2px; min-width: 24px; padding: 0 4px; border: 2px solid var(--ink); border-radius: 10px; background: var(--sun); font-style: normal; font-size: 13px; line-height: 20px; }
+body[data-screen=album] .toast { left: 50%; transform: translateX(-50%); max-width: 92%; z-index: 9; bottom: calc(var(--b) + 10px); }
+@media (max-height: 360px) { .prize { flex-basis: 132px; font-size: 14px; } .prize canvas { zoom: 1.2; } .sticker { font-size: 12px; } .stickers { grid-template-columns: repeat(var(--n), minmax(92px, 1fr)); } }
+@media (max-width: 720px) { #albumCount { font-size: 16px; } }

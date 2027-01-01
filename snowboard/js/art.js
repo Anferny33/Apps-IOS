@@ -1,6 +1,7 @@
 // Gemalte Figuren und Gegenstände aus dem Bildbogen. Ursprung ist jeweils der Bodenkontakt, y nach oben ist negativ.
 import { ATLAS, MAP_ATLAS } from './atlas.js';
 import { MOUNT_ATLAS } from './mounts-atlas.js';
+import { ALBUM_ATLAS } from './album-atlas.js';
 import { GANG_ATLAS } from './gang-atlas.js';
 import { RAUPE_ATLAS } from './raupe-atlas.js';
 import { WUNDER_ATLAS } from './wunder-atlas.js';
@@ -32,14 +33,14 @@ export const fetchItem = id => images[id] ??= fetchImage(`item-${id}`).then(im =
 /** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
 export async function loadArt({ id, look }) {
   const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])], ride = MOUNT_ATLAS[id] ? [`mounts-${id}`] : [];
-  const [sprites, wear, pets, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), images.pets ?? fetchImage('pets'), ...names.map(n => fetchImage(n === 'snow' && look.base === 'berg' ? n : pre + n)), ...ride.map(fetchImage)]);
+  const [sprites, wear, pets, album, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), images.wear ?? fetchImage('wear'), images.pets ?? fetchImage('pets'), images.album ?? fetchImage('album'), ...names.map(n => fetchImage(n === 'snow' && look.base === 'berg' ? n : pre + n)), ...ride.map(fetchImage)]);
   const like = look.base ?? id; // Bilder für Höhle, Hochweg und Hütte kann eine Map von einer anderen übernehmen
   return () => {
     for (const n of Object.keys(images)) delete images[n];
     for (const [k, n] of [['ebene', `ebene-${like}`], ['deck', `deck-${like}`], ['high', `hoch-${like}`], ['race', `huette-${like}`], ['belly', `bauch-${like}`], ...(GANG_ATLAS[id] ? [['gang', `gang-${id}`], ['raupe', `raupe-${id}`], ['wunder', `wunder-${id}`], ['ufo', 'ufo']] : [])]) fetchImage(n).then(im => { if (theme.id === id) images[k] = im; }).catch(() => {});
     fetchImage('schatz').then(im => { if (theme.id === id) images.schatz = im; }).catch(() => {});
     fetchImage(`secret-${like}`).then(im => { if (theme.id === id) images.secret = im; }).catch(() => {}); // braucht man erst später
-    images.sprites = sprites; images.wear = wear; images.pets = pets; names.forEach((n, i) => { images[n] = loaded[i]; }); if (ride.length) images.mounts = loaded.at(-1);
+    images.sprites = sprites; images.wear = wear; images.pets = pets; images.album = album; names.forEach((n, i) => { images[n] = loaded[i]; }); if (ride.length) images.mounts = loaded.at(-1);
     useTheme(id, look);
     // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
     if (!pre) for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
@@ -48,7 +49,7 @@ export async function loadArt({ id, look }) {
 export function useTheme(id, look) { theme.id = id; theme.cuts = id === 'park' ? PARK_ATLAS : id === 'rummel' ? { ...RUMMEL_ATLAS, ...MOUNT_ATLAS[id] } : MAP_ATLAS[id] ? { ...MAP_ATLAS[id], ...MOUNT_ATLAS[id] } : null; theme.shadow = look.shadow; }
 
 /** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
-export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
+export const cut = name => theme.cuts?.[name] ?? GANG_ATLAS[theme.id]?.[name] ?? RAUPE_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS[theme.id]?.[name] ?? WUNDER_ATLAS.ufo[name] ?? SCHATZ_ATLAS[name] ?? ALBUM_ATLAS[name] ?? ATLAS[name] ?? WEAR_ATLAS[name];
 
 /** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
 export function sprite(c, name, sx = 1, sy = sx) {

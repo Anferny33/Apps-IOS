@@ -3,6 +3,7 @@ import { Game, POWERS, powerAt } from './game.js';
 import { loadArt, fetchItem, sprite, cut, rider, head, tail, restTail, petSprite } from './art.js';
 import { SLOTS, WEAR, wearOf } from './wear.js';
 import { SECRETS } from './secrets.js';
+import { PAGES, STICKERS, stickerFor, stickerOf, pageOf, countOf, foundOn, foundAll, stick, reward } from './album.js';
 import { TRICKS, trickOf, swipe } from './tricks.js';
 import { POSES, STUNT_POSE } from './pose.js';
 import { Renderer } from './render.js';
@@ -62,7 +63,7 @@ function newGame() {
   if (test) game.charge = 1; // im Testmodus gleich einsatzbereit
   if (!ride) $('ball').src = `assets/ball-${view.map.id}.webp`;
   if (game.rescue) fetchItem('rettung'); if (game.helmet) fetchItem('helm'); renderKit();
-  view.reset(); overTime = 0; settled = true; doneToasts.clear();
+  view.reset(); overTime = 0; notes.length = 0; settled = true; doneToasts.clear();
   toastTime = 0; $('toast').classList.remove('on');
 }
 
@@ -104,7 +105,7 @@ async function retry() {
 addEventListener('online', retry);
 
 function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = null; sound.quiet(); } tune(); }
-const tune = () => sound.setTune(['menu', 'guide', 'free', 'shop', 'hero'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
+const tune = () => sound.setTune(['menu', 'guide', 'free', 'shop', 'hero', 'album'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
 
 // ---- Oberfläche ----
 
@@ -136,7 +137,7 @@ function refresh() {
   $('swatch').replaceChildren(boardPicture(b.id, 52)); $('face').replaceChildren(facePicture(hero())); $('place').style.backgroundImage = `url(assets/map-${shownMap()}.webp)`;
   $('power').replaceChildren(emblem(hero().power, 58)); $('power').classList.add('has');
   document.querySelectorAll('[data-purse]').forEach(e => { e.textContent = num(save.coins); });
-  document.querySelectorAll('[data-missions]').forEach(ul => renderMissions(ul, save.missions, game.stats));
+  $('toAlbum').classList.toggle('new', save.albumNew); document.querySelectorAll('[data-missions]').forEach(ul => renderMissions(ul, save.missions, game.stats));
   document.querySelectorAll('[data-mute]').forEach(e => {
     e.setAttribute('aria-label', save.muted ? 'Geräusche einschalten' : 'Geräusche ausschalten');
     e.innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/>${save.muted ? '<path d="m16 9 5 6m0-6-5 6" fill="none" stroke="#d1345b" stroke-width="2.2" stroke-linecap="round"/>' : '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#3a2130" stroke-width="2" stroke-linecap="round"/>'}</svg>`;
@@ -216,6 +217,40 @@ function renderShop() {
 }
 function openShop(which) { tab = which; sound.play({ type: 'ui' }); renderShop(); $('boards').scrollLeft = 0; show('shop'); }
 
+// ---- Sammelalbum ----
+
+let page = PAGES[0].id;
+const albumPicture = (art, width = 120) => picture(width, 50, 50, 25, 25, c => sprite(c, `al-${art}`));
+function renderAlbum() {
+  const p = pageOf(page), have = foundOn(save, p), done = save.pages.includes(p.id);
+  $('albumCount').textContent = `${foundAll(save)} von ${STICKERS.length}`;
+  $('albumTabs').replaceChildren(...PAGES.map(q => { const b = document.createElement('button'); b.textContent = q.name; b.setAttribute('aria-pressed', q === p); b.onclick = () => { page = q.id; sound.play({ type: 'ui' }); renderAlbum(); $('stickers').scrollLeft = 0; }; return b; }));
+  const box = $('prize'), bar = document.createElement('div'), text = document.createElement('span'), small = document.createElement('small'), w = p.wear && wearOf(p.wear);
+  bar.className = 'bar'; bar.style.setProperty('--p', `${have / p.items.length * 100}%`); box.classList.toggle('done', done);
+  text.textContent = w ? `${w.name} + ${p.coins} Münzen` : `${p.coins} Münzen`; small.textContent = done ? w ? 'Geschafft! Anziehen kannst du ihn unter Figuren.' : 'Geschafft!' : `${have} von ${p.items.length}: Volle Seite bringt`;
+  box.replaceChildren(...(w ? [wearPicture(hero(), 'hat', w)] : [picture(70, 62, 50, 31, 25, c => { for (const [x, y] of [[-15, 8], [15, 8], [0, -8]]) { c.save(); c.translate(x, y); sprite(c, 'coin', 1.05); c.restore(); } })]), ...(done ? [text, small] : [small, text]), bar);
+  const few = p.items.length < 7; $('stickers').classList.toggle('few', few); $('stickers').style.setProperty('--n', few ? p.items.length : Math.ceil(p.items.length / 2));
+  $('stickers').replaceChildren(...p.items.map(s => {
+    const n = countOf(save, s.id), b = document.createElement('button'), pic = document.createElement('div'), name = document.createElement('span');
+    b.className = `sticker${n ? '' : ' lack'}`; pic.className = 'pic'; pic.append(s.trick ? stuntPicture(s.trick)[0] : albumPicture(s.art)); name.textContent = n ? s.name : '???'; b.append(pic, name);
+    if (n > 1) { const i = document.createElement('i'); i.textContent = `×${num(n)}`; b.append(i); }
+    b.setAttribute('aria-label', n ? s.name : `Fehlt noch: ${s.how}`); b.onclick = () => { sound.play({ type: 'ui' }); toast(n ? `${s.name}: ${s.how}` : s.how); clearTimeout(renderAlbum.timer); renderAlbum.timer = setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 3000); }; return b;
+  }));
+}
+$('toAlbum').onclick = () => { sound.play({ type: 'ui' }); const paid = reward(save); if (save.albumNew || paid.full.length) persist({ ...paid.save, albumNew: false }); renderAlbum(); show('album'); };
+$('albumBack').onclick = () => { $('toast').classList.remove('on'); toMenu(); };
+const notes = []; // Meldungen im Lauf, eine nach der anderen, damit keine die andere verdeckt
+/** Nach jedem Ereignis: neuer Sticker, volle Seite? */
+function collect(e, before) {
+  const id = stickerFor(e, view.map.id); let next = save, fresh = [];
+  if (id && !ride) { const r = stick(save, id); next = r.save; if (r.fresh) fresh.push(stickerOf(id).name); }
+  for (const s of STICKERS) if (!s.art || s.id.startsWith('ort-')) { if (!countOf(before, s.id) && countOf(next, s.id)) fresh.push(s.name); }
+  const paid = reward(next); if (next === save && !paid.full.length && !fresh.length) return;
+  persist({ ...paid.save, albumNew: paid.save.albumNew || fresh.length > 0 || paid.full.length > 0 });
+  for (const n of fresh) notes.push(`Neu im Album: ${n}`);
+  for (const p of paid.full) notes.push(`Seite „${p.name}“ voll! ${p.wear ? `${wearOf(p.wear).name} und ` : ''}${p.coins} Münzen für dich`);
+}
+
 // ---- Seite einer Figur: Stufe und Kleidung ----
 
 const dress = { hero: HEROES[0].id, slot: 'hat', trial: null }; // trial: anprobiert, aber nicht gekauft
@@ -249,6 +284,7 @@ function renderDress() {
   $('tiles').replaceChildren(...[null, ...WEAR.filter(w => w.slot === dress.slot)].map(w => {
     const own = !w || save.wear.includes(w.id), on = trial ? trial === w : worn === (w?.id ?? null), b = document.createElement('button'), tag = document.createElement('span'), name = document.createElement('b');
     name.textContent = w ? w.name : 'Original'; b.className = `tile${on ? ' on' : ''}`; b.setAttribute('aria-pressed', on);
+    if (!own && w.album) { b.classList.add('locked'); name.textContent = '???'; tag.textContent = 'Album'; b.append(wearPicture(h, dress.slot, w), name, tag); b.onclick = () => { sound.play({ type: 'ui' }); toast(`Belohnung für die volle Seite „${pageOf(w.album).name}“ im Sammelalbum`); setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 2800); }; return b; }
     if (!own && w.found) { b.classList.add('locked'); name.textContent = '???'; tag.textContent = 'geheim'; b.append(wearPicture(h, dress.slot, w), name, tag); b.onclick = () => { sound.play({ type: 'ui' }); toast(`Versteckt auf der Map ${mapOf(w.found).name}`); setTimeout(() => { if (screen !== 'run') $('toast').classList.remove('on'); }, 2500); }; return b; }
     if (own) tag.textContent = worn === (w?.id ?? null) ? 'angezogen' : 'gehört dir'; else { const c = document.createElement('span'); c.className = 'coin'; tag.append(c, num(w.price)); }
     b.append(wearPicture(h, dress.slot, w), name, tag);
@@ -296,7 +332,8 @@ function updateHud(dt) {
   if (shown.ready !== ready) { shown.ready = ready; btn.disabled = !ready; btn.classList.toggle('ready', ready); }
   btn.classList.toggle('live', !!live); btn.classList.toggle('now', ready && game.goodMoment);
   if (toastTime > 0 && (toastTime -= dt) <= 0) $('toast').classList.remove('on');
-  if (!ride) save.missions.forEach(m => { if (!doneToasts.has(m) && missionProgress(m, s).done) { doneToasts.add(m); toast(`Geschafft: ${missionText(m)}`); sound.play({ type: 'win' }); } });
+  if (!ride) save.missions.forEach(m => { if (!doneToasts.has(m) && missionProgress(m, s).done) { doneToasts.add(m); notes.push(`Geschafft: ${missionText(m)}`); } });
+  if (toastTime <= 0 && notes.length && !game.over && !game.rider.sky && game.rider.state !== 'roof') { toast(notes.shift()); sound.play({ type: 'win' }); }
   // Kurze Anleitung, bis der erste Lauf vorbei ist
   let hint = '';
   if (!save.best && !game.over) {
@@ -405,7 +442,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'ArrowUp') game.release(); });
 installTaps({ skip: b => ['power', 'throw'].includes(b.id), loose: () => screen !== 'run' });
 // iOS: kein Zoomen, Scrollen oder Kontextmenü während des Spiels
-document.addEventListener('touchmove', e => { if (!e.target.closest?.('.boards, .card, .tiles')) e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest?.('.boards, .card, .tiles, .stickers')) e.preventDefault(); }, { passive: false });
 for (const t of ['gesturestart', 'contextmenu', 'dblclick']) document.addEventListener(t, e => e.preventDefault());
 
 // ---- Anhalten, wenn die App nicht zu sehen ist oder das iPhone hochkant liegt ----
@@ -427,12 +464,12 @@ function frame(now) {
   requestAnimationFrame(frame);
   const { dt, n, h } = pace.next(last ? now - last : 0);
   last = now;
-  if (upright.matches || ((screen === 'shop' || screen === 'hero') && !stale)) return;
+  if (upright.matches || (['shop', 'hero', 'album'].includes(screen) && !stale)) return;
   stale = false;
   if (screen === 'run') {
     for (let i = 0; i < n; i++) game.step(h);
     if (pace.struggles()) view.lighten();
-    for (const e of game.drainEvents()) { if (e.type === 'rescue') persist(useItem(save, 'rettung')); if (e.type === 'helmet') persist(useItem(save, 'helm')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { toast(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } }
+    for (const e of game.drainEvents()) { const before = save; if (e.type === 'rescue') persist(useItem(save, 'rettung')); if (e.type === 'helmet') persist(useItem(save, 'helm')); view.onEvent(e, game); sound.play(e); if (e.type === 'stunt' && save.tricks.includes(e.id) && !save.landed.includes(e.id)) persist({ ...save, landed: [...save.landed, e.id] }); if (e.type === 'secret' && !save.secrets.includes(e.kind)) { persist(findSecret(save, e.kind)); gift = e.kind; } if (e.type === 'secretEnd' && gift) { notes.push(`Gefunden: ${wearOf(SECRETS[gift].wear).name}! Jetzt im Shop zum Anziehen.`); gift = null; } collect(e, before); }
     updateHud(dt); sound.update(game, view.map.id);
     if (game.over && (overTime += dt) > (game.overReason === 'gap' ? 0.9 : 1.3)) showResult();
   }

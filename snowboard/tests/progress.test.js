@@ -178,9 +178,9 @@ test('Kleidung: kaufen, anlegen, ablegen; jede Figur merkt sich ihr Outfit', () 
 });
 
 test('Vier Bereiche mit je acht Teilen, bezahlbar und eindeutig', () => {
-  for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id && !w.found).length, 8);
+  for (const { id } of SLOTS) assert.equal(WEAR.filter(w => w.slot === id && !w.found && !w.album).length, 8);
   assert.equal(new Set(WEAR.map(w => w.id)).size, WEAR.length);
-  for (const w of WEAR.filter(x => !x.found)) assert.ok(w.price >= 40 && w.price <= 250, w.id);
+  for (const w of WEAR.filter(x => !x.found && !x.album)) assert.ok(w.price >= 40 && w.price <= 250, w.id);
 });
 
 test('Tricks kaufen; sie bleiben gespeichert, Unbekanntes fliegt raus', () => {

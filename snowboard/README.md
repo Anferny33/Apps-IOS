@@ -36,3 +36,7 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 - Freizeitpark (Map `rummel`): Bilder `tools/build-rummel.py`, Loopings `loopSegment` (`js/world.js`), `touchRings`/`stepLoop` (`js/game.js`) und `rings` (`js/render.js`).
 - Geheime Orte (Spoiler): Namen und Fundstücke in `js/secrets.js`, Eingänge in `secretSegment`, die Strecke darin in `Cave` (`js/world.js`), Wechsel in `enterSecret` und `leaveSecret` (`js/game.js`), Hintergründe `assets/secret-<id>.webp`. Entwurf: `docs/geheimnisse.md`.
 - Maps: Schneeberg, Vulkan, Wüste, Neonstadt. Eigenheiten der Strecke (`course`) und Aussehen (`look`) stehen in `js/maps.js`. Eine neue Map braucht dort einen Eintrag, ihre Bögen in `tools/build-art.py` (`PROPS`, `TOPS`, `PUFFS`; die Gegenstände heißen wie am Schneeberg) und ihre Bilder in der Liste in `sw.js`. Geladen werden nur die Bilder der gewählten Map.
+
+## Sammelalbum
+
+`js/album.js` kennt fünf Seiten mit 41 Stickern und ordnet Spielereignisse zu. Tricks und geheime Orte kommen aus `landed` und `secrets` im Spielstand, alles andere aus `album`. Volle Seiten zahlen einmalig Münzen und eine Mütze (`album: '<Seite>'` in `js/wear.js`). Die Bilder baut `tools/build-album.py` aus den fertigen Spielbildern.
