@@ -1,0 +1,199 @@
+// Gemalte Figuren und Gegenstände aus dem Bildbogen. Ursprung ist jeweils der Bodenkontakt, y nach oben ist negativ.
+import { ATLAS, MAP_ATLAS } from './atlas.js';
+import { POSES, leg } from './pose.js';
+
+const TAU = Math.PI * 2;
+
+export function hash(n) { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); }
+
+/** Bilder der aktuellen Map; `props` und `wall` gibt es nur bei manchen. */
+export const images = {};
+/** Aussehen der aktuellen Map: eigene Ausschnitte und Schattenfarbe. */
+const theme = { id: 'berg', cuts: null, shadow: '62,98,160' };
+async function fetchImage(n) {
+  const im = new Image();
+  im.src = new URL(`../assets/${n}.webp`, import.meta.url).href;
+  await im.decode();
+  return im;
+}
+
+/** Holt die Bilder einer Map; schlägt fehl, wenn eines fehlt. Erst das Ergebnis aufzurufen tauscht sie aus. */
+export async function loadArt({ id, look }) {
+  const pre = id === 'berg' ? '' : `${id}-`, names = ['far', 'forest', 'snow', ...(pre ? ['props'] : []), ...(look.wall ? ['wall'] : [])];
+  const [sprites, ...loaded] = await Promise.all([images.sprites ?? fetchImage('sprites'), ...names.map(n => fetchImage(pre + n))]);
+  return () => {
+    for (const n of Object.keys(images)) delete images[n];
+    images.sprites = sprites; names.forEach((n, i) => { images[n] = loaded[i]; });
+    useTheme(id, look);
+    // Abend und Nacht braucht man erst später; fehlen sie, bleibt das getönte Tagesbild.
+    if (!pre) for (const n of ['far-dusk', 'forest-dusk', 'far-night', 'forest-night']) fetchImage(n).then(im => { if (theme.id === id) images[n] = im; }).catch(() => {});
+  };
+}
+export function useTheme(id, look) { theme.id = id; theme.cuts = MAP_ATLAS[id] ?? null; theme.shadow = look.shadow; }
+
+/** Ausschnitt eines Bildes: aus der aktuellen Map, sonst aus dem gemeinsamen Bogen. */
+export const cut = name => theme.cuts?.[name] ?? ATLAS[name];
+
+/** Ein Bild aus dem Bogen, Größe in Spieleinheiten. */
+export function sprite(c, name, sx = 1, sy = sx) {
+  if (sx < 0) { c.save(); c.scale(-1, 1); sprite(c, name, -sx, sy); c.restore(); return; } // drawImage spiegelt nicht von selbst
+  const s = cut(name), kx = sx / s.u, ky = sy / s.u;
+  c.drawImage(s === ATLAS[name] ? images.sprites : images.props, s.x, s.y, s.w, s.h, -s.ax * sx, -s.ay * sy, s.w * kx, s.h * ky);
+}
+
+/** Weicher Schatten auf dem Schnee. */
+export function shadow(c, x, y, rx, a = 0.22) {
+  c.fillStyle = `rgba(${theme.shadow},${a})`;
+  c.beginPath(); c.ellipse(x, y, rx, Math.max(2, rx * 0.13), 0, 0, TAU); c.fill();
+}
+
+// ---- Landschaft ----
+
+export function pine(c, size, seed) {
+  const s = size * (0.8 + hash(seed + 5) * 0.16);
+  shadow(c, -10 * s, 1, 34 * s);
+  sprite(c, `pine${Math.floor(hash(seed) * 3)}`, hash(seed + 9) > 0.5 ? s : -s, s);
+}
+export function cabin(c) { shadow(c, -8, 2, 66); sprite(c, 'cabin'); }
+export function snowman(c) { shadow(c, -5, 0, 20); sprite(c, 'snowman'); }
+/** Geysir: der Krater, darüber eine Fontäne, die auf und ab schwillt. */
+export function geyser(c, t) {
+  const h = 125 + Math.sin(t * 5) * 20;
+  for (let i = 0; i < 14; i++) {
+    const f = (i / 14 + t * 1.5) % 1, w = 11 + f * 21;
+    c.globalAlpha = (1 - f) * 0.85; c.fillStyle = f < 0.22 ? '#fff0b0' : f < 0.5 ? '#ffb347' : '#e0673a';
+    c.beginPath(); c.ellipse(Math.sin(i * 2.4 + t * 7) * 5 * f, -18 - f * h, w * 0.6, w * 0.75, 0, 0, TAU); c.fill();
+  }
+  c.globalAlpha = 1; sprite(c, 'geyser');
+}
+export function fence(c) { sprite(c, 'fence'); }
+export function warning(c) { shadow(c, -4, 1, 13); sprite(c, 'warning'); }
+export function rock(c, s, seed) { shadow(c, -3, 1, 32 * s, 0.3); sprite(c, hash(seed) > 0.5 ? 'rock0' : 'rock1', s * 1.05); }
+
+export function coin(c, t) {
+  const w = Math.cos(t), k = Math.max(0.14, Math.abs(w)), d = (1 - k) * 2.6 * (Math.sin(t) * w > 0 ? 1 : -1);
+  c.fillStyle = '#b86f12'; c.beginPath(); c.ellipse(d, 0, 12.6 * k + 0.8, 12.8, 0, 0, TAU); c.fill();
+  sprite(c, 'coin', k, 1);
+}
+
+// ---- Fahrer ----
+
+function part(c, name, x, y, a, mirror = 1) { c.save(); c.translate(x, y); c.rotate(a); c.scale(mirror, 1); sprite(c, name); c.restore(); }
+
+function arm(c, x, y, up, low, k, look) {
+  const L = ATLAS[look + 'upper'].end[1], ex = x - Math.sin(up) * L, ey = y + Math.cos(up) * L;
+  part(c, look + 'fore' + k, ex, ey, low, k ? -1 : 1); part(c, look + 'upper' + k, x, y, up);
+}
+
+function limb(c, hx, hy, fx, fy, turn, bend, k, mirror, look) {
+  const [bx, by] = ATLAS[look + 'boot'].ankle, ax = fx + (bx * mirror) * Math.cos(turn) - by * Math.sin(turn), ay = fy + bx * mirror * Math.sin(turn) + by * Math.cos(turn);
+  const l = leg(hx, hy, ax, ay, bend);
+  part(c, look + 'shin' + k, l.kx, l.ky, l.shin); part(c, look + 'boot' + k, fx, fy, turn, mirror); part(c, look + 'thigh' + k, hx, hy, l.thigh);
+}
+
+export const stripes = ([a, b] = ['#d23c50', '#fff1e2']) => [[1, '#3a2130', []], [0.74, a, []], [0.74, b, [0.4, 0.62]]];
+
+/**
+ * p: Gelenkwerte aus pose.js; board: Kennung des Boards oder null; seated: beide Schuhe zeigen nach vorn.
+ * look und scarf kommen aus HEROES; rocket: Zeit für die flackernde Flamme oder null;
+ * launcher: Rückstoß des Rocket Launchers von 0 bis 1 oder null, back: er zielt nach hinten.
+ * Gibt den Hals zurück, dort beginnt der Schal.
+ */
+export function rider(c, p = POSES.ride, { board = null, seated = false, look = '', scarf, rocket = null, launcher = null, back: rear = false } = {}) {
+  if (board) sprite(c, `board-${board}`);
+  const deck = board ? -3.4 : 0, hx = p.hx, hy = p.hy + deck, back = seated ? 1 : -1, bend = seated ? -1 : 1;
+  const T = ATLAS[look + 'torso'], cs = Math.cos(p.torso), sn = Math.sin(p.torso);
+  const on = ([x, y]) => [hx + x * cs - y * sn, hy + x * sn + y * cs];
+  if (rocket != null) { // Raketenrucksack, schräg nach hinten unten gerichtet
+    c.save(); c.translate(...on([-19, -11])); c.rotate(p.torso + 0.85); c.scale(1.35, 1.35);
+    const f = 0.9 + Math.sin(rocket * 61) * 0.14, [nx, ny] = ATLAS.rocket.nozzle;
+    c.save(); c.translate(nx, ny - 2); c.scale(f * 1.25, f * 1.7); sprite(c, `flame${Math.floor(rocket * 22) & 1}`); c.restore(); sprite(c, 'rocket'); c.restore();
+  }
+  arm(c, ...on(T.front), p.fu, p.fl, '2', look);
+  limb(c, hx + 3.6, hy - 1, p.fx, p.fy + deck, p.fa, -1, '2', 1, look);
+  limb(c, hx - 3.6, hy - 1, p.rx, p.ry + deck, p.ra, bend, '', back, look);
+  part(c, look + 'torso', hx, hy, p.torso);
+  const [nx, ny] = on(T.neck);
+  c.save(); c.translate(nx, ny); c.rotate(p.torso + p.head * 0.5);
+  for (const [w, col, dash] of stripes(scarf)) { // Schalwickel
+    c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 6.4)); c.strokeStyle = col; c.lineWidth = w * 7.6;
+    c.beginPath(); c.moveTo(-6.6, -0.5); c.quadraticCurveTo(0, 5, 7.4, 0.5); c.stroke();
+  }
+  c.setLineDash([]); c.restore();
+  part(c, look + 'head', nx + 0.4, ny + 0.4, p.torso * 0.35 + p.head);
+  if (launcher != null) { // auf der Schulter, die hintere Hand hält ihn
+    c.save(); c.translate(...on([T.rear[0] + 5 - launcher * 5, T.rear[1] + 3.5])); c.rotate(p.torso * 0.4 - 0.06 - launcher * 0.12); sprite(c, 'launcher', rear ? -0.84 : 0.84, 0.84); c.restore();
+  }
+  arm(c, ...on(T.rear), launcher != null ? -0.9 : p.ru, launcher != null ? -2 : p.rl, '', look);
+  return { x: nx - 6.5, y: ny + 0.5 };
+}
+
+/** phase zählt Schritte; null heißt stehen und winken. */
+export function yeti(c, phase, t = 0) {
+  if (phase == null) { const b = Math.sin(t * 5) * 0.012; shadow(c, 0, 0, 34); sprite(c, 'yetiWave', 1 - b, 1 + b); return 0; }
+  const f = ((Math.floor(phase * 6) % 6) + 6) % 6, bob = Math.abs(Math.sin(phase * TAU)) * 5;
+  c.save(); c.translate(0, -bob); sprite(c, `yeti${f}`); c.restore();
+  return bob;
+}
+
+export function snowmobile(c, t, driving = true) {
+  const b = driving ? Math.sin(t * 38) * 0.5 : 0;
+  c.save(); c.translate(0, b); sprite(c, 'sled'); c.restore();
+  return ATLAS.sled;
+}
+
+/** Auf dem Bauch rutschend; phase wechselt die Miene, bob ist das Hoppeln. */
+export function duck(c, phase) {
+  const f = [0, 1, 2, 1][((Math.floor(phase) % 4) + 4) % 4];
+  sprite(c, `duck${f}`, 1, 1 + Math.sin(phase * TAU) * 0.03);
+  return ATLAS[`duck${f}`].back[1];
+}
+
+/** Wartende Gruppe am Hang. */
+export function herd(c, t, slope) {
+  for (const [dx, name, k, m] of [[-44, 'duckCall', 0.92, -1], [44, 'duckCall', 0.86, 1], [0, 'duckWave', 1.06, 1]]) {
+    const hop = Math.max(0, Math.sin(t * 6 + dx)) * 4, y = dx * slope;
+    shadow(c, dx, y, 17 * k); c.save(); c.translate(dx, y - hop); sprite(c, name, k * m, k * (1 + Math.sin(t * 6 + dx) * 0.02)); c.restore();
+  }
+}
+
+/** Eisbrücke über einen Abgrund; grow läuft von 0 bis 1. */
+export function iceBridge(c, g, grow) {
+  const a = Math.atan2(g.y1 - g.y0, g.x1 - g.x0), len = Math.hypot(g.x1 - g.x0, g.y1 - g.y0) + 28;
+  c.save(); c.translate(g.x0, g.y0); c.rotate(a); c.translate(-14, 1); sprite(c, 'icebridge', len / ATLAS.icebridge.end[0] * grow, 0.85); c.restore();
+  for (const [x, y, s] of [[g.x0 - 16, g.y0 + 3, 0.8], [g.x1 + 18, g.y1 + 3, -0.9]]) { c.save(); c.translate(x, y); sprite(c, 'crystals', s * grow, Math.abs(s) * grow); c.restore(); }
+}
+
+/** Gleitschirm über dem Kopf; der Nullpunkt liegt an den Schultern. */
+export function canopy(c, open) {
+  const s = ATLAS.canopy; c.save(); c.scale(0.45 + 0.55 * open, open);
+  c.lineCap = 'round';
+  for (const [col, w] of [['#3a2130', 1.7], ['#e9d7b4', 0.8]]) {
+    c.strokeStyle = col; c.lineWidth = w; c.beginPath();
+    for (const p of [s.l0, s.l1, s.l2, s.l3, s.l4, s.l5]) { c.moveTo(p[0] < 0 ? -4 : 4, 0); c.lineTo(p[0], p[1]); }
+    c.stroke();
+  }
+  sprite(c, 'canopy'); c.restore();
+}
+
+/** Fluggerät; der Nullpunkt liegt an der Haltestange. beat schlägt mit den Flügeln, null heißt: es schwebt und wartet. */
+export function glider(c, beat, flame = 0) {
+  const s = `glider${[0, 1, 0, 2][((Math.floor(beat * 4) % 4) + 4) % 4]}`, [jx, jy] = ATLAS[s].jet;
+  if (flame > 0) { c.save(); c.translate(jx, jy); c.rotate(Math.PI / 2); c.scale(0.9, flame * 1.5); sprite(c, `flame${Math.floor(beat * 13) & 1}`); c.restore(); }
+  sprite(c, s);
+}
+
+/** Rakete des Rocket Launchers im Flug. */
+export function shell(c, t) {
+  const [x, y] = ATLAS.shell.tail;
+  c.save(); c.translate(x, y); c.rotate(Math.PI / 2); c.scale(0.8, 1.1 + Math.sin(t * 60) * 0.2); sprite(c, `flame${Math.floor(t * 24) & 1}`); c.restore();
+  sprite(c, 'shell');
+}
+
+/** Treffer; f läuft von 0 bis 1: erst der Blitz, dann der Rauch. */
+export function boom(c, f) {
+  const a = c.globalAlpha;
+  c.globalAlpha = a * Math.max(0, Math.min(1, (1 - f) * 1.8)); sprite(c, 'smoke', 0.4 + f * 0.85);
+  c.globalAlpha = a * Math.max(0, 1 - f * 2.2); sprite(c, 'boom', 0.45 + Math.sqrt(f) * 1.1);
+  c.globalAlpha = a;
+}

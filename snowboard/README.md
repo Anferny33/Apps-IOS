@@ -1,0 +1,18 @@
+# Pulverjagd
+
+Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
+
+**Installieren:** Seite in Safari öffnen, Teilen-Symbol, „Zum Home-Bildschirm“. Danach läuft das Spiel im Vollbild und ohne Netz.
+
+**Steuern:** Tippen springt. In der Luft halten dreht einen Backflip, vor der Landung loslassen. Am Computer geht auch die Leertaste. Tricks, Münzen und Fahrzeit laden die Superkraft auf; ist der Ring um das Symbol unten links voll, löst ein Tipp darauf sie aus (Computer: E oder Umschalttaste). „Jetzt!“ über dem Symbol zeigt einen günstigen Moment.
+
+## Entwickeln
+- Lokal starten: `python3 -m http.server` in diesem Ordner. Mit `?debug` ohne Offline-Cache, mit `?seed=5` immer dieselbe Strecke.
+- Testen: `npm test`
+- Nach jeder Änderung `npm run stamp`, damit installierte Apps die neue Version laden.
+- Grafik: `assets/*.webp` und `js/atlas.js` entstehen mit `python3 tools/build-art.py <Ordner>` aus den großen Bildbögen (mit Higgsfield erzeugt, liegen nicht im Repo). Licht, Board, Schal, Schnee und Tageszeiten zeichnet `js/render.js` live dazu. Die Figur besteht aus Einzelteilen, ihre Haltungen und Federung stehen in `js/pose.js`. Abend und Nacht haben eigene Berg- und Waldbilder, die beim Bauen durch die Tönung aus `render.js` geteilt werden (Werte dort und in `build-art.py` gleich halten).
+- Spielgefühl einstellen: Konstanten oben in `js/game.js`, Strecke in `js/world.js`, Aufgaben, Boards und Figuren in `js/progress.js`.
+- Testmodus (Knopf im Menü): schaltet über `unlockAll` in `js/progress.js` alles frei, startet jeden Lauf mit voller Superkraft und nutzt einen eigenen Spielstand. Neue Arten von Inhalten dort ergänzen; vor einer Veröffentlichung den Knopf entfernen.
+- Glider: schwebt ab und zu über der Piste; Flugzeit und Flughöhen stehen in `FLY` (`js/game.js`), Halten steigt, Loslassen sinkt.
+- Neue Figur: Eintrag in `HEROES` (`js/progress.js`) mit Kürzel `look`, gleichnamige Einzelteile in `tools/build-art.py`, Superkraft in `POWERS` (`js/game.js`).
+- Maps: Schneeberg, Vulkan, Wüste, Neonstadt. Eigenheiten der Strecke (`course`) und Aussehen (`look`) stehen in `js/maps.js`. Eine neue Map braucht dort einen Eintrag, ihre Bögen in `tools/build-art.py` (`PROPS`, `TOPS`, `PUFFS`; die Gegenstände heißen wie am Schneeberg) und ihre Bilder in der Liste in `sw.js`. Geladen werden nur die Bilder der gewählten Map.

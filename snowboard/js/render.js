@@ -1,0 +1,591 @@
+// Kamera, Landschaft, Partikel und Einblendungen auf dem Canvas.
+import * as art from './art.js';
+import { STEP } from './world.js';
+import { Puppet, trailPoint } from './pose.js';
+
+const TAU = Math.PI * 2;
+const { hash } = art;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const FONT = '"Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif';
+
+const prepared = new Map(); // Farben je Map einmal in Zahlen umgewandelt
+const timesOf = look => prepared.get(look) ?? prepared.set(look, look.times.map(t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])))).get(look);
+
+const SETS = ['', '-dusk', '-night', '']; // welches gemalte Bild zu welcher Tageszeit gehört
+
+const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+
+function paletteAt(distance, TIMES) {
+  const p = (distance / 750) % 4, i = Math.floor(p), f = clamp((p - i - 0.55) / 0.45, 0, 1), t = f * f * (3 - 2 * f);
+  const a = TIMES[i], b = TIMES[(i + 1) % 4], out = {};
+  for (const k in a) out[k] = Array.isArray(a[k]) ? a[k].map((v, j) => lerp(v, b[k][j], t)) : lerp(a[k], b[k], t);
+  const raw = c => c.map((v, j) => Math.min(255, v / out.tint[j] * 255)); // hebt die spätere Tönung auf
+  return { from: SETS[i], to: SETS[(i + 1) % 4], blend: t, top: raw(out.top), low: raw(out.low), sun: raw(out.sun), tint: out.tint, night: out.night };
+}
+
+/** Weicher Schneeball als kleines Bild, damit Pulverschnee keine harten Kanten hat. */
+function softDot([inner, mid, outer]) {
+  const d = document.createElement('canvas'); d.width = d.height = 64;
+  const c = d.getContext('2d'), g = c.createRadialGradient(28, 26, 2, 32, 32, 31);
+  g.addColorStop(0, `rgba(${inner},1)`); g.addColorStop(0.55, `rgba(${mid},.9)`); g.addColorStop(1, `rgba(${outer},0)`);
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  return d;
+}
+
+export class Renderer {
+  constructor(canvas, map) {
+    this.canvas = canvas;
+    this.c = canvas.getContext('2d', { alpha: false });
+    this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.flakes = Array.from({ length: 80 }, (_, i) => ({ x: hash(i), y: hash(i + 99), z: 0.35 + hash(i + 7) * 0.9 }));
+    this.setMap(map);
+    this.resize();
+  }
+
+  /** Aussehen einer Map übernehmen; ihre Bilder müssen schon geladen sein. */
+  setMap(map) {
+    const look = this.look = map.look, tile = (img, k) => { const p = this.c.createPattern(img, 'repeat'); p.setTransform(new DOMMatrix().scale(k)); return p; };
+    this.map = map;
+    this.dot = softDot(look.dot);
+    this.snow = tile(art.images.snow, 0.62);
+    this.wall = look.wall ? tile(art.images.wall, 0.58) : null;
+    this.reset();
+  }
+
+  reset() {
+    this.parts = []; this.texts = []; this.trail = []; this.ribbon = [];
+    this.scarf = null; this.cam = null; this.t = 0; this.shake = 0; this.squash = 0; this.run = 0; this.puppet = new Puppet(); this.path = []; this.turbo = 0; this.front = null; this.waves = []; this.booms = []; this.recoil = 0; this.aimBack = false; this.leave = null; this.moon = 0; this.chute = 0;
+  }
+
+  resize() {
+    const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), dpr = Math.min(2, devicePixelRatio || 1);
+    this.w = w; this.h = h; this.dpr = dpr;
+    this.canvas.width = Math.round(w * dpr); this.canvas.height = Math.round(h * dpr);
+  }
+
+  // ---- Ereignisse ----
+
+  onEvent(e, game) {
+    const say = (text, sub, color = '#fff') => { this.texts = this.texts.filter(t => t.age > 0.25).slice(-1); this.texts.push({ text, sub, color, age: 0 }); };
+    if (e.type === 'land') { this.squash = clamp(e.impact / 600, 0.2, 1); this.puff(e.x, e.y, 6 + e.impact / 50, 130); }
+    if (e.type === 'jump') this.puff(e.x, e.y, 7, 90);
+    if (e.type === 'crash') { this.puff(e.x, e.y, 26, 260); this.shake = 0.5; say('Autsch!', 'Tippen zum Aufstehen', '#ffd9d9'); }
+    if (e.type === 'dismount') { this.puff(e.x, e.y, 22, 240); this.shake = 0.35; say('Gerettet!', e.kind ? 'Dein Reittier hat dich abgeworfen' : ({ schirm: 'Der Schirm fängt dich auf', mond: 'Die Steuerdüsen tragen dich hinüber', rakete: 'Die Rakete zündet noch einmal' }[e.by] ?? 'Gerade noch geschafft')); if (e.kind) this.lost = { kind: e.kind, x: e.x, y: e.y, vx: 160, vy: -260, a: 0, age: 0 }; }
+    if (e.type === 'power') {
+      say(e.name + '!', 'Superkraft', '#8df0ff'); this.shake = e.kind === 'bruell' ? 0.9 : 0.3; this.puff(e.x, e.y, 18, 260); this.turbo = 1;
+      if (e.kind === 'bruell') this.waves = [0, -0.14, -0.28, -0.42, -0.9, -1.04, -1.18].map(age => ({ age }));
+    }
+    if (e.type === 'shot') { this.recoil = 1; this.aimBack = e.back; for (let i = 0; i < 6; i++) this.add(e.x - (e.back ? -20 : 20), e.y - 42, (e.back ? 1 : -1) * (80 + Math.random() * 200) + game.rider.vx * 0.6, (Math.random() - 0.5) * 120, 0.5, 3 + Math.random() * 5, 'snow', 0); }
+    if (e.type === 'blast') { this.booms.push({ x: e.x, y: e.y, age: 0 }); this.shake = Math.max(this.shake, 0.28); this.puff(e.x, e.y + 10, 12, 320); }
+    if (e.type === 'gliderEnd') { say('Absprung!', 'Halten für einen Backflip', '#8df0ff'); this.leave = { x: e.x, y: e.y - 60, age: 0 }; }
+    if (e.type === 'mount' && e.kind === 'glider') { if (e.from) this.lost = { kind: e.from, x: e.x, y: e.y, vx: 160, vy: -120, a: 0, age: 0 }; this.turbo = 1; this.puff(e.x, e.y, 14, 220); }
+    if (e.type === 'stomp') { this.puff(e.x, e.y, 30, 330); this.shake = Math.max(this.shake, 0.3); for (let i = 0; i < 12; i++) this.add(e.x, e.y - 6, (i - 5.5) * 70 + 200, -120 - Math.random() * 220, 0.7, 2 + Math.random() * 3, i % 2 ? '#ffe9a8' : '#b9a6ff', 500); }
+    if (e.type === 'freeze') for (let i = 0; i < 18; i++) this.add(e.x + Math.random() * 200, e.y, (Math.random() - 0.5) * 160, -Math.random() * 260, 0.7, 2 + Math.random() * 3, i % 2 ? '#c9f7ff' : '#7fe0ee', 500);
+    if (e.type === 'geyser') { say('Geysir!', 'Halten für Backflips', '#ffd25a'); this.shake = 0.3; this.turbo = 1; for (let i = 0; i < 26; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10, (Math.random() - 0.3) * 260, -200 - Math.random() * 620, 0.6 + Math.random() * 0.5, 3 + Math.random() * 5, ['#ffd25a', '#ff8a24', 'snow'][i % 3], 700); }
+    if (e.type === 'boost') { this.turbo = 1; this.puff(e.x, e.y, 14, 200); }
+    if (e.type === 'trick') say(e.name, `+${e.points}${e.clean ? '  perfekt' : ''}${this.turbo === 1 ? '  Turbo!' : ''}`, e.clean ? '#ffe066' : '#fff');
+    if (e.type === 'gap') say(this.map.gap, `+${e.points}`);
+    if (e.type === 'smash') { this.chunks(e.x, e.y); if (e.roar) return; this.shake = 0.3; if (game.active?.kind !== 'werfer') say('Zertrümmert!', `+${e.points}`); }
+    if (e.type === 'hit') this.chunks(e.x, e.y);
+    if (e.type === 'coin') for (let i = 0; i < 5; i++) this.add(e.x, e.y, (hash(i + this.t) - 0.5) * 220 + game.rider.vx * 0.6, -hash(i * 3 + this.t) * 200, 0.4, 2.5, '#ffd94f', 0);
+    if (e.type === 'over') { this.shake = e.reason === 'avalanche' ? 0.9 : 0.4; }
+  }
+
+  add(x, y, vx, vy, life, size, color, g = 500) { if (this.parts.length < 280) this.parts.push({ x, y, vx, vy, life, max: life, size, color, g }); }
+  puff(x, y, n, v) { for (let i = 0; i < n; i++) this.add(x + (Math.random() - 0.5) * 34, y - 3, (Math.random() - 0.35) * v * 1.6, -Math.random() * v, 0.35 + Math.random() * 0.5, 3 + Math.random() * 7, 'snow', 380); }
+  chunks(x, y) { for (let i = 0; i < 16; i++) this.add(x, y - 14, 150 + Math.random() * 420, -Math.random() * 420, 0.8, 4 + Math.random() * 6, i % 3 ? 'rock' : 'snow', 1100); }
+
+  // ---- Bild ----
+
+  /** mode: 'menu' | 'run' */
+  draw(game, dt, board, mode = 'run', hero = {}) {
+    const c = this.c, r = game.rider, w = game.world;
+    this.t += dt; this.dt = dt;
+    const pal = this.pal = paletteAt(game.stats.distance, timesOf(this.look));
+    this.updateCamera(game, dt, mode);
+    const { x: cx, y: cy, viewH } = this.cam, scale = this.h / viewH, viewW = this.w / scale;
+
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    this.moon += clamp((game.active?.kind === 'mond' && !game.over ? 1 : 0) - this.moon, -dt * 0.8, dt * 1.6);
+    this.sky(pal);
+    this.mountains(pal, cx);
+    if (this.moon > 0) { const g = c.createLinearGradient(0, this.h * 0.3, 0, this.h * 0.75); g.addColorStop(0, 'rgba(43,35,112,0)'); g.addColorStop(1, `rgba(43,35,112,${0.5 * this.moon})`); c.fillStyle = g; c.fillRect(0, 0, this.w, this.h); }
+
+    let sx = 0, sy = 0;
+    if (this.shake > 0 && !this.calm) { this.shake -= dt; const m = Math.max(0, this.shake) * 14; sx = (Math.random() - 0.5) * m; sy = (Math.random() - 0.5) * m; }
+    const k = scale * this.dpr;
+    c.setTransform(k, 0, 0, k, (-cx + sx) * k, (-cy + sy) * k);
+
+    this.gapsBack(w, pal, cx, viewW, cy, viewH);
+    this.decor(w, pal, cx, viewW);
+    this.terrain(w, pal, cx, viewW, cy, viewH);
+    this.objects(w, pal, cx, viewW);
+    this.updateTrails(game, dt, board.colors);
+    this.roar(r, dt);
+    this.player(game, dt, board.id, mode, hero);
+    this.particles(pal, dt);
+    this.avalanche(game, cx, cy, viewH, dt);
+
+    const world = c.getTransform();
+    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (Math.min(...pal.tint) < 254) { c.globalCompositeOperation = 'multiply'; c.fillStyle = rgb(pal.tint); c.fillRect(0, 0, this.w, this.h); c.globalCompositeOperation = 'source-over'; }
+    if (pal.night > 0.15) { c.setTransform(world); this.lights(game, pal, cx, viewW); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); }
+    this.streaks(game, dt);
+    this.snowfall(dt, r, mode);
+    if (mode === 'run') this.captions(dt);
+  }
+
+  updateCamera(game, dt, mode) {
+    const r = game.rider, w = game.world;
+    const gap = w.gapAt(r.x), ground = w.groundAt(r.x) ?? (gap ? lerp(gap.y0, gap.y1, (r.x - gap.x0) / (gap.x1 - gap.x0)) : r.y);
+    const alt = Math.max(0, ground - r.y), lead = r.x - game.avalanche.x;
+    let wantH = mode === 'menu' ? 370 : 425 + Math.max(0, alt - 90) * 0.75 + Math.max(0, r.speed - 420) * 0.16 + (game.boost > 0 ? 22 : 0) + (game.active?.kind === 'rakete' ? 55 : 0);
+    if (r.mount === 'glider') wantH = Math.max(wantH, 560);
+    if (this.moon > 0) wantH = Math.max(wantH, alt * 1.38 + 90); // beim Mondsprung bleibt die Piste im Bild
+    // Bei sehr hohen Flügen schon beim Abheben so weit herauszoomen, dass die Piste im Bild bleibt.
+    const rise = r.state === 'air' ? Math.max(0, w.slopeAt(r.x) * r.vx - r.vy) : 0, peak = alt + rise * rise / 2600, high = peak > 330;
+    if (high) wantH = Math.max(wantH, peak * 1.38 + 90);
+    const cam = this.cam ??= { viewH: wantH, anchor: 0.3, focus: r.y };
+    const ease = s => 1 - Math.exp(-dt * s);
+    cam.viewH = lerp(cam.viewH, wantH, ease(high ? 5 : 2.6));
+    cam.anchor = lerp(cam.anchor, mode === 'menu' ? 0.3 : lead < 420 ? 0.4 : 0.27, ease(1.4));
+    if (game.over && game.overReason === 'gap') return;
+    const focus = Math.min(ground, Math.max(r.y + 90, ground - cam.viewH * 0.42)); // so tief, dass die Piste unten im Bild liegt
+    cam.focus += (focus - cam.focus) * ease(11);
+    cam.focus = clamp(cam.focus, r.y - cam.viewH * 0.32, r.y + cam.viewH * 0.3);
+    cam.x = r.x - cam.anchor * (this.w / this.h) * cam.viewH;
+    cam.y = cam.focus - cam.viewH * (mode === 'menu' ? 0.62 : 0.5);
+  }
+
+  sky(pal) {
+    const c = this.c, { w, h } = this, g = c.createLinearGradient(0, 0, 0, h * 0.8);
+    g.addColorStop(0, rgb(pal.top)); g.addColorStop(1, rgb(pal.low));
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    if (pal.night > 0.3) {
+      c.fillStyle = '#fff';
+      for (let i = 0; i < 70; i++) {
+        c.globalAlpha = (pal.night - 0.3) * (0.4 + 0.6 * Math.abs(Math.sin(this.t * 0.8 + i)));
+        const s = 0.8 + hash(i + 3) * 1.4; c.fillRect(hash(i) * w, hash(i + 50) * h * 0.55, s, s);
+      }
+      // Nordlicht
+      for (let b = 0; b < (this.look.aurora ? 2 : 0); b++) {
+        const a = (pal.night - 0.3) * 0.4, gy = h * (0.12 + b * 0.09), ag = c.createLinearGradient(0, gy, 0, gy + h * 0.26);
+        ag.addColorStop(0, 'rgba(91,240,184,0)'); ag.addColorStop(0.35, b ? 'rgba(120,150,255,.8)' : 'rgba(91,240,184,.9)'); ag.addColorStop(1, 'rgba(91,240,184,0)');
+        c.globalAlpha = a; c.fillStyle = ag; c.beginPath();
+        for (let x = 0; x <= w + 20; x += 20) c.lineTo(x, gy + Math.sin(x * 0.008 + this.t * 0.25 + b * 2) * h * 0.05);
+        for (let x = w + 20; x >= 0; x -= 20) c.lineTo(x, gy + h * 0.24 + Math.sin(x * 0.011 + this.t * 0.2 + b) * h * 0.05);
+        c.fill();
+      }
+      c.globalAlpha = 1;
+    }
+    // Sonne oder Mond mit weichem Schein
+    const moon = pal.night > 0.6, x = w * 0.74, y = h * (moon ? 0.2 : 0.17 + pal.night * 0.7), rad = h * (moon ? 0.055 : 0.06), glow = rad * (moon ? 4 : 8);
+    const sg = c.createRadialGradient(x, y, rad * 0.5, x, y, glow);
+    sg.addColorStop(0, rgb(pal.sun, 0.75)); sg.addColorStop(0.3, rgb(pal.sun, 0.28)); sg.addColorStop(1, rgb(pal.sun, 0));
+    c.fillStyle = sg; c.fillRect(x - glow, y - glow, glow * 2, glow * 2);
+    c.fillStyle = rgb(pal.sun); c.beginPath(); c.arc(x, y, rad, 0, TAU); c.fill();
+    if (moon) { c.globalAlpha = 0.16; c.fillStyle = '#41579a'; c.beginPath(); c.arc(x - rad * 0.3, y - rad * 0.2, rad * 0.24, 0, TAU); c.arc(x + rad * 0.35, y + rad * 0.3, rad * 0.16, 0, TAU); c.fill(); }
+    if (this.moon > 0) { // Mondsprung: der Himmel wird dunkel und ein riesiger Mond geht auf
+      const m = this.moon * this.moon * (3 - 2 * this.moon), my = lerp(h * 0.95, h * 0.34, m), big = h * 0.0053;
+      c.globalAlpha = m * 0.62; c.fillStyle = '#2b2370'; c.fillRect(0, 0, w, h);
+      c.fillStyle = '#fff';
+      for (let i = 0; i < 60; i++) { c.globalAlpha = m * (0.35 + 0.6 * Math.abs(Math.sin(this.t * 1.3 + i))); const s = 1 + hash(i + 3) * 1.8; c.fillRect(hash(i) * w, hash(i + 50) * h * 0.6, s, s); }
+      const mg = c.createRadialGradient(w * 0.5, my, big * 40, w * 0.5, my, big * 105);
+      mg.addColorStop(0, 'rgba(255,240,190,.75)'); mg.addColorStop(1, 'rgba(255,240,190,0)');
+      c.globalAlpha = m; c.fillStyle = mg; c.fillRect(w * 0.5 - big * 105, my - big * 105, big * 210, big * 210);
+      this.at(w * 0.5, my, () => art.sprite(c, 'moon', big));
+      c.globalAlpha = 1;
+    }
+    // Wolken: hinten kleiner und langsamer
+    for (let i = 0; i < 6; i++) {
+      const z = 0.45 + hash(i + 4) * 0.55, span = w + h * 1.6, px = ((hash(i + 20) * span - this.t * 5 * z - (this.cam.x ?? 0) * 0.014 * z) % span + span) % span - h * 0.8;
+      c.globalAlpha = (0.5 + z * 0.45) * (1 - pal.night * 0.72);
+      this.at(px, h * (0.08 + hash(i + 40) * 0.27), () => { c.globalAlpha *= this.look.clouds ?? 1; art.sprite(c, `cloud${i % 4}`, h * 0.00062 * z); });
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Gemalte Bildebene, waagerecht endlos wiederholt. */
+  strip(img, off, top, height) {
+    const c = this.c, W = height * img.width / img.height;
+    for (let x = -(((off % W) + W) % W); x < this.w; x += W) c.drawImage(img, x, top, W + 0.6, height);
+  }
+
+  /** Ebene zur Tageszeit, zwischen zweien weich überblendet. */
+  layer(pal, name, ...at) {
+    const day = art.images[name], a = art.images[name + pal.from] ?? day, b = art.images[name + pal.to] ?? day;
+    this.strip(a, ...at);
+    if (pal.blend > 0 && a !== b) { this.c.globalAlpha = pal.blend; this.strip(b, ...at); this.c.globalAlpha = 1; }
+  }
+
+  haze(pal, y0, y1, a) {
+    const c = this.c, g = c.createLinearGradient(0, y0, 0, y1), mist = pal.low.map((v, i) => lerp(v, this.look.mist[i], 0.5 * (1 - pal.night)));
+    g.addColorStop(0, rgb(mist, 0)); g.addColorStop(1, rgb(mist, a));
+    c.fillStyle = g; c.fillRect(0, y0, this.w, this.h - y0);
+  }
+
+  mountains(pal, cx) {
+    const { h } = this, lift = -clamp((this.cam.viewH - 425) * 0.05, -4, 40);
+    this.layer(pal, 'far', cx * 0.035, h * 0.2 - lift * 0.4, h * 0.62);
+    this.haze(pal, h * 0.36, h * 0.7, 0.75 - pal.night * 0.3);
+    if (this.look.gondola) this.gondola(pal, cx);
+    this.layer(pal, 'forest', cx * 0.12 + 300, h * 0.55 - lift, h * 0.5);
+    this.haze(pal, h * 0.52, h * 0.95, 0.6 - pal.night * 0.3);
+  }
+
+  gondola(pal, cx) {
+    const c = this.c, { w, h } = this, y = x => h * 0.4 + x * 0.1, gap = 330;
+    c.strokeStyle = '#6f86a8'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(0, y(0)); c.lineTo(w, y(w)); c.stroke();
+    const off = cx * 0.08 + this.t * 14;
+    for (let i = Math.floor(off / gap); i * gap < off + w + 40; i++) {
+      const x = i * gap - off, py = y(x);
+      c.beginPath(); c.moveTo(x, py); c.lineTo(x, py + 8); c.stroke();
+      c.fillStyle = '#566a8c'; c.beginPath(); c.roundRect(x - 9, py + 7, 18, 14, 4.5); c.fill();
+      c.fillStyle = i % 2 ? '#d8636b' : '#e6b04e'; c.beginPath(); c.roundRect(x - 8, py + 8, 16, 12, 3.8); c.fill();
+      c.fillStyle = '#e3f2fb'; c.beginPath(); c.roundRect(x - 6, py + 10, 5.4, 5.5, 1.4); c.roundRect(x + 0.6, py + 10, 5.4, 5.5, 1.4); c.fill();
+    }
+  }
+
+  /** Durchgehende Bodenstücke im Bild als Punktlisten. */
+  runs(w, x0, x1) {
+    const out = []; let cur = null;
+    for (let x = Math.floor(x0 / STEP) * STEP; x <= x1 + STEP; x += STEP) {
+      const y = w.gaps.some(g => g.ice && x > g.x0 && x < g.x1) ? null : w.groundAt(x); // unter der Eisbrücke bleibt der Abgrund offen
+      if (y == null) { cur = null; continue; }
+      if (!cur) out.push(cur = []);
+      cur.push(x, y);
+    }
+    return out;
+  }
+
+  terrain(w, pal, cx, vw, cy, vh) {
+    const c = this.c, runs = this.runs(w, cx - 20, cx + vw + 20), bottom = cy + vh + 40;
+    const layer = (fill, dy, wob) => {
+      c.fillStyle = fill;
+      for (const p of runs) {
+        c.beginPath(); c.moveTo(p[0], bottom);
+        for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1] + dy + (wob ? Math.sin(p[i] * 0.011 + dy) * wob + Math.sin(p[i] * 0.027) * wob * 0.4 : 0));
+        c.lineTo(p[p.length - 2], bottom); c.fill();
+      }
+    };
+    const { shade, edge, track, cliff } = this.look;
+    layer(this.snow, 0, 0);
+    if (this.wall) { // Hausfassade unter einer Schneedecke
+      layer(this.wall, 52, 7); layer('rgba(14,10,44,.28)', 52, 7); layer('rgba(14,10,44,.25)', 190, 0);
+      c.strokeStyle = 'rgba(24,18,60,.55)'; c.lineWidth = 7;
+      for (const p of runs) { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1] + 55 + Math.sin(p[i] * 0.011 + 52) * 7 + Math.sin(p[i] * 0.027) * 2.8); c.stroke(); }
+    } else for (const [a, dy, wob] of [[0.09, 22, 8], [0.08, 58, 14], [0.09, 110, 20], [0.12, 180, 26]]) layer(`rgba(${shade},${a})`, dy, wob);
+    // Lichtkante auf der Piste, darunter ein Hauch Schatten
+    for (const [col, lw, dy] of [[edge[0], 9, 9], [edge[1], 7, 3]]) {
+      c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = 'round'; c.lineCap = 'butt';
+      for (const p of runs) { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1] + dy); c.stroke(); }
+    }
+    for (const g of w.gaps) if (g.ice && g.x1 > cx - 60 && g.x0 < cx + vw + 60) art.iceBridge(c, g, g.grow = Math.min(1, (g.grow ?? 0) + this.dt * 4));
+    // Eiskante an Abgründen: Verlauf von hellem Eis ins Dunkle
+    for (const g of w.gaps) {
+      if (g.x1 < cx || g.x0 > cx + vw) continue;
+      for (const [x, y, d] of [[g.x0, g.y0, -1], [g.x1, g.y1, 1]]) {
+        const ice = c.createLinearGradient(x, 0, x + d * 34, 0);
+        ice.addColorStop(0, `rgba(${cliff[0]},.85)`); ice.addColorStop(0.35, `rgba(${cliff[1]},.55)`); ice.addColorStop(1, `rgba(${cliff[2]},0)`);
+        c.fillStyle = ice;
+        if (this.wall) { c.fillRect(d < 0 ? x - 16 : x, y + 50, 16, 900); continue; } // Hauskante
+        c.beginPath(); c.moveTo(x, y + 7);
+        for (let i = 0; i <= 12; i++) c.lineTo(x + d * (16 + hash(i + g.x0) * 20), y + 12 + i * 34);
+        c.lineTo(x, y + 420); c.fill();
+      }
+    }
+    // Fahrspur
+    c.strokeStyle = track; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath();
+    let pen = false;
+    for (const p of this.trail) { if (!p) { pen = false; continue; } pen ? c.lineTo(p.x, p.y + 2) : c.moveTo(p.x, p.y + 2); pen = true; }
+    c.stroke();
+  }
+
+  gapsBack(w, pal, cx, vw, cy, vh) {
+    const c = this.c, [mid, deep] = this.look.abyss;
+    for (const g of w.gaps) {
+      if (g.x1 < cx || g.x0 > cx + vw) continue;
+      const top = Math.max(g.y0, g.y1) - 10, grad = c.createLinearGradient(0, top, 0, top + 260);
+      grad.addColorStop(0, `rgba(${mid},0)`); grad.addColorStop(0.35, `rgba(${mid},.75)`); grad.addColorStop(1, `rgba(${deep},1)`);
+      c.fillStyle = grad; c.fillRect(g.x0 - 6, top, g.x1 - g.x0 + 12, cy + vh + 40 - top);
+      if (this.look.lava) for (const [dy, col] of [[0, '#c8330c'], [9, '#ff7a1c'], [24, '#ffc23d'], [44, '#ff8f24']]) { // brodelnde Oberfläche
+        c.fillStyle = col; c.beginPath(); c.moveTo(g.x0 - 6, cy + vh + 40);
+        for (let x = g.x0 - 6; x <= g.x1 + 18; x += 12) c.lineTo(Math.min(x, g.x1 + 6), top + 62 + dy + Math.sin(x * 0.045 + this.t * 2.6 + dy) * 6 + Math.sin(x * 0.11 - this.t * 3.4) * 3);
+        c.lineTo(g.x1 + 6, cy + vh + 40); c.fill();
+      }
+    }
+  }
+
+  at(x, y, fn, rot = 0) { const c = this.c; c.save(); c.translate(x, y); if (rot) c.rotate(rot); fn(c); c.restore(); }
+
+  decor(w, pal, cx, vw) {
+    const c = this.c;
+    for (const d of w.decor) {
+      if (d.hit) continue;
+      if (d.x < cx - 110) continue; if (d.x > cx + vw + 110) break;
+      // Breite Dinge bis zur talseitigen Kante eingraben, der Schnee davor verdeckt den Rest
+      const half = { pine: 6, cabin: 46, fence: 0 }[d.kind] ?? 8, low = Math.max(d.y, w.groundAt(d.x + half) ?? d.y, w.groundAt(d.x - half) ?? d.y);
+      this.at(d.x, low + 3, () => {
+        if (d.kind === 'pine') art.pine(c, d.size, d.x);
+        else if (d.kind === 'fence') { c.rotate(Math.atan(w.slopeAt(d.x))); art.fence(c); }
+        else art[d.kind](c);
+      });
+    }
+  }
+
+  objects(w, pal, cx, vw) {
+    const c = this.c, seen = x => x > cx - 90 && x < cx + vw + 90, look = this.look.rail;
+    for (const v of w.vents) if (seen(v.x)) this.at(v.x, v.y + 13, () => art.geyser(c, this.t + v.x), Math.atan(w.slopeAt(v.x)));
+    for (const r of w.rails) {
+      if (r.x1 < cx || r.x0 > cx + vw) continue;
+      const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / (look.every ?? 90)), neon = look.neon?.[Math.floor(hash(r.x0) * 3)];
+      c.lineCap = 'butt';
+      for (let i = 0; i <= n; i++) {
+        const x = r.x0 + 6 + (r.x1 - r.x0 - 12) * i / n, g = w.groundAt(x);
+        if (g == null) continue;
+        for (const [col, lw] of [[look.post[0], look.post[2]], [look.post[1], look.post[2] * 0.63]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x, r.y0 + k * (x - r.x0)); c.lineTo(x, g + 5); c.stroke(); }
+      }
+      c.lineCap = 'round';
+      const beam = look.beam ?? [[`${neon}2e`, 30, 4], [`${neon}55`, 18, 4], ['#1c1838', 11, 4], [neon, 8, 4], ['#ffffff', 2.6, 3]];
+      for (const [col, lw, dy] of beam) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(r.x0, r.y0 + dy); c.lineTo(r.x1, r.y1 + dy); c.stroke(); }
+    }
+    for (const k of w.rocks) if (!k.hit && seen(k.x)) this.at(k.x, k.y, () => art.rock(c, k.size, k.x), Math.atan(w.slopeAt(k.x)) * 0.5);
+    for (const m of w.mounts) {
+      if (m.taken || !seen(m.x)) continue;
+      this.at(m.x, m.y + 2, () => m.kind === 'glider' ? (c.translate(0, 26 + Math.sin(this.t * 2.6) * 5), art.glider(c, this.t * 1.1, 0.35)) : m.kind === 'duck' ? art.herd(c, this.t, w.slopeAt(m.x)) : m.kind === 'yeti' ? art.yeti(c, null, this.t) : (art.shadow(c, 0, -1, 56), art.snowmobile(c, this.t, false)), m.kind === 'snowmobile' ? Math.atan(w.slopeAt(m.x)) : 0);
+      const by = m.y - ({ yeti: 122, duck: 72, glider: 66 }[m.kind] ?? 80) + Math.sin(this.t * 6) * 6;
+      c.fillStyle = '#ffc531'; c.strokeStyle = '#3a2130'; c.lineWidth = 3.4; c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(m.x - 12, by - 12); c.lineTo(m.x + 12, by - 12); c.lineTo(m.x, by + 5); c.closePath(); c.stroke(); c.fill();
+    }
+    for (const o of w.coins) if (!o.taken && seen(o.x)) this.at(o.x, o.y, () => art.coin(c, this.t * 4 + o.x * 0.01));
+  }
+
+  updateTrails(game, dt, colors) {
+    const r = game.rider, tr = this.trail;
+    const on = r.state === 'ground' || r.state === 'crash';
+    if (on && dt) tr.push({ x: r.x - 8, y: r.y - 3 }); else if (tr.length && tr[tr.length - 1]) tr.push(null);
+    while (tr.length > 260) tr.shift();
+    if (on && dt && r.speed > 200 && Math.random() < r.speed / 900) {
+      this.add(r.x - (r.mount === 'duck' ? 48 : 26), r.y - 2, r.vx * 0.35 - Math.random() * 90, r.vy * 0.3 - 40 - Math.random() * 110, 0.3 + Math.random() * 0.35, 2 + Math.random() * 5, 'snow', 420);
+    }
+    if (r.state === 'grind' && dt) for (let i = 0; i < 2; i++) this.add(r.x - 14, r.y, -Math.random() * 160 + r.vx * 0.4, -60 - Math.random() * 160, 0.25 + Math.random() * 0.2, 2, Math.random() < 0.5 ? '#ffe066' : '#ff9d3c', 700);
+    const kind = game.active?.kind;
+    if (kind === 'rakete') { colors = ['#ff7a2f', '#ffd94f']; if (dt) for (let i = 0; i < 2; i++) this.add(r.x - 34, r.y - 22, r.vx * 0.3 - 120 - Math.random() * 160, 60 + Math.random() * 90, 0.35 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe066', '#ff9d3c', 'snow'][i + (Math.random() < 0.3 ? 1 : 0)], -120); }
+    if (kind === 'eis') { colors = ['#7fe0ee', '#e4fbff']; if (dt && Math.random() < 0.7) this.add(r.x - 20, r.y - 4, r.vx * 0.4, -60 - Math.random() * 120, 0.5, 2 + Math.random() * 2.5, Math.random() < 0.5 ? '#c9f7ff' : '#7fe0ee', 380); }
+    if (kind === 'mond') { colors = ['#8f7bff', '#ffe9a8']; if (dt && Math.random() < 0.6) this.add(r.x - 14, r.y - 20 - Math.random() * 20, r.vx * 0.5, -20 + Math.random() * 60, 0.8, 1.5 + Math.random() * 2, Math.random() < 0.5 ? '#ffe9a8' : '#cabfff', 40); }
+    // Farbband bei Extratempo
+    if (dt) { this.ribbon.push((game.boost > 0 || kind === 'rakete' || kind === 'eis' || kind === 'mond') && r.state !== 'dead' ? { x: r.x, y: r.y - 14 } : null); if (this.ribbon.length > 26) this.ribbon.shift(); }
+    const c = this.c, rb = this.ribbon; c.lineCap = 'round';
+    for (let i = 1; i < rb.length; i++) {
+      const a = rb[i - 1], b = rb[i]; if (!a || !b) continue;
+      const f = i / rb.length;
+      for (const [o, col] of [[-6, colors[1]], [4, colors[0]]]) { c.globalAlpha = f * 0.75; c.strokeStyle = col; c.lineWidth = 2 + f * 9; c.beginPath(); c.moveTo(a.x, a.y + o); c.lineTo(b.x, b.y + o); c.stroke(); }
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Schallwellen des Brüllers, sie laufen der Lawine entgegen. */
+  roar(r, dt) {
+    if (!this.waves.length) return;
+    const c = this.c; c.lineCap = 'round';
+    this.waves = this.waves.filter(v => (v.age += dt) < 0.8);
+    for (const v of this.waves) if (v.age > 0) {
+      const f = v.age / 0.8, rad = 30 + f * 520;
+      for (const [col, lw] of [['#58c94a', 17], ['#ffffff', 8]]) { c.globalAlpha = Math.min(1, (1 - f) * 1.6); c.strokeStyle = col; c.lineWidth = lw * (1 - f * 0.5); c.beginPath(); c.arc(r.x, r.y - 40, rad, Math.PI * 0.72, Math.PI * 1.34); c.stroke(); }
+    }
+    c.globalAlpha = 1;
+  }
+
+  player(game, dt, board, mode, { look = '', scarf } = {}) {
+    const c = this.c, r = game.rider;
+    if (this.lost) {
+      const l = this.lost; l.age += dt; l.vy += 900 * dt; l.x += l.vx * dt; l.y += l.vy * dt; l.a += 4 * dt;
+      if (l.age > 1.5) this.lost = null;
+      else this.at(l.x, l.y - 30, () => { c.translate(0, 30); l.kind === 'duck' ? art.sprite(c, 'duck2') : l.kind === 'yeti' ? art.yeti(c, this.t * 2) : art.snowmobile(c, this.t); }, l.a);
+    }
+    if (r.state === 'dead') return;
+    this.squash = Math.max(0, this.squash - dt * 3.2);
+    this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
+    const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', fly = r.mount === 'glider', big = r.mount === 'yeti' || r.mount === 'snowmobile';
+    const name = big ? (r.mount === 'yeti' ? 'cling' : 'sit') : fly ? 'hang' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
+    const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};
+    if (big) { add.hy = Math.sin(t * 13) * 0.5 + this.squash * 2; add.head = Math.sin(t * 6) * 0.04; if (air) { add.ru = add.rl = -0.5; add.fu = add.fl = -0.5; } }
+    else if (fly) { const s = Math.sin(t * 3.2); add.hx = s * 1.5; add.torso = s * 0.05; add.rx = s * 2; add.fx = s * 2; }
+    else if (crash) { add.ru = Math.sin(t * 21) * 0.9; add.fu = Math.cos(t * 19) * 0.9; add.rl = Math.sin(t * 25); add.fl = Math.cos(t * 23); add.hy = 4; }
+    else if (air) { const v = clamp(r.vy / 700, -1, 1); if (!flip) { add.ru = v * 0.35; add.rl = v * 0.5; add.fu = -v * 0.35; add.fl = -v * 0.5; add.hy = v * 2.5; } }
+    else if (r.state === 'grind') { const b = Math.sin(t * 8); add.torso = b * 0.09; add.ru = b * 0.35; add.fu = b * 0.35; add.hx = b * 1.2; }
+    else { add.hy = this.squash * 8 + fast * 2.6 + wave * 0.5; add.torso = fast * 0.16 + this.squash * 0.2 + wave * 0.02; add.ru = wave * 0.1 + fast * 0.25 + this.squash * 0.5; add.rl = wave * 0.16; add.fu = wave * 0.08 - this.squash * 0.5; add.fl = -wave * 0.12; add.head = -fast * 0.08; }
+    if (mode === 'menu') { add.hy = wave * 0.7 - 1; }
+    let m, neck, last;
+    const pose = this.puppet.update(name, dt, add), rocket = game.active?.kind === 'rakete' ? t : null, launcher = game.active?.kind === 'werfer' && !crash ? this.recoil : null, figure = opts => art.rider((last = opts, c), pose, { look, scarf, rocket, launcher, back: this.aimBack, ...opts });
+    this.recoil = Math.max(0, this.recoil - dt * 5);
+    this.shells(game, dt);
+    // Schatten am Boden zeigt, wo man landet
+    const ground = game.world.groundAt(r.x);
+    if (ground != null) { const up = clamp(1 - (ground - r.y) / 420, 0, 1); this.at(r.x, ground + 1, () => art.shadow(c, 0, 0, (big ? 50 : 36) * (0.5 + up * 0.5), 0.3 * up), Math.atan(game.world.slopeAt(r.x))); }
+    if (r.invuln > 0 && !r.mount && !game.active && Math.sin(this.t * 34) > 0.5) c.globalAlpha = 0.55;
+    this.followers(r, dt);
+    const pivot = big ? 40 : 28;
+    this.chute = clamp(this.chute + (game.active?.kind === 'schirm' && air && !fly ? dt * 4 : -dt * 3.5), 0, 1);
+    if (this.chute > 0) this.at(r.x, r.y - pivot - 8, () => art.canopy(c, this.chute), Math.sin(t * 1.7) * 0.07 + clamp(r.vy / 2600, -0.2, 0.2));
+    c.save(); c.translate(r.x, r.y - pivot + 2); c.rotate(r.angle); c.translate(0, pivot);
+    if (r.mount === 'yeti') { // huckepack: erst die Person, dann der Yeti davor
+      const phase = air ? 0.05 : this.run * 0.8, bob = Math.abs(Math.sin(phase * TAU)) * 5;
+      c.save(); c.translate(-29, -67 - bob); c.rotate(0.1); c.scale(0.86, 0.86); neck = figure({ seated: true }); m = c.getTransform(); c.restore();
+      art.yeti(c, phase);
+    } else if (r.mount === 'snowmobile') {
+      const { seat } = art.snowmobile(c, this.t);
+      c.translate(seat[0], seat[1]); neck = figure({ seated: true }); m = c.getTransform();
+    } else if (r.mount === 'duck') {
+      const back = art.duck(c, this.t * 5); c.translate(-5, back); neck = figure({}); m = c.getTransform();
+    } else if (fly) { // an der Stange unter dem Glider; gegen Ende stottert der Antrieb
+      const low = r.fly < 1.6 && Math.sin(t * 26) > 0.2;
+      c.save(); c.translate(2, -58); art.glider(c, t * (game.holding ? 2.6 : 1.3), low ? 0.25 : game.holding ? 1.2 : 0.75); c.restore();
+      neck = figure({ board }); m = c.getTransform();
+    } else { neck = figure({ board }); m = c.getTransform(); }
+    c.restore(); c.globalAlpha = 1;
+    this.drawScarf(m, neck, r, dt, scarf);
+    if (launcher != null && this.aimBack && r.mount !== 'yeti') { c.save(); c.setTransform(m); figure(last); c.restore(); } // sonst verdeckt der Schal den Werfer
+  }
+
+  /** Raketen, Treffer und der Glider, der nach dem Absprung allein weiterfliegt. */
+  shells(game, dt) {
+    const c = this.c;
+    for (const s of game.shots) {
+      if (dt) this.add(s.x, s.y, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60, 0.45, 3 + Math.random() * 4, 'snow', -40);
+      this.at(s.x, s.y, () => art.shell(c, this.t), s.a);
+    }
+    this.booms = this.booms.filter(b => (b.age += dt) < 0.55);
+    for (const b of this.booms) this.at(b.x, b.y, () => art.boom(c, b.age / 0.55));
+    const l = this.leave;
+    if (l && (l.age += dt) < 1.8) { l.x += (game.rider.vx + 260 * l.age) * dt; l.y -= (60 + 330 * l.age) * dt; this.at(l.x, l.y, () => art.glider(c, this.t * 2.6, 1.2), -0.35); } else this.leave = null;
+  }
+
+  /** Die übrigen Enten rutschen in der Spur hinterher. */
+  followers(r, dt) {
+    if (!r.herd) { this.path = []; return; }
+    const c = this.c, p = this.path;
+    if (dt) { p.unshift({ x: r.x, y: r.y, a: r.state === 'air' ? clamp(Math.atan2(r.vy, r.vx), -0.7, 0.7) : r.angle }); if (p.length > 90) p.pop(); }
+    (r.mount === 'duck' ? [66, 122] : [88, 146, 198]).forEach((want, i) => {
+      const q = trailPoint(p, want);
+      if (q) this.at(q.x, q.y + 2, () => { c.scale(0.84 - i * 0.07, 0.84 - i * 0.07); art.duck(c, this.t * 5 + i * 1.7 + 1); }, q.a);
+    });
+  }
+
+  /** Tempolinien nach einem gestandenen Backflip. */
+  streaks(game, dt) {
+    const c = this.c, { w, h } = this;
+    this.turbo = (game.boost > 0 || game.active?.kind === 'rakete') && !game.over ? Math.max(0.35, this.turbo - dt * 0.7) : Math.max(0, this.turbo - dt * 2.5);
+    if (this.turbo <= 0 || this.calm) return;
+    c.strokeStyle = '#fff'; c.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      const z = 0.6 + hash(i + 11), len = w * (0.08 + hash(i + 31) * 0.13), x = w + len - ((this.t * 1.5 * z + hash(i)) % 1) * (w + len * 2), y = h * (0.08 + hash(i + 71) * 0.84);
+      c.globalAlpha = this.turbo * (0.18 + hash(i + 5) * 0.32); c.lineWidth = 1 + z * 1.3;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x + len, y + len * 0.12); c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
+
+  /** Schal als kleine Punktkette, die dem Hals in Weltkoordinaten folgt. */
+  drawScarf(m, neck, r, dt, colors) {
+    const c = this.c, k = c.getTransform(), p = k.inverse().multiply(m).transformPoint(new DOMPoint(neck.x, neck.y));
+    if (!this.scarf || Math.hypot(this.scarf[0].x - p.x, this.scarf[0].y - p.y) > 200) this.scarf = Array.from({ length: 7 }, (_, i) => ({ x: p.x - i * 6, y: p.y }));
+    const s = this.scarf; s[0] = { x: p.x, y: p.y };
+    for (let i = 1; i < s.length; i++) {
+      const a = s[i - 1], b = s[i];
+      b.y += 70 * dt + Math.sin(this.t * 17 - i * 1.1) * (r.speed / 520) * dt * 60;
+      b.x -= 60 * dt;
+      const d = Math.hypot(b.x - a.x, b.y - a.y) || 1; b.x = a.x + (b.x - a.x) / d * 6.2; b.y = a.y + (b.y - a.y) / d * 6.2;
+    }
+    c.lineJoin = 'round';
+    for (const [w, col, dash] of art.stripes(colors)) {
+      c.lineCap = dash.length ? 'butt' : 'round'; c.setLineDash(dash.map(d => d * 11.5)); c.strokeStyle = col; c.lineWidth = w * 8.4;
+      c.beginPath(); s.forEach((q, i) => i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)); c.stroke();
+    }
+    c.setLineDash([]);
+  }
+
+  particles(pal, dt) {
+    const c = this.c;
+    this.parts = this.parts.filter(p => (p.life -= dt) > 0);
+    for (const p of this.parts) {
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      const f = p.life / p.max; c.globalAlpha = Math.min(1, f * 1.6);
+      if (p.color === 'snow') { const q = p.size * (2.4 - f); c.drawImage(this.dot, p.x - q, p.y - q, q * 2, q * 2); continue; }
+      c.fillStyle = p.color === 'rock' ? this.look.rubble : p.color;
+      c.beginPath(); c.arc(p.x, p.y, p.size, 0, TAU); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+
+  avalanche(game, cx, cy, vh, dt) {
+    // Wird sie zurückgeworfen, rollt die Front sichtbar zurück statt zu springen.
+    const real = game.avalanche.x, ax = this.front = this.front == null || real > this.front ? real : Math.max(real, this.front - 1500 * dt);
+    const c = this.c, w = game.world, t = this.t;
+    if (ax < cx - 330) return;
+    const gy = x => w.groundAt(x) ?? (w.gapAt(x)?.y0 ?? 0);
+    // Die Front lehnt nach hinten: jede höhere Reihe liegt weiter zurück.
+    const base = gy(ax), rows = clamp(Math.ceil((base - cy) / 74) + 1, 3, 9), back = row => ax - 150 - row * 34;
+    const { mass, spray } = this.look;
+    c.fillStyle = mass ?? this.snow; c.beginPath(); c.moveTo(back(rows), cy - 60); c.lineTo(cx - 60, cy - 60);
+    for (let x = cx - 60; x < ax - 150; x += 24) c.lineTo(x, gy(x) + 14);
+    c.lineTo(ax - 150, gy(ax - 150) + 14); c.fill();
+    for (let row = rows - 1; row >= 0; row--) {
+      for (let col = 2; col >= 0; col--) {
+        const i = row * 3 + col, x = back(row) - col * 120 + 50 + Math.sin(t * 3.1 + i * 2.3) * 14;
+        if (x < cx - 220) continue;
+        const y = Math.min(gy(x), base + 80) - row * 74 + 18 + Math.sin(t * 4.2 + i * 1.9) * 12, s = 0.95 + hash(i + 3) * 0.35 + Math.sin(t * 5 + i) * 0.04;
+        this.at(x, y, () => art.sprite(c, `puff${i % 4}`, s), Math.sin(t * 2.4 + i * 1.3) * 0.09);
+      }
+    }
+    if (dt && Math.random() < 0.8) this.add(ax + 40, gy(ax + 40) - Math.random() * 160, 260 + Math.random() * 320, -Math.random() * 220, 0.5 + Math.random() * 0.5, (4 + Math.random() * 9) * (this.look.lava ? 0.5 : 1), spray[Math.floor(Math.random() * spray.length)], 420);
+  }
+
+  /** Lichter, die nach der Abendtönung leuchten: Hüttenfenster, Scheinwerfer, Münzen. */
+  lights(game, pal, cx, vw) {
+    const c = this.c, w = game.world, r = game.rider, k = clamp(pal.night * 1.1, 0, 1), seen = x => x > cx - 90 && x < cx + vw + 90;
+    const glow = (x, y, rad, col, a) => { const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, rgb(col, a * k)); g.addColorStop(1, rgb(col, 0)); c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
+    c.globalCompositeOperation = 'lighter';
+    for (const d of w.decor) if (d.kind === 'cabin' && seen(d.x)) {
+      const low = Math.max(d.y, w.groundAt(d.x + 46) ?? d.y), [wx, wy] = art.cut('cabin').window;
+      glow(d.x + wx, low + 3 + wy, 46, [255, 170, 60], 0.5);
+    }
+    for (const o of w.coins) if (!o.taken && seen(o.x)) glow(o.x, o.y, 22, [255, 190, 60], 0.4);
+    if (r.mount === 'snowmobile' && r.state !== 'dead') this.at(r.x, r.y - 38, () => {
+      c.translate(art.cut('sled').lamp[0], 40 + art.cut('sled').lamp[1]);
+      for (const [open, a] of [[0.2, 0.1], [0.13, 0.12], [0.06, 0.14]]) { // drei Kegel ineinander geben einen weichen Rand
+        const g = c.createRadialGradient(0, 0, 4, 0, 0, 260); g.addColorStop(0, `rgba(255,226,160,${a * k})`); g.addColorStop(1, 'rgba(255,226,160,0)');
+        c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 260, 0.06 - open, 0.06 + open); c.fill();
+      }
+      glow(0, 0, 16, [255, 236, 190], 0.8);
+    }, r.angle);
+    c.globalCompositeOperation = 'source-over';
+  }
+
+  snowfall(dt, r, mode) {
+    const c = this.c, { w, h } = this, v = mode === 'run' && r.state !== 'dead' ? r.vx : 40, { color, fall, size, alpha } = this.look.flakes;
+    c.fillStyle = color;
+    for (const f of this.flakes) {
+      f.x = ((f.x - (v * 0.35 * f.z + 14) * dt / w) % 1 + 1) % 1; f.y = ((f.y + (38 + 46 * f.z) * fall * dt / h) % 1 + 1) % 1;
+      c.globalAlpha = (0.35 + f.z * 0.4) * alpha; c.beginPath(); c.arc(f.x * w, f.y * h, f.z * size, 0, TAU); c.fill();
+    }
+    c.globalAlpha = 1;
+  }
+
+  captions(dt) {
+    const c = this.c, { w, h } = this, big = clamp(h * 0.105, 26, 46);
+    this.texts = this.texts.filter(t => (t.age += dt) < 1.5);
+    c.textAlign = 'center'; c.lineJoin = 'round';
+    this.texts.forEach((t, i) => {
+      const n = this.texts.length - 1 - i, pop = t.age < 0.16 ? 0.6 + t.age / 0.16 * 0.5 : 1 + Math.max(0, 0.26 - t.age);
+      c.save(); c.globalAlpha = clamp((1.5 - t.age) * 3, 0, 1) * (n ? 0.75 : 1);
+      c.translate(w * 0.56, h * 0.3 + n * big * 1.35 - t.age * 8); c.transform(1, 0, -0.12, 1, 0, 0); c.scale(pop * (n ? 0.7 : 1), pop * (n ? 0.7 : 1));
+      c.strokeStyle = '#3a2130';
+      c.font = `900 ${big}px ${FONT}`; c.lineWidth = big * 0.2; c.strokeText(t.text, 0, 0); c.fillStyle = t.color; c.fillText(t.text, 0, 0);
+      c.font = `800 ${big * 0.48}px ${FONT}`; c.lineWidth = big * 0.14; c.strokeText(t.sub, 0, big * 0.6); c.fillStyle = '#fff'; c.fillText(t.sub, 0, big * 0.6);
+      c.restore();
+    });
+  }
+}

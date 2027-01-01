@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Pulverjagd 3D</title>
+  <meta name="claude:search" content="Pulverjagd 3D ist ein endloses Snowboard-Spiel in 3D mit Kamera hinter der Figur. Vom Gipfelkreuz über dem Wolkenmeer geht es über Gipfelgrat, Steilwand, Eisbruch, Felsschlucht, Gletscher und Bergwald: frei lenken, durch Eistunnel kreisen, über Spalten springen, Wimpeltore und Backflips sammeln, vor der Lawine fliehen. Auf Enten rutschen, auf dem Yeti reiten, Schneemobil fahren, am Glider fliegen. Sechs Figuren zum Freischalten, jede mit eigener Superkraft: Raketenschub, Eisbrücke, Brüller, Gleitschirm, Mondsprung, Rocket Launcher. Snowboard-Endless-Runner, Third-Person, ähnlich wie Ski Safari oder SSX.">
+  <meta name="description" content="Endloses Snowboard-Spiel in 3D: vom Gipfel über dem Wolkenmeer ins Tal, mit einer Lawine im Nacken.">
+  <meta name="theme-color" content="#3b3f72">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-screen="loading">
+  <canvas id="view" aria-label="Spielfläche"></canvas>
+  <div id="stick" aria-hidden="true"><i></i></div>
+  <p id="loading" class="screen" data-on="loading" role="status">Der Berg wird eingeschneit …</p>
+
+  <div id="hud" class="screen">
+    <div class="purse"><span class="coin" role="img" aria-label="Münzen"></span><span id="coins">0</span></div>
+    <div class="top">
+      <div class="score" id="score">0</div>
+      <div id="combo" class="combo"><span id="mult">×1</span><i id="comboBar"></i></div>
+      <p id="trick" class="trick"></p>
+      <p id="hint" class="hint"></p>
+    </div>
+    <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
+    <p id="zone" class="zone"></p>
+    <div class="way"><b id="meters">0 m</b><span id="drop">0 Höhenmeter</span></div>
+    <div id="flight" class="flight"><span>Flugzeit</span><i></i></div>
+    <div id="chase" class="chase"><span>Lawine <b id="lead"></b></span><i></i></div>
+    <div class="pace"><b id="speed">0</b><span>km/h</span></div>
+    <button id="power" class="power" aria-label="Superkraft"><i></i></button>
+  </div>
+
+  <main id="menu" class="screen">
+    <header>
+      <h1>Pulver&shy;jagd <b>3D</b></h1>
+      <p class="wallet"><span class="coin" role="img" aria-label="Münzen"></span><span id="wallet">0</span><span id="best"></span></p>
+    </header>
+    <section class="hero" aria-label="Figur wählen">
+      <button class="round" id="prev" aria-label="Vorige Figur"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="#3a2130" stroke-width="3.4"/></svg></button>
+      <div class="who" aria-live="polite"><i class="emblem" id="emblem"></i><div><h2 id="heroName"></h2><p><b id="heroPower"></b> <span id="heroPerk"></span></p></div></div>
+      <button class="round" id="next" aria-label="Nächste Figur"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" fill="none" stroke="#3a2130" stroke-width="3.4"/></svg></button>
+    </section>
+    <nav>
+      <button class="ghost" id="feel"></button>
+      <button class="ghost" id="test" aria-pressed="false"></button>
+      <button class="round" data-mute aria-label="Ton"></button>
+      <button class="go" id="start">Losfahren</button>
+    </nav>
+  </main>
+
+  <section id="pauseBox" class="screen sheet">
+    <div class="card">
+      <h2>Pause</h2>
+      <ul class="how">
+        <li><b>Finger ziehen</b> lenkt, <b>stillhalten</b> hält die Spur</li>
+        <li><b>Tippen oder hochwischen</b> springt</li>
+        <li><b>In der Luft drücken und halten</b> dreht einen Backflip</li>
+        <li><b>Symbol links unten</b> löst die Superkraft aus</li>
+        <li><b>Goldener Ring</b>: hindurchfahren und mitreiten</li>
+        <li><b>Im Glider halten</b> steigt, <b>loslassen</b> sinkt</li>
+      </ul>
+      <div class="row"><button class="ghost" id="quit">Beenden</button><button class="round" data-mute aria-label="Ton"></button><button class="go" id="resume">Weiter</button></div>
+    </div>
+  </section>
+
+  <section id="result" class="screen sheet">
+    <div class="card">
+      <p id="reason"></p>
+      <div class="total" id="total">0</div>
+      <p id="facts"></p>
+      <p id="news"></p>
+      <div class="row"><button class="ghost" id="home">Menü</button><button class="go" id="again">Nochmal</button></div>
+    </div>
+  </section>
+
+  <p id="tech" aria-hidden="true"></p>
+  <div id="turn">
+    <svg viewBox="0 0 80 80"><rect x="27" y="10" width="26" height="46" rx="5"/><path d="M14 52c3 12 14 18 26 18s22-5 26-15m0 0-9 3m9-3 4 9"/></svg>
+    <p>Dreh dein iPhone quer.<br>Die Piste braucht Platz.</p>
+  </div>
+  <noscript>Für dieses Spiel muss JavaScript eingeschaltet sein.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
