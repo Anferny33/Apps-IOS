@@ -57,3 +57,15 @@ test('Kuhglocke: Felsen zerspringen, die Lawine weicht, der Multiplikator steigt
   const g = new Game({ seed: 2, power: 'glocke', gang: false }); g.charge = 1; g.world.ensure(3000); g.world.rocks = [300, 500].map(d => ({ x: g.rider.x + d, y: g.world.groundAt(g.rider.x + d), size: 1, hit: false })); g.avalanche.x = g.rider.x - 320; const a = g.avalanche.x; g.usePower(); for (let i = 0; i < 20; i++) g.step(DT);
   assert.equal(g.stats.smashed, 2); assert.ok(g.avalanche.x < a - 100); assert.equal(g.mult, 2); const log = []; for (let i = 0; i < 720; i++) { g.step(DT); log.push(...g.drainEvents()); } assert.ok(log.filter(e => e.type === 'chime').length >= 6);
 });
+
+test('Bandagen und Polarlicht halten die Lawine auf, am Ende der Bahn liegt sie weit zurück', () => {
+  const start = power => { const g = new Game({ seed: 2, power, gang: false }); for (let i = 0; i < 480; i++) g.step(DT); g.charge = 1; g.avalanche.x = g.rider.x - 800; g.usePower(); return g; };
+  const moved = power => { const g = start(power), x = g.avalanche.x; for (let i = 0; i < 24; i++) g.step(DT); return g.avalanche.x - x; };
+  const plain = moved('mond'); for (const k of ['griff', 'bahn']) assert.ok(moved(k) < plain * 0.45, `${k} ${moved(k)} ${plain}`);
+  const g = start('bahn'), log = []; while (g.active) { g.avalanche.x = Math.max(g.avalanche.x, g.rider.x - 400); g.step(DT); log.push(...g.drainEvents()); } assert.ok(log.some(e => e.type === 'dazzle')); assert.ok(g.rider.x - g.avalanche.x > 1400 && g.boost > 1 && !g.over);
+});
+
+test('Bandagen räumen Felsen weg, und Raketen auf die Lawine schieben an', () => {
+  const g = new Game({ seed: 2, power: 'griff', gang: false }); g.charge = 1; g.world.ensure(3000); g.world.rocks = [500, 800].map(d => ({ x: g.rider.x + d, y: g.world.groundAt(g.rider.x + d), size: 1, hit: false })); const far = g.world.rocks[1].x; g.usePower(); while (g.rider.x < far) g.step(DT); assert.equal(g.stats.smashed, 2); assert.equal(g.stats.crashes, 0);
+  const w = new Game({ seed: 2, power: 'werfer', gang: false }); for (let i = 0; i < 240; i++) w.step(DT); w.world.rocks = []; w.world.gaps = []; w.avalanche.x = w.rider.x - 500; w.charge = 1; w.usePower(); let push = 0; for (let i = 0; i < 300; i++) { w.world.rocks = []; w.step(DT); push = Math.max(push, w.boost); } assert.ok(push > 1);
+});

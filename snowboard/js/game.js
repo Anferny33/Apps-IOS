@@ -63,14 +63,14 @@ export const POWERS = {
   bruell: { name: 'Yeti-Brüller', time: 3, cost: 900 },
   schirm: { name: 'Gleitschirm', time: 5, cost: 1000 },
   mond: { name: 'Mondsprung', time: 6, cost: 900 },
-  werfer: { name: 'Rocket Launcher', time: 6, cost: 900 },
+  werfer: { name: 'Rocket Launcher', time: 7, cost: 850 },
   // Kräfte der geheimen Figuren
   kugel: { name: 'Riesenschneeball', time: 5, cost: 1000 },
   glut: { name: 'Goldglut', time: 6, cost: 1000 },
-  griff: { name: 'Bandagen-Griff', time: 8, cost: 1000 },
+  griff: { name: 'Bandagen-Griff', time: 8, cost: 900 },
   duese: { name: 'Raketenrucksack', time: 5, cost: 1000 },
   feder: { name: 'Sprungfedern', time: 6, cost: 950 },
-  bahn: { name: 'Polarlicht-Bahn', time: 7, cost: 950 },
+  bahn: { name: 'Polarlicht-Bahn', time: 7, cost: 850 },
   glocke: { name: 'Riesen-Kuhglocke', time: 6, cost: 1000 },
 };
 /** Mit jeder Stufe der Figur wirkt die Superkraft länger und braucht weniger Punkte. */
@@ -85,7 +85,7 @@ const CARRIES = ['rakete', 'eis', 'schirm', 'mond', 'kugel', 'griff', 'duese', '
 const ROCKET = 900;
 const DROP = 260;         // Schwung nach oben beim Absprung vom Glider
 const ROLL = { speed: 800, throw: 1500, blast: 800 }; // Riesenschneeball: Tempo; so weit fliegt die Lawine zurück und so weit zerspringen Felsen, wenn er platzt
-const MELT = { far: 850, pause: 0.16, coins: 4, slow: 0.5 }; // Goldglut: Reichweite, Takt, Münzen je Fels; so zäh kommt die Lawine voran
+const MELT = { far: 850, pause: 0.16, coins: 4 }; // Goldglut: Reichweite, Takt, Münzen je Fels
 const FROST = { speed: 790, far: 620, pause: 0.12, coins: 3, throw: 1300 }; // Eiszauber: Tempo auf dem Eis, Reichweite und Takt für Felsen, Münzen je Fels; so weit liegt die Lawine zurück, wenn ihr Eis zerspringt
 const JET = { up: 400, down: 250, top: 430, low: 75, speed: 700 }; // Raketenrucksack: Steigen beim Halten, Sinken beim Loslassen, größte und kleinste Höhe
 const LIGHTS = { speed: 790, high: 175, wave: 70, step: 20 }; // Polarlicht-Bahn: Tempo, mittlere Höhe über der Piste, Wellen, Abstand der Stützpunkte
@@ -99,7 +99,10 @@ const SPRING = { lift: 640, flip: 1.3, coins: 1 }; // Sprungfedern: Schwung nach
 const RELOAD = 0.4;       // Rocket Launcher: Sekunden zwischen zwei Schüssen
 const SHOW = { coins: 25, points: 300, boost: 1.6 }; // Lohn einer Paradestrecke
 const SURGE = 560;        // so nah rückt die Lawine auf der Paradestrecke des Brüllers heran
-const KNOCK = 110;        // so weit wirft ein Treffer die Lawine zurück
+const HOLD = { glut: 0.5, bahn: 0.3, griff: 0.25 }; // so zäh kommt die Lawine während dieser Kräfte voran: angetaut, geblendet, gefesselt
+const DAZZLE = 1500;      // so weit liegt sie nach der Polarlicht-Bahn zurück
+const WHIP = { far: 240, speed: 660 }; // Bandagen: so weit räumen sie Felsen weg, so schnell ziehen sie
+const KNOCK = 200;        // so weit wirft ein Treffer die Lawine zurück
 const ROAR = 950;         // Abstand, auf den der Brüller die Lawine mindestens zurückwirft
 const CRACK = 0.13;       // so lange hält eine brüchige Stelle noch
 const LIFT = 1240;        // Schwung des Geysirs, der aus dem Lavatunnel führt
@@ -660,6 +663,10 @@ export class Game {
     }
     if (a.kind === 'glocke' && (a.next -= dt) <= 0) { a.next = BELL.every; this.chime(); }
     if (a.kind === 'bahn' && r.state === 'grind' && r.rail === a.rail) { r.speed = toward(r.speed, LIGHTS.speed, 900 * dt); a.left = Math.max(a.left, 0.05); }
+    if (a.kind === 'griff') { // die Bandagen ziehen voran und räumen Felsen aus dem Weg
+      for (const o of this.world.rocks) { if (o.x > r.x + WHIP.far) break; if (!o.hit && o.x > r.x) this.smash(o); }
+      if (r.state === 'ground') r.speed = Math.max(r.speed, Math.min(WHIP.speed, r.speed + 600 * dt)); else if (r.state === 'air') r.vx = Math.max(r.vx, Math.min(WHIP.speed, r.vx + 500 * dt));
+    }
     if (a.kind === 'eis') { // alles wird zur Eisbahn, und die Lawine steht still
       r.invuln = Math.max(r.invuln, 0.3); r.speed = Math.max(r.speed, Math.min(FROST.speed, r.speed + 700 * dt)); if (r.state === 'air' && !r.plunge) r.vx = Math.max(r.vx, Math.min(FROST.speed, r.vx + 600 * dt));
       if ((a.next -= dt) <= 0) a.next = this.melt(FROST, 'frost') ? FROST.pause : 0.04;
@@ -692,7 +699,7 @@ export class Game {
     }
     if (a.kind === 'werfer' && (a.next -= dt) <= 0) this.shoot();
     if (a.kind === 'eis') for (const g of this.world.gaps) if (!g.ice && g.x1 > r.x && g.x0 < r.x + 1400) { this.world.freeze(g); this.emit('freeze', { x: g.x0, y: g.y0 }); }
-    if ((a.left -= dt) <= 0) { this.active = null; this.emit('powerEnd', { kind: a.kind }); }
+    if ((a.left -= dt) <= 0) { this.active = null; if (a.kind === 'bahn') { this.avalanche.x = Math.min(this.avalanche.x, r.x - DAZZLE); this.slack = Math.max(this.slack, 2100); this.boost = Math.max(this.boost, 2); r.invuln = Math.max(r.invuln, 1.5); this.emit('dazzle'); } this.emit('powerEnd', { kind: a.kind }); }
   }
 
   /** Feuert auf das nächste Hindernis; ist keines in Sicht, nach hinten auf die Lawine. */
@@ -714,7 +721,7 @@ export class Game {
       if (!s.target) { // zur Lawine, dicht über der Piste
         s.x -= 900 * dt; s.y += ((this.line(s.x).y ?? s.y) - 70 - s.y) * Math.min(1, dt * 8);
         if (s.x > this.avalanche.x + 70) return true;
-        this.avalanche.x -= KNOCK; this.emit('blast', { x: s.x, y: s.y, back: true });
+        this.avalanche.x -= KNOCK; this.boost = Math.max(this.boost, 1.2); this.emit('blast', { x: s.x, y: s.y, back: true }); // die Druckwelle schiebt ihn an
         return false;
       }
       const dx = s.target.x - s.x, dy = s.target.y - 16 - s.y, d = Math.hypot(dx, dy), go = speed * dt;
@@ -1377,7 +1384,7 @@ export class Game {
     if (this.surfer?.here) return; // er reitet auf ihr
     if (this.hidden) { a.speed = 0; a.x = r.x - this.hidden.lead; return; }
     // Bleibt nie weit zurück. Nach dem Brüller bleibt sie kurz fast stehen, auf Eis kommt sie nur schwer voran.
-    a.speed = this.active?.kind === 'eis' ? 0 : this.active?.kind === 'bruell' ? 60 : this.rolling * (this.active?.kind === 'glut' ? MELT.slow : 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
+    a.speed = this.active?.kind === 'eis' ? 0 : this.active?.kind === 'bruell' ? 60 : this.rolling * (HOLD[this.active?.kind] ?? 1) + (d > this.slack ? (d - this.slack) * 0.9 : 0);
     if (!this.active) this.slack = Math.max(1000, this.slack - 45 * dt);
     if ([...(this.world.hangs ?? []), ...(this.world.banks ?? [])].some(h => r.x > h.x0 && r.x < h.x1 + 300)) a.speed = Math.min(a.speed, r.vx); // am Steilhang und auf den Wolken geht es langsamer voran: dort holt sie nicht auf
     // In den Revieren der Überraschungen hat man anderes zu tun: Dort rollt sie gemächlich. Treffer kosten trotzdem Vorsprung.

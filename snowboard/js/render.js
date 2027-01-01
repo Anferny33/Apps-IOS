@@ -171,6 +171,7 @@ export class Renderer {
     if (e.type === 'gondelDrop') say(e.early ? 'Losgelassen!' : 'Abgerutscht!', 'Beim Schwung nach vorn loslassen', '#ffd9d9');
     if (e.type === 'burst') { say('Bumm!', 'Die Lawine fliegt zurück', '#8df0ff'); this.shake = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 40, 60, 620, game.rider.vx * 0.8); this.puff(e.x, e.y - 20, 50, 520); }
     if (e.type === 'chime') { this.tolls.push({ age: 0 }, { age: -0.1 }); this.toll = 0.4; this.shake = Math.max(this.shake, 0.3); say('Dong!', `Multiplikator ×${e.mult}`, '#ffe066'); }
+    if (e.type === 'dazzle') { this.shake = Math.max(this.shake, 0.5); this.turbo = 1; say('Lichtblitz!', 'Die Lawine ist geblendet', '#8dffd8'); for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; this.add(e.x, e.y - 20, Math.cos(a) * 420, Math.sin(a) * 420, 0.7, 3 + i % 4, ['#5dffc0', '#b48cff', '#ffffff'][i % 3], 40); } }
     if (e.type === 'frost') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 16, (Math.random() - 0.3) * 360 + 120, -Math.random() * 360, 0.8, 3 + Math.random() * 5, ['#e4fbff', '#8fe6f5', '#ffffff'][i % 3], 800); }
     if (e.type === 'thaw') { this.shake = Math.max(this.shake, 0.7); say('Klirr!', 'Die Lawine zerspringt', '#9ff0ff'); }
     if (e.type === 'melt') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10 - Math.random() * 30, (Math.random() - 0.5) * 260, -80 - Math.random() * 240, 0.5 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 500); }
@@ -1291,6 +1292,9 @@ export class Renderer {
         const y = Math.min(gy(x), base + 80) - row * 74 + 18 + Math.sin(t * 4.2 + i * 1.9) * 12, s = 0.95 + hash(i + 3) * 0.35 + Math.sin(t * 5 + i) * 0.04;
         this.at(x, y, () => art.sprite(c, `puff${i % 4}`, s), Math.sin(t * 2.4 + i * 1.3) * 0.09);
       }
+    }
+    if (game.active?.kind === 'griff') for (let i = 0; i < 4; i++) { // gefesselt: Bandagen liegen um die Front
+      const y = base - 24 - i * 52, x = ax - 40 - i * 30, w2 = Math.sin(this.t * 6 + i) * 5; for (const [col, lw] of [['#6b5636', 17], ['#efe0b8', 12]]) { c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - 210, y - 40 + w2); c.quadraticCurveTo(x - 20, y + 26, x + 46, y - 30 + w2); c.stroke(); }
     }
     if (frozen) { c.globalAlpha = 0.95; for (let i = 0; i < 4; i++) { const x = ax - 30 - i * 74; this.at(x, gy(x) + 12 - (i % 2) * 40 - i * 16, () => art.sprite(c, 'crystals', 1.5 + hash(i) * 0.8), -0.25 + hash(i + 5) * 0.5); } c.globalAlpha = 1; return; } // erstarrt
     if (dt && Math.random() < 0.8) this.add(ax + 40, gy(ax + 40) - Math.random() * 160, 260 + Math.random() * 320, -Math.random() * 220, 0.5 + Math.random() * 0.5, (4 + Math.random() * 9) * (this.look.lava ? 0.5 : 1), spray[Math.floor(Math.random() * spray.length)], 420);
