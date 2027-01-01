@@ -23,7 +23,7 @@ export class Gondel {
     const h = this.here; if (h.phase === 'swing' || h.phase === 'fly') return;
     if (h.phase === 'gone') { h.x += GONDEL.ride * dt * 0.6; g.world.ensure(h.x + 1600); }
     else if (['ground', 'air'].includes(r.state) && r.mount !== 'glider' && r.mount !== 'racer' && !r.floor && r.state === 'air') {
-      const b = this.bar(0); if (Math.abs(r.x - b.x) < 46 && r.y - GONDEL.arm - b.y < 70 && r.y - GONDEL.arm - b.y > -100) {
+      const b = this.bar(0); if (Math.abs(r.x - b.x) < 46 && r.y - GONDEL.arm - b.y < 70 && r.y - GONDEL.arm - b.y > -150) {
         r.stunt = null; r.next = null; if (r.flips) g.scoreFlips(r.flips, false); g.settle();
         if (r.mount) { g.emit('dismount', { kind: r.mount, by: 'gondel' }); r.mount = null; r.herd = false; r.belly = 0; }
         h.phase = 'swing'; h.t = 0; h.i = 0; g.board2(this); g.emit('gondelGrab', { i: 0 });

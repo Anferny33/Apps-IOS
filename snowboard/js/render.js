@@ -139,7 +139,7 @@ export class Renderer {
     if (e.type === 'hit') this.chunks(e.x, e.y);
     if (e.type === 'coin') for (let i = 0; i < 5; i++) this.add(e.x, e.y, (hash(i + this.t) - 0.5) * 220 + game.rider.vx * 0.6, -hash(i * 3 + this.t) * 200, 0.4, 2.5, '#ffd94f', 0);
     if (e.type === 'gangAhead') { say(`${e.name}!`, e.first ? 'Spring über ihre Bälle' : 'Sie sind wieder da', '#ffd9d9'); }
-    if (e.type === 'gangDodge') { say('Ausgewichen!', e.first ? 'Wirf zurück: Knopf unten rechts' : 'Ball zum Zurückwerfen', '#8df0ff'); this.splash(e.x, e.y + 20, 8, 200); }
+    if (e.type === 'gangDodge') { if (e.first) say('Ausgewichen!', 'Wirf zurück: Knopf unten rechts', '#8df0ff'); this.splash(e.x, e.y + 20, 8, 200); }
     if (e.type === 'gangSplat') { say('Volltreffer!', 'Das bremst dich aus', '#ffd9d9'); this.shake = 0.6; this.splash(e.x, e.y, 34, 420, game.rider.vx * 0.7); this.smear = Array.from({ length: 6 }, (_, i) => ({ x: 0.12 + Math.random() * 0.76, y: 0.08 + Math.random() * 0.6, s: 0.07 + Math.random() * 0.1, a: Math.random() * TAU, age: -i * 0.02 })); }
     if (e.type === 'gangThrow') this.splash(e.x - 50, e.y - 30, 7, 160, game.rider.vx * 0.7);
     if (e.type === 'gangHit') { this.shake = Math.max(this.shake, 0.25); this.splash(e.x, e.y, 26, 380, game.rider.vx * 0.9); }
@@ -147,7 +147,7 @@ export class Renderer {
     if (e.type === 'raupeAhead') { say(`${e.name}!`, e.first ? 'Spring über ihre Haufen' : 'Da ist sie wieder', '#ffd9d9'); this.shake = 0.5; }
     if (e.type === 'raupeDump') this.puff(e.x, e.y, 14, 200);
     if (e.type === 'raupeHeap') { if (!e.smash) say('Mitten hinein!', 'Das bremst dich aus', '#ffd9d9'); this.shake = 0.45; this.splash(e.x, e.y, 36, 460, game.rider.vx * 0.6); }
-    if (e.type === 'raupeClear' && e.left) say('Drüber!', e.left === 1 ? 'Noch ein Haufen' : `Noch ${e.left} Haufen`, '#8df0ff');
+    if (e.type === 'raupeClear' && e.left && game.raupe.met < 2) say('Drüber!', e.left === 1 ? 'Noch ein Haufen' : `Noch ${e.left} Haufen`, '#8df0ff');
     if (e.type === 'raupeRamp') { say('Die Rampe ist unten!', 'Fahr hinauf aufs Dach', '#ffe066'); this.plank = 0; }
     if (e.type === 'raupeRoof') { this.texts = []; this.puff(e.x, e.y, 10, 160); this.squash = Math.max(this.squash, 0.5); }
     if (e.type === 'raupeEarly') say('Zu früh!', 'Erst auf dem Knopf tippen', '#ffd9d9');
@@ -161,11 +161,10 @@ export class Renderer {
     if (e.type === 'sturmSpit') { say('Ausgespuckt!', 'Tippe, wenn du nach vorn schwingst', '#ffd9d9'); this.puff(e.x, e.y, 26, 340); }
     if (e.type === 'gondelAhead') say('Gondel-Schaukel!', 'Spring an die Stange', '#ffe066');
     if (e.type === 'gondelGrab') { if (!e.i) this.texts = []; this.puff(e.x, e.y - 58, 6, 90); }
-    if (e.type === 'gondelSwing') say('Weiter so!', `+${e.coins} Münzen`, '#8df0ff');
     if (e.type === 'gondelDone') { this.turbo = 1; this.puff(e.x, e.y, 20, 320); }
     if (e.type === 'gondelDrop') say(e.early ? 'Losgelassen!' : 'Abgerutscht!', 'Beim Schwung nach vorn loslassen', '#ffd9d9');
     if (e.type === 'ufoAhead') say('Ein Ufo!', 'Grün: springen. Violett: unten bleiben', '#b6ff9a');
-    if (e.type === 'ufoDodge') say('Daneben!', e.left === 1 ? 'Noch einmal ausweichen' : `Noch ${e.left}-mal ausweichen`, '#8df0ff');
+    if (e.type === 'ufoDodge' && game.ufo.met < 2) say('Daneben!', e.left === 1 ? 'Noch einmal ausweichen' : `Noch ${e.left}-mal ausweichen`, '#8df0ff');
     if (e.type === 'ufoCatch') { say('Eingefangen!', e.lost ? `${e.lost} Münzen weg` : 'Festhalten', '#ffd9d9'); this.shake = 0.4; }
     if (e.type === 'ufoDown') { this.shake = 0.8; this.booms.push({ x: e.x, y: e.y - 20, age: 0 }); this.shards(e.x, e.y - 20, 18, 460); }
     if (e.type === 'ufoFlee') say('Es fliegt davon!', 'Beim nächsten Mal erwischst du es', '#fff');

@@ -77,7 +77,7 @@ test('Item Rocket Launcher: nur wenn die Gang da ist, ein Schuss genügt', () =>
 
 test('Im Revier der Gang gibt es keine Hindernisse', () => {
   for (const { id } of MAPS) for (let seed = 1; seed <= 8; seed++) {
-    const w = new Game({ seed, map: id, gang: true }).world; w.ensure(240000); const zones = ['gangs', 'raupen', 'storms', 'swings', 'ufos'].map(n => w[n]); assert.ok(zones.every(l => l.length), `${id} ${seed}: ${zones.map(l => l.length)}`);
+    const w = new Game({ seed, map: id, gang: true }).world; w.ensure(450000); const zones = ['gangs', 'raupen', 'storms', 'swings', 'ufos'].map(n => w[n]); assert.ok(zones.every(l => l.length), `${id} ${seed}: ${zones.map(l => l.length)}`);
     for (const z of zones.flat()) for (const k of ['rocks', 'gaps', 'rails', 'decks', 'towers', 'loops', 'huts', 'plunges', 'hangs', 'vents']) assert.ok(!(w[k] ?? []).some(o => (o.x1 ?? o.x) > z.x0 && (o.x0 ?? o.x) < z.x1), `${id} ${seed} ${k}`);
   }
 });

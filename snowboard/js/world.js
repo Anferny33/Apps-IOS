@@ -38,6 +38,7 @@ export const KICK = { min: 640, max: 780, slope: 0.42 };
 const FREE_LAND = 1.1;
 
 const GANG_RUN = { gang: 9000, raupe: 12500, storm: 4600, swing: 6200, ufo: 9500 }; // Länge der Reviere; 1000 sind etwa anderthalb Sekunden
+const FOE_GAP = [24000, 14000]; // so viel gewöhnliche Strecke liegt mindestens zwischen zwei Überraschungen, plus Zufall: rund 35 bis 60 Sekunden
 const FOE_LIST = { gang: 'gangs', raupe: 'raupen', storm: 'storms', swing: 'swings', ufo: 'ufos' };
 /** Strecke für Freeride: dieselbe Map, aber nur Schanzen, Schienen, Schluchten, Hochwege und tiefe Fälle; keine Felsen, Reittiere und Höhlen. */
 export const freeCourse = course => ({ ...course, free: true, deck: null, huts: false, secret: null, canyon: true, tower: true, plunge: true, often: { ...course.often, tower: 1.7, plunge: 1.3 }, intro: ['park', 'hang', 'park'], rail: { min: 420, max: 760, more: 0.6, cutFrom: 2 } });
@@ -169,10 +170,9 @@ export class World {
     if (this.intro.length) return this.intro.shift() + 'Segment';
     if (x > this.nextSecretX && x - this.lastFlight > 6500) { this.nextSecretX = Infinity; return 'secretSegment'; }
     if (x > this.quiet && x - this.lastFlight > 6500) { // Besonderes: was am längsten überfällig ist; danach erst einmal normale Piste
-      const due = [['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1]).sort((a, b) => a[1] - b[1])[0];
+      const due = [['gang', this.nextGangX - 6000], ['plunge', this.nextPlungeX], ['hut', this.nextHutX], ['tower', this.nextTowerX], ['cloud', this.nextCloudX], ['canyon', this.nextCanyonX], ['deck', this.nextDeckX], ['show', this.nextShowX]].filter(d => x > d[1] && (d[0] !== 'gang' || x > this.nextGangX)).sort((a, b) => a[1] - b[1])[0];
       if (due) return `${due[0]}Segment`;
     }
-    if (x > this.nextGangX && x - this.lastFlight > 6500) return 'gangSegment';
     if (x > this.nextLoopX && x - this.lastFlight > 3000) return 'loopSegment';
     if (x > this.nextHangX && x - this.lastFlight > 6500) return 'hangSegment';
     if (x > this.nextMountX) return 'mountSegment';
@@ -225,7 +225,7 @@ export class World {
       this.emit(this.range(380, 480), this.range(0.24, 0.32));
     }
     this.emit(200, 0.32); this[FOE_LIST[this.foe]].push({ x0, x1: this.endX }); this.foe = this.nextFoe();
-    this.nextGangX = this.endX + 9500 + this.gangLuck() * 10000; this.rest();
+    this.nextGangX = this.endX + FOE_GAP[0] + this.gangLuck() * FOE_GAP[1]; this.rest();
   }
 
   kickerSegment(hard) {
@@ -381,7 +381,7 @@ export class World {
   }
 
   /** Eigenheit der Map: Faktor auf den Abstand bis zum nächsten Abschnitt dieser Art. */
-  gap(kind) { return this.course.often?.[kind] ?? 1; }
+  gap(kind) { return (this.course.often?.[kind] ?? 1) * (this.foes ? 1.35 : 1); } // mit Überraschungen kommt das übrige Besondere seltener, sonst wird es zu viel
 
   /** Nach einem besonderen Abschnitt: Platz zum Durchatmen, dann gewöhnliche Piste mit Reittieren und Hindernissen. */
   rest(free = 900) {
