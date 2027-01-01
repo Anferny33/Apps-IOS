@@ -5,7 +5,7 @@ export const SURF = { near: 430, wide: 640, grace: 3.2, keep: 250, time: 7.5, up
 const TAU = Math.PI * 2;
 
 export class Surf {
-  constructor(game, demo = false) { this.game = game; this.demo = demo; this.here = null; this.wait = 0; this.held = 0; }
+  constructor(game) { this.game = game; this.here = null; this.wait = 0; this.held = 0; }
   get hint() { return 'Tippen, wenn die Welle dich hebt!'; }
   /** Dicht genug, um aufzuspringen? */
   get open() {
@@ -17,7 +17,6 @@ export class Surf {
 
   step(dt) {
     const g = this.game; if (this.held > 0 && (this.held -= dt) <= 0) this.wait = Math.max(this.wait, g.time + 6); // verpasst: kurze Pause, dann die nächste Gelegenheit
-    if (this.demo && g.time > 5 && g.rider.state === 'ground') { this.demo = false; g.avalanche.x = Math.max(g.avalanche.x, g.rider.x - SURF.near + 5); } // Entwickler-Modus: gleich am Anfang ausprobieren
     if (this.open && !(this.held > 0)) { this.held = SURF.grace; g.emit('surfNear'); }
   }
   /** Tempo der Lawine, solange man aufspringen kann: Sie bleibt dicht dran. */

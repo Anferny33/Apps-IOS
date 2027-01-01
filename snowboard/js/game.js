@@ -135,7 +135,7 @@ export class Game {
     this.raupe = gang && !free ? new Raupe(this, dice(seed ^ 0xBA66)) : null; // die wilde Pistenraupe
     this.sturm = gang && !free ? new Sturm(this) : null; this.gondel = gang && !free ? new Gondel(this) : null; this.ufo = gang && !free ? new Ufo(this, dice(seed ^ 0x0F0)) : null; this.ballons = gang && !free ? new Ballons(this) : null;
     this.taxi = free ? null : new Taxi(this, dice(seed ^ 0x7A1)); this.streak = 0; this.fever = false; // Tier-Taxi; perfekte Landungen in Folge und der Punkterausch danach
-    this.surfer = gang && !free ? new Surf(this, gang === 'neu') : null; this.wal = gang && !free ? new Wal(this) : null; this.portal = gang && !free ? new Portal(this) : null; this.pizza = gang && !free ? new Pizza(this) : null;
+    this.surfer = gang && !free ? new Surf(this) : null; this.wal = gang && !free ? new Wal(this) : null; this.portal = gang && !free ? new Portal(this) : null; this.pizza = gang && !free ? new Pizza(this) : null;
     this.host = null; // was den Fahrer im Zustand 'roof' gerade trägt: Raupe, Wirbelsturm, Gondel oder Ufo
     this.map = map; this.feel = { air: 1, pace: 1, rail: 1, ...(free ? { air: FREE.air } : mapOf(map).course.feel) }; // Fahrgefühl der Map
     this.mods = { ...NO_MODS, ...board };
