@@ -54,24 +54,49 @@ WEAR.sort((a, b) => (a.price === b.price ? 0 : a.price - b.price)); // im Shop v
 export const wearOf = id => WEAR.find(w => w.id === id);
 
 /**
- * Sitz auf jedem Kopf, in Spieleinheiten ab dem Hals: [x, y, Größe, Drehung].
- * rim: Mitte des Mützenrands auf der Stirn; eyes: Mitte zwischen den Augen.
+ * Sitz auf jedem Kopf, in Spieleinheiten ab dem Hals.
+ * rim, cool, rear: wo die beiden Enden des Mützenrands am Kopf aufliegen ([links x, y, rechts x, y]), von vorn, grinsend und von hinten; eyes: Mitte zwischen den Augen [x, y, Größe, Drehung].
  */
 export const FIT = {
-  '': { rim: [0.2, -11.6, 0.82, 0.1], eyes: [4.3, -7.4, 0.89, 0.06] },
-  'ice-': { rim: [1.2, -12.4, 0.86, 0.1], eyes: [4.1, -7.8, 0.87, 0.06] },
-  'kid-': { rim: [0.8, -15.2, 0.8, 0.14], eyes: [3.3, -12, 0.78, 0.08] },
-  'oma-': { rim: [0, -11.8, 0.84, 0.1], eyes: [2.9, -6.6, 0.84, 0.06] },
-  'astro-': { rim: [0, -12, 0.82, 0.1], eyes: [3.3, -8.6, 0.87, 0.06], inside: [2.2, -8, 0.76, 0.06] },
-  'spreng-': { rim: [-0.6, -13.4, 0.8, 0.1], eyes: [1.7, -9.8, 0.82, 0.06] },
-  'schnee-': { rim: [0.2, -13.6, 0.84, 0.1], eyes: [2.2, -10.4, 0.84, 0.06] },
-  'lava-': { rim: [0, -12.6, 0.84, 0.1], eyes: [1.9, -8, 0.84, 0.06] },
-  'mumie-': { rim: [0, -13.4, 0.84, 0.1], eyes: [2, -9, 0.84, 0.06] },
-  'robo-': { rim: [0.4, -14.4, 0.88, 0.08], eyes: [1.6, -9.4, 0.86, 0.06] },
-  'drache-': { rim: [0, -13.4, 0.84, 0.1], eyes: [2, -9.6, 0.84, 0.06] },
-  'kuh-': { rim: [0, -13.4, 0.84, 0.1], eyes: [2, -9.6, 0.84, 0.06] },
-  'ikarus-': { rim: [0, -13.4, 0.84, 0.1], eyes: [2, -9.2, 0.84, 0.06] },
-  'clown-': { rim: [0.2, -13, 0.84, 0.1], eyes: [2, -9.2, 0.84, 0.06] },
+  '': { rim: [-12.3, -10.4, 11.4, -13], cool: [-12.6, -14.2, 12.6, -14.2], rear: [-12.3, -10.6, 11.6, -13.2], eyes: [4.3, -7.4, 0.89, 0.06] },
+  'ice-': { rim: [-13.6, -11.4, 10.8, -14.2], cool: [-12.4, -13.8, 12.4, -13.8], rear: [-13.2, -11.4, 10.4, -14], eyes: [4.1, -7.8, 0.87, 0.06] },
+  'kid-': { rim: [-11, -13.8, 9.4, -16.4], cool: [-11.6, -17, 11.6, -17], rear: [-11.2, -13.6, 9.6, -16.2], eyes: [3.3, -12, 0.78, 0.08] },
+  'oma-': { rim: [-12.2, -10.4, 9.4, -12.8], cool: [-12, -14, 12, -14], rear: [-12.6, -10.6, 9.6, -13], eyes: [2.9, -6.6, 0.84, 0.06] },
+  'astro-': { rim: [-12, -10.4, 11.6, -13], cool: [-12.9, -16, 15.9, -16], rear: [-14.6, -12.4, 12.6, -15.4], eyes: [3.3, -8.6, 0.87, 0.06], inside: [2.2, -8, 0.76, 0.06] },
+  'spreng-': { rim: [-11.4, -12.3, 7.4, -14.8], cool: [-10.6, -17.2, 11.3, -17.2], rear: [-12.6, -12.4, 8, -15], eyes: [1.7, -9.8, 0.82, 0.06] },
+  'schnee-': { rim: [-12.6, -12, 8.6, -15], cool: [-10.2, -15, 10.2, -15], rear: [-12.8, -12, 9, -15], eyes: [2.2, -10.4, 0.84, 0.06] },
+  'lava-': { rim: [-11.8, -12, 8.6, -14.8], cool: [-10.6, -14.2, 10.6, -14.2], rear: [-12.4, -12, 8.6, -14.8], eyes: [1.9, -8, 0.84, 0.06] },
+  'mumie-': { rim: [-12.8, -12.2, 9.4, -15], cool: [-11, -14, 11, -14], rear: [-12.8, -12.2, 9.4, -15], eyes: [2, -9, 0.84, 0.06] },
+  'robo-': { rim: [-12.8, -14, 9.2, -16.8], cool: [-11.6, -15.6, 11.6, -15.6], rear: [-12.8, -14, 9.4, -16.8], eyes: [1.6, -9.4, 0.86, 0.06] },
+  'drache-': { rim: [-12, -12.8, 9.4, -15.4], cool: [-11.4, -14.4, 11.4, -14.4], rear: [-12, -12.8, 9.4, -15.4], eyes: [2, -9.6, 0.84, 0.06] },
+  'kuh-': { rim: [-9.6, -13, 8.2, -15.2], cool: [-9.2, -14.6, 9.6, -14.6], rear: [-9.6, -13, 8.2, -15.2], eyes: [2, -9.6, 0.84, 0.06] },
+  'ikarus-': { rim: [-14, -11.2, 10, -14], cool: [-12.4, -14.2, 12, -14.2], rear: [-14, -11.2, 10, -14], eyes: [2, -9.2, 0.84, 0.06] },
+  'clown-': { rim: [-10.8, -13, 8, -15.6], cool: [-9.6, -15.2, 9.6, -15.2], rear: [-11, -13, 8.4, -15.6], eyes: [2, -9.2, 0.84, 0.06] },
 };
-/** Feinabstimmung einzelner Mützen: Verschiebung, Größe, Drehung. */
-export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0], 'hat-nikolaus': [-0.5, 0.4, 0.92, 0], 'hat-panda': [-0.6, 0.2, 0.9, 0], 'hat-wikinger': [0, -1, 0.86, 0], 'hat-zauber': [0, -1, 0.9, 0], 'hat-kristall': [0, -1, 0.8, 0], 'hat-drache': [-0.6, 0.2, 0.9, 0], 'hat-pharao': [2.2, -1.6, 1.3, 0], 'hat-tirol': [-0.4, -2.6, 0.86, 0], 'hat-steinbock': [0, -0.8, 1, 0], 'hat-pirat': [0, -0.8, 0.92, 0], 'hat-flieger': [0, 0.2, 1, 0], 'hat-wal': [-0.5, 0.4, 0.92, 0], 'hat-champion': [0.5, -0.6, 0.98, 0], 'hat-juwelen': [0, -1.6, 0.8, 0] };
+/** Die beiden Enden des Rands an jeder Mütze, in Spieleinheiten ab ihrem Nullpunkt. Zusammen mit FIT ergeben sich Größe, Drehung und Sitz. Die fünfte Zahl: ab wo über dem Rand der Kopf weggeschnitten wird (sonst -2.5), nötig bei dünner Krempe. */
+export const RIM = {
+  'hat-flocke': [-15.2, 2.4, 14.4, -3.6],
+  'hat-fuchs': [-15.5, 2.4, 14.8, -2.9],
+  'hat-cowboy': [-10.8, 1, 15.2, -0.8],
+  'hat-krone': [-14.5, 2.9, 13.6, -3.6],
+  'hat-nikolaus': [-14.7, 2.9, 14.5, -3.9],
+  'hat-panda': [-15.2, 2.4, 15.2, -3.3],
+  'hat-wikinger': [-14.2, 2.1, 13.2, -4.4],
+  'hat-zauber': [-14, 2.5, 13.5, -7, 0.8],
+  'hat-kristall': [-14.5, 4, 14.7, -4.4],
+  'hat-drache': [-15.5, 2.4, 14.8, -3.3],
+  'hat-zylinder': [-14.2, 4.6, 14.4, 0],
+  'hat-steinbock': [-15.8, 1.7, 17.3, -3.6],
+  'hat-tirol': [-15, 2.6, 15, -0.6],
+  'hat-pharao': [-12, 1, 11.5, -0.5],
+  'hat-pirat': [-14.7, 2.4, 13.3, -2.9],
+  'hat-flieger': [-17.6, 1, 11.7, -2.9],
+  'hat-wal': [-14.2, 3.2, 14.2, -3.6],
+  'hat-champion': [-15.2, 1.7, 10.3, -2.1],
+  'hat-juwelen': [-13.8, 2.4, 13.5, -5.2],
+};
+/** Legt den Rand einer Mütze an zwei Punkte des Kopfs an: { x, y, size, turn } für translate, rotate, scale. */
+export function seat([ax, ay, bx, by], [cx, cy, dx, dy]) {
+  const size = Math.hypot(dx - cx, dy - cy) / Math.hypot(bx - ax, by - ay), turn = Math.atan2(dy - cy, dx - cx) - Math.atan2(by - ay, bx - ax), cos = Math.cos(turn) * size, sin = Math.sin(turn) * size;
+  return { x: cx - (ax * cos - ay * sin), y: cy - (ax * sin + ay * cos), size, turn };
+}

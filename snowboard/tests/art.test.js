@@ -9,7 +9,7 @@ import { BOARDS, HEROES } from '../js/progress.js';
 import { MAPS } from '../js/maps.js';
 import { SCHNEE_ATLAS } from '../js/schnee-atlas.js';
 import { existsSync } from 'node:fs';
-import { WEAR, FIT } from '../js/wear.js';
+import { WEAR, FIT, RIM, seat } from '../js/wear.js';
 import { WEAR_ATLAS } from '../js/wear-atlas.js';
 import { FIGUREN_ATLAS, BALLON_ATLAS } from '../js/figuren-atlas.js';
 
@@ -62,6 +62,15 @@ test('Jede weitere Map tauscht genau ihre eigenen Gegenstände aus', () => {
     assert.ok(existsSync(new URL(`../assets/map-${id}.webp`, import.meta.url)));
   }
   art.useTheme('berg', MAPS[0].look);
+});
+
+test('Jede Mütze liegt mit beiden Enden am Kopf auf: von vorn, grinsend und von hinten, nie schief oder viel zu groß', () => {
+  for (const { id } of WEAR.filter(w => w.slot === 'hat')) for (const h of HEROES) for (const view of ['rim', 'cool', 'rear']) {
+    const at = FIT[h.look][view], rim = RIM[id], name = `${id} ${h.id} ${view}`; assert.ok(rim && at, name);
+    const s = seat(rim, at), put = (x, y) => [s.x + (x * Math.cos(s.turn) - y * Math.sin(s.turn)) * s.size, s.y + (x * Math.sin(s.turn) + y * Math.cos(s.turn)) * s.size];
+    [...put(rim[0], rim[1]), ...put(rim[2], rim[3])].forEach((v, i) => assert.ok(Math.abs(v - at[i]) < 1e-6, name));
+    assert.ok(s.size > 0.5 && s.size < 1.3 && Math.abs(Math.atan2(at[3] - at[1], at[2] - at[0])) < (view === 'cool' ? 0.01 : 0.16), `${name}: ${s.size}`);
+  }
 });
 
 test('Kleidung passt auf jede Figur, und jedes Bild daraus wird gebraucht', () => {

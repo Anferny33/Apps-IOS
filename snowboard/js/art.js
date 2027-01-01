@@ -12,7 +12,7 @@ import { SCHNEE_ATLAS } from './schnee-atlas.js';
 import { RUMMEL_ATLAS } from './rummel-atlas.js';
 import { PARK_ATLAS } from './park-atlas.js';
 import { WEAR_ATLAS } from './wear-atlas.js';
-import { FIT, TRIM } from './wear.js';
+import { FIT, RIM, seat } from './wear.js';
 import { POSES, leg } from './pose.js';
 
 const TAU = Math.PI * 2;
@@ -190,14 +190,16 @@ export const restTail = id => (c, n) => tail(c, id, REST.map(([x, y]) => ({ x: n
 function grin(c, look, hat, cool) {
   const pop = 1 + 0.42 * Math.min(1, cool * 9, (1 - cool) * 7) + 0.14 * Math.exp(-cool * 14) * Math.sin(cool * 60), fit = FIT[look];
   c.save(); c.scale(pop, pop); c.rotate(-0.07 + Math.sin(cool * 11) * 0.05);
-  if (!hat) sprite(c, `${look}cool`);
-  else for (const n of [`${hat}-back`, 'face', hat]) {
-    if (n === 'face') { sprite(c, `${look}coolbare`); continue; } if (!cut(n)) continue;
-    const [x, y, s, a] = fit.rim, [dx, dy, ds, da] = TRIM[hat] ?? [0, 0, 1, 0]; c.save(); c.translate((x + dx) * 0.35 + 2.6, y + dy - 0.6); c.rotate((a + da) * 0.3 + 0.1); sprite(c, n, s * ds * 1.07); c.restore();
-  }
+  if (!hat) sprite(c, `${look}cool`); else crown(c, hat, fit.cool, () => sprite(c, `${look}coolbare`));
   const g = Math.max(0, Math.sin((cool - 0.22) * 9)) * (cool < 0.57 ? 1 : 0);
   if (g > 0) { c.translate(4, -4.5); c.rotate(cool * 5); c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i < 8; i++) { const r = (i % 2 ? 1.1 : 5) * g, a = i / 8 * TAU; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); }
   c.restore();
+}
+
+/** Mütze auflegen: erst was hinter dem Kopf liegt, dann der Kopf ohne alles, was oben durch den Stoff schauen würde, dann die Mütze. */
+function crown(c, hat, at, face) {
+  const s = seat(RIM[hat], at), put = n => { if (!cut(n)) return; c.save(); c.translate(s.x, s.y); c.rotate(s.turn); sprite(c, n, s.size); c.restore(); };
+  put(`${hat}-back`); c.save(); c.beginPath(); c.rect(-60, -80, 120, 140); const [ax, ay, bx, by] = at, lip = RIM[hat][4] ?? -2.5; c.moveTo(ax - 4, ay + lip); c.lineTo(ax - 4, -70); c.lineTo(bx + 4, -70); c.lineTo(bx + 4, by + lip); c.closePath(); c.clip('evenodd'); face(); c.restore(); put(hat);
 }
 
 /** Kopf mit Mütze und Brille. Ohne beides der gewohnte; sonst einer, dem fehlt, was ersetzt wird. */
@@ -205,12 +207,9 @@ export function head(c, look, { hat, goggles } = {}, back = false, cool = 0) {
   if (cool > 0) return grin(c, look, hat, cool);
   if (!hat && (back || !goggles)) return sprite(c, `${look}${back ? 'rear' : 'head'}`);
   const fit = FIT[look], base = [hat ? goggles ? 'bare' : 'eyes' : 'plain', hat ? 'bare' : 'head'].map(k => look + k).find(n => cut(n));
-  const put = (name, [x, y, s, a], [dx, dy, ds, da] = [0, 0, 1, 0]) => { if (!cut(name)) return; c.save(); c.translate(x + dx, y + dy); c.rotate(a + da); sprite(c, name, s * ds); c.restore(); };
-  if (hat) put(`${hat}-back`, fit.rim, TRIM[hat]);
-  if (back) { sprite(c, `${look}rearbare`); return put(hat, fit.rim, TRIM[hat]); }
-  sprite(c, base);
-  if (goggles) put(goggles, !hat && fit.inside || fit.eyes);
-  if (hat) put(hat, fit.rim, TRIM[hat]);
+  if (back) return crown(c, hat, fit.rear, () => sprite(c, `${look}rearbare`));
+  const face = () => { sprite(c, base); if (!goggles) return; const [x, y, s, a] = !hat && fit.inside || fit.eyes; c.save(); c.translate(x, y); c.rotate(a); sprite(c, goggles, s); c.restore(); };
+  if (hat) crown(c, hat, fit.rim, face); else face();
 }
 
 /**
