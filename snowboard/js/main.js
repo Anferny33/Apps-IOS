@@ -371,6 +371,7 @@ function updateHud(dt) {
   if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
   if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
+  if (game.active?.kind === 'eis' && !game.over && game.active.time - game.active.left > 0.8) hint = 'Spring: In der Luft entsteht eine neue Eisbahn!';
   if (game.active?.kind === 'bahn' && game.rider.state === 'grind' && !game.over) hint = 'Abspringen, Trick machen, wieder landen!';
   if (game.rider.sky) { hint = 'Nach oben wischen: über die Wolken!'; toastTime = 0; $('toast').classList.remove('on'); }
   if (game.surfer?.open) { hint = 'Jetzt tippen: auf die Lawine springen!'; toastTime = 0; $('toast').classList.remove('on'); }

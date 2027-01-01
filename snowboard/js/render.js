@@ -172,6 +172,7 @@ export class Renderer {
     if (e.type === 'burst') { say('Bumm!', 'Die Lawine fliegt zurück', '#8df0ff'); this.shake = 1; this.booms.push({ x: e.x, y: e.y - 40, age: 0 }); this.splash(e.x, e.y - 40, 60, 620, game.rider.vx * 0.8); this.puff(e.x, e.y - 20, 50, 520); }
     if (e.type === 'chime') { this.tolls.push({ age: 0 }, { age: -0.1 }); this.toll = 0.4; this.shake = Math.max(this.shake, 0.3); say('Dong!', `Multiplikator ×${e.mult}`, '#ffe066'); }
     if (e.type === 'dazzle') { this.shake = Math.max(this.shake, 0.5); this.turbo = 1; say('Lichtblitz!', 'Die Lawine ist geblendet', '#8dffd8'); for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; this.add(e.x, e.y - 20, Math.cos(a) * 420, Math.sin(a) * 420, 0.7, 3 + i % 4, ['#5dffc0', '#b48cff', '#ffffff'][i % 3], 40); } }
+    if (e.type === 'iceTrack') { this.puff(e.x + 60, e.y + 10, 10, 160); if (e.n === 1) say('Eisbahn!', 'Spring ab und bau die nächste', '#9ff0ff'); }
     if (e.type === 'frost') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 16, (Math.random() - 0.3) * 360 + 120, -Math.random() * 360, 0.8, 3 + Math.random() * 5, ['#e4fbff', '#8fe6f5', '#ffffff'][i % 3], 800); }
     if (e.type === 'thaw') { this.shake = Math.max(this.shake, 0.7); say('Klirr!', 'Die Lawine zerspringt', '#9ff0ff'); }
     if (e.type === 'melt') { for (let i = 0; i < 16; i++) this.add(e.x + (Math.random() - 0.5) * 40, e.y - 10 - Math.random() * 30, (Math.random() - 0.5) * 260, -80 - Math.random() * 240, 0.5 + Math.random() * 0.3, 3 + Math.random() * 4, ['#ffe26a', '#ff8a1f', '#d8301a'][i % 3], 500); }
@@ -266,7 +267,7 @@ export class Renderer {
     if (game.surfer?.open) this.tag(r.x - 30, r.y - 104 + Math.sin(this.t * 9) * 7, '◀', '#ffe066', 44);
     if (game.surfer?.here) this.avalanche(game, cx, cy, viewH, dt); this.portals(game, cx, viewW, false); this.spout(w, game, dt);
     this.gates(w, cx, viewW, false); this.player(game, dt, board.id, mode, hero); this.gates(w, cx, viewW, true); this.portals(game, cx, viewW, true); this.pizzas(game, dt); this.pops = this.pops.filter(p => (p.age += dt) < 0.9); for (const p of this.pops) { c.globalAlpha = clamp((0.9 - p.age) * 4, 0, 1); this.tag(p.x, p.y - 30 - p.age * 60, p.text, p.color, 30); c.globalAlpha = 1; }
-    if (game.gang) this.gangBalls(game.gang);
+    this.beam(game, dt); if (game.gang) this.gangBalls(game.gang);
     if (game.sturm?.here) this.twister(game.sturm, r, true); if (game.ufo) this.ufoRings(game.ufo, r);
     for (const h of w.huts) if (h.x > cx - 160 && h.x < cx + viewW + 160) this.at(h.x, h.y + 8, () => art.rocketHut(c), Math.atan(w.slopeAt(h.x))); // vor dem Fahrer: Er verschwindet darin und kommt im Schlitten heraus
     this.particles(pal, dt);
@@ -1010,7 +1011,7 @@ export class Renderer {
     for (const v of w.vents) if (seen(v.x)) this.at(v.x, v.y + 13, () => art.geyser(c, this.t + v.x, v.secret), Math.atan(w.slopeAt(v.x)));
     for (const r of w.rails) {
       if (r.x1 < cx || r.x0 > cx + vw) continue;
-      if (r.lights) { this.polar(r, cx, vw); continue; }
+      if (r.lights) { this.polar(r, cx, vw); continue; } if (r.frost) { this.iceRail(r, cx, vw); continue; }
       const k = (r.y1 - r.y0) / (r.x1 - r.x0), n = Math.ceil((r.x1 - r.x0) / (look.every ?? 90)), neon = r.secret ? (Math.sin(this.t * 23) + Math.sin(this.t * 9) > -0.9 ? '#ffd23f' : '#7a5a10') : look.neon?.[Math.floor(hash(r.x0) * 3)];
       c.lineCap = 'butt';
       for (let i = 0; i <= n; i++) {
@@ -1065,13 +1066,36 @@ export class Renderer {
     c.globalAlpha = 1;
   }
 
-  /** Eiszauber: Die Piste glänzt als Eisbahn, der Glanz breitet sich vom Fahrer aus. */
+  /** Eiszauber: Eisbahn auf der Piste, vom ersten Strahl bis dahin, wo er gerade auftrifft. */
   rink(w, cx, vw, game) {
-    const c = this.c, a = game.active, r = game.rider, k = Math.min(1, (a.time - a.left) * 3, a.left * 2), reach = (a.time - a.left) * 2600, x0 = Math.max(cx - 20, r.x - reach), x1 = Math.min(cx + vw + 20, r.x + reach); c.lineJoin = 'round'; c.lineCap = 'butt'; c.globalAlpha = k;
-    const line = (dy, lw, col) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); let on = false; for (let x = x0; x <= x1; x += 12) { const y = w.groundAt(x); if (y == null) { on = false; continue; } on ? c.lineTo(x, y + dy) : c.moveTo(x, y + dy); on = true; } c.stroke(); };
-    line(17, 34, 'rgba(120,215,240,.5)'); line(7, 14, 'rgba(190,243,255,.85)'); line(1, 3, '#ffffff');
-    c.fillStyle = '#fff'; for (let x = Math.floor(x0 / 46) * 46; x < x1; x += 46) { const s = Math.sin(this.t * 5 + x), y = w.groundAt(x); if (s < 0.2 || y == null) continue; const q = s * 5; c.beginPath(); c.moveTo(x, y + 12 - q * 2); c.lineTo(x + q * 0.6, y + 12); c.lineTo(x, y + 12 + q * 2); c.lineTo(x - q * 0.6, y + 12); c.fill(); }
-    c.globalAlpha = 1;
+    const c = this.c, a = game.active, x0 = Math.max(cx - 20, a.from ?? 1e9), x1 = Math.min(cx + vw + 20, a.front ?? 0); if (x1 <= x0) return; c.globalAlpha = Math.min(1, a.left * 2);
+    this.ice(x0, x1, x => w.groundAt(x), 17); c.globalAlpha = 1;
+  }
+
+  /** Ein Streifen Eis entlang einer Höhenlinie. */
+  ice(x0, x1, at, deep) {
+    const c = this.c; c.lineJoin = 'round'; c.lineCap = 'butt';
+    const line = (dy, lw, col) => { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); let on = false; for (let x = x0; ; x = Math.min(x1, x + 12)) { const y = at(x); if (y == null) on = false; else { on ? c.lineTo(x, y + dy) : c.moveTo(x, y + dy); on = true; } if (x >= x1) break; } c.stroke(); };
+    line(deep, deep * 2, 'rgba(120,215,240,.5)'); line(7, 14, 'rgba(190,243,255,.85)'); line(1, 3, '#ffffff');
+    c.fillStyle = '#fff'; for (let x = Math.ceil(x0 / 46) * 46; x < x1; x += 46) { const s = Math.sin(this.t * 5 + x), y = at(x); if (s < 0.2 || y == null) continue; const q = s * 5; c.beginPath(); c.moveTo(x, y + 12 - q * 2); c.lineTo(x + q * 0.6, y + 12); c.lineTo(x, y + 12 + q * 2); c.lineTo(x - q * 0.6, y + 12); c.fill(); }
+  }
+
+  /** Eisbahn in der Luft: wächst mit dem Strahl, unten hängen Eiszapfen. */
+  iceRail(r, cx, vw) {
+    const c = this.c, x0 = Math.max(r.x0, cx - 20), x1 = Math.min(r.x1, r.seen, cx + vw + 20); if (x1 <= x0) return; const at = x => railAt(r, x).y;
+    for (let x = Math.ceil(x0 / 22) * 22; x < x1 - 8; x += 22) { const y = at(x) + 10, n = Math.min(1, (x1 - x) / 120, (r.x1 - x) / 160, (x - r.x0) / 60), d = (12 + hash(x) * 30) * n; c.fillStyle = hash(x + 3) < 0.5 ? 'rgba(150,228,246,.9)' : 'rgba(205,246,255,.9)'; c.beginPath(); c.moveTo(x - 8, y); c.lineTo(x + (hash(x + 1) - 0.5) * 5, y + d); c.lineTo(x + 8, y); c.fill(); }
+    c.lineCap = 'round'; c.strokeStyle = '#3b8fb0'; c.lineWidth = 20; c.beginPath(); for (let x = x0; x < x1; x += 12) c.lineTo(x, at(x) + 7); c.lineTo(x1, at(x1) + 7); c.stroke(); this.ice(x0, x1, at, 8);
+  }
+
+  /** Der Strahl aus ihren Händen auf die Stelle, an der das Eis gerade entsteht. */
+  beam(game, dt) {
+    const a = game.active, r = game.rider; if (a?.kind !== 'eis' || game.over || ['dead', 'crash', 'roof', 'loop'].includes(r.state) || r.stunt || Math.abs(r.spin) > 4) return;
+    const c = this.c, k = Math.min(1, (a.time - a.left) * 6, a.left * 4), cos = Math.cos(r.angle), sin = Math.sin(r.angle), hx = r.x + 21 * cos + 33 * sin, hy = r.y + 21 * sin - 33 * cos, track = r.rail ?? (a.track && r.x < a.track.x1 - 150 ? a.track : null), tx = r.x + 200, ty = (track && tx < track.x1 ? railAt(track, tx).y : game.line(tx).y ?? r.y + 60) + 3, L = Math.hypot(tx - hx, ty - hy) || 1, nx = -(ty - hy) / L, ny = (tx - hx) / L;
+    c.save(); c.globalAlpha = k; c.lineCap = 'round'; c.lineJoin = 'round';
+    for (const [w0, w1, col] of [[12, 78, 'rgba(90,205,250,.34)'], [8, 46, 'rgba(150,232,255,.62)'], [4, 18, 'rgba(255,255,255,.95)']]) { c.fillStyle = col; c.beginPath(); for (const side of [1, -1]) for (let i = 0; i <= 8; i++) { const f = side > 0 ? i / 8 : 1 - i / 8, w = (w0 + (w1 - w0) * f) * 0.5 * side + Math.sin(this.t * 31 + f * 11) * 3 * f; c.lineTo(hx + (tx - hx) * f + nx * w, hy + (ty - hy) * f + ny * w); } c.fill(); }
+    for (let i = 0; i < 3; i++) { const p = (this.t * 2.6 + i / 3) % 1, x = hx + (tx - hx) * p + nx * Math.sin(p * 9 + i * 2) * 14 * p, y = hy + (ty - hy) * p + ny * Math.sin(p * 9 + i * 2) * 14 * p, s = 4 + p * 9; c.strokeStyle = '#fff'; c.lineWidth = 2.4; for (let j = 0; j < 3; j++) { const q = this.t * 5 + j * TAU / 6; c.beginPath(); c.moveTo(x - Math.cos(q) * s, y - Math.sin(q) * s); c.lineTo(x + Math.cos(q) * s, y + Math.sin(q) * s); c.stroke(); } } // Schneeflocken im Strahl
+    const g = c.createRadialGradient(hx, hy, 1, hx, hy, 23); g.addColorStop(0, '#ffffff'); g.addColorStop(0.4, 'rgba(160,236,255,.9)'); g.addColorStop(1, 'rgba(120,220,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(hx, hy, 23, 0, TAU); c.fill(); c.restore();
+    if (dt) for (let i = 0; i < 2; i++) this.add(tx + (Math.random() - 0.5) * 50, ty - 4, r.vx * 0.5 + (Math.random() - 0.3) * 260, -60 - Math.random() * 220, 0.5, 2 + Math.random() * 4, Math.random() < 0.5 ? '#ffffff' : '#8fe6f5', 600);
   }
 
   /** Polarlicht-Bahn: unter der hellen Kante wehen grüne und violette Schleier. */
@@ -1117,7 +1141,7 @@ export class Renderer {
     this.squash = Math.max(0, this.squash - dt * 3.2);
     this.run += dt * clamp(r.speed / 260, 1.2, 3.2);
     const air = r.state === 'air', flip = air && Math.abs(r.spin) > 4, crash = r.state === 'crash', fly = r.mount === 'glider', big = ['yeti', 'snowmobile', 'racer'].includes(r.mount);
-    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host === game.surfer ? game.surfer.here?.flip > 0 ? 'grab' : 'surf' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
+    const name = big ? (r.mount === 'yeti' && !(r.belly > 0) ? 'cling' : 'sit') : fly && !r.saucer || r.state === 'roof' && game.host === game.gondel && game.gondel.here?.phase !== 'fly' ? 'hang' : fly ? 'sit' : r.state === 'roof' && game.host === game.surfer ? game.surfer.here?.flip > 0 ? 'grab' : 'surf' : r.state === 'roof' && game.host !== game.raupe ? 'air' : flip ? 'grab' : !crash && game.active?.kind === 'eis' && !r.mount ? 'cast' : air ? 'air' : crash ? 'air' : r.state === 'grind' ? 'grind' : r.mount ? 'surf' : 'ride';
     const stunt = r.stunt && !r.mount ? { id: r.stunt.id, phase: clamp(1 - r.stunt.left / r.stunt.time, 0, 1) } : null;
     // Kleine Zusatzbewegungen: in die Knie nach der Landung, Arme im Fahrtwind, Balance auf der Schiene
     const t = this.t, wave = Math.sin(t * 5), fast = clamp((r.speed - 380) / 500, 0, 1), add = {};

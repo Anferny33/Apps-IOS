@@ -69,3 +69,16 @@ test('Bandagen räumen Felsen weg, und Raketen auf die Lawine schieben an', () =
   const g = new Game({ seed: 2, power: 'griff', gang: false }); g.charge = 1; g.world.ensure(3000); g.world.rocks = [500, 800].map(d => ({ x: g.rider.x + d, y: g.world.groundAt(g.rider.x + d), size: 1, hit: false })); const far = g.world.rocks[1].x; g.usePower(); while (g.rider.x < far) g.step(DT); assert.equal(g.stats.smashed, 2); assert.equal(g.stats.crashes, 0);
   const w = new Game({ seed: 2, power: 'werfer', gang: false }); for (let i = 0; i < 240; i++) w.step(DT); w.world.rocks = []; w.world.gaps = []; w.avalanche.x = w.rider.x - 500; w.charge = 1; w.usePower(); let push = 0; for (let i = 0; i < 300; i++) { w.world.rocks = []; w.step(DT); push = Math.max(push, w.boost); } assert.ok(push > 1);
 });
+
+/** Eisprinzessin auf einer ruhigen Strecke, mit gezündeter Kraft. */
+const ice = (map = 'berg', seed = 1) => { const g = new Game({ seed, map, power: 'eis', gang: false }); for (let i = 0; i < 480; i++) { if (g.rider.state === 'crash') { g.press(); g.release(); } g.step(DT); } g.avalanche.x = g.rider.x - 900; g.charge = 1; g.usePower(); return g; };
+test('Eiszauber: Nach jedem Absprung entsteht unter ihr genau eine Bahn, auf der sie weich landet und wieder abspringen kann', () => {
+  for (const { id } of MAPS) { const g = ice(id), r = g.rider; let tracks = 0, slid = 0, last = null, wait = 0; g.world.hangs = [];
+    while (g.active) { wait -= DT; if (wait < 0 && (r.state === 'ground' || r.rail?.frost && r.x > r.rail.x0 + 300)) { g.press(); g.step(DT); g.release(); wait = 0.3; } g.step(DT); if (r.rail?.frost && r.rail !== last) { last = r.rail; slid++; } for (const e of g.drainEvents()) { assert.notEqual(e.type, 'crash', id); if (e.type === 'iceTrack') tracks++; } }
+    assert.ok(tracks >= 1 && tracks <= 9 && slid >= 1, `${id} ${tracks} ${slid}`); assert.ok(!g.over); }
+});
+test('Eiszauber: Die Bahn beginnt dicht unter ihr und endet kurz über der Piste; wer hält, dreht erst seinen Salto', () => {
+  const g = ice(), r = g.rider; while (r.state !== 'ground') g.step(DT); g.press(); g.release(); let t = null; while (!t) { g.step(DT); t = g.active.track; } assert.ok(railAt(t, r.x).y - r.y >= 0 && railAt(t, r.x).y - r.y < 20); assert.ok(g.line(t.x1).y - railAt(t, t.x1).y < 40); for (let x = t.x0; x < t.x1; x += 20) assert.ok(g.line(x).y - railAt(t, x).y > 5, `${x}`);
+  const h = ice(); while (h.rider.state !== 'ground') h.step(DT); h.press(); for (let i = 0; i < 70; i++) h.step(DT); assert.equal(h.active.track, undefined, 'beim Drehen entsteht keine');
+  const before = g.stats.grind; while (r.state === 'air') g.step(DT); for (let i = 0; i < 40; i++) g.step(DT); assert.equal(g.stats.grind, before, 'zählt nicht als Schiene');
+});
