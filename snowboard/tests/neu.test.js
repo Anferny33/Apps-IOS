@@ -56,7 +56,7 @@ test('Punkterausch: drei gerade Landungen mit Trick, doppelte Punkte, ein Sturz 
 
 test('Geheime Figuren: nur durch die Tat auf ihrer Map, nie für Münzen', () => {
   const s = { ...loadSave({ getItem: () => null }), coins: 1e9 }, secret = HEROES.filter(h => h.secret), g = new Game({ seed: 1 });
-  assert.equal(new Set(secret.map(h => h.secret.map)).size, MAPS.length);
+  assert.equal(new Set(secret.map(h => h.secret.map)).size, secret.length, 'höchstens eine je Map');
   for (const h of secret) {
     assert.equal(buyHero(s, h.id), s); assert.ok(h.secret.stat in g.stats, h.secret.stat); const { map, stat, goal } = h.secret;
     assert.equal(deedDone(s, map, { ...g.stats, [stat]: goal - 1 }), null); assert.equal(deedDone(s, map, { ...g.stats, [stat]: goal }), h); assert.equal(deedDone(s, MAPS.find(m => m.id !== map).id, { ...g.stats, [stat]: goal }), null);

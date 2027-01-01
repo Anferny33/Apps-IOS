@@ -11,7 +11,7 @@ export const RAUPE = {
   rockets: 2, slow: 0.6,
 };
 export const HEAPS = [{ half: 27, high: 40 }, { half: 40, high: 50 }];
-export const RAUPE_NAMES = { berg: 'Wilde Pistenraupe', vulkan: 'Lava-Bulldozer', wueste: 'Sandwalze', stadt: 'Neon-Schneepflug', rummel: 'Zirkus-Raupe' };
+export const RAUPE_NAMES = { berg: 'Wilde Pistenraupe', vulkan: 'Lava-Bulldozer', wueste: 'Sandwalze', stadt: 'Neon-Schneepflug', rummel: 'Zirkus-Raupe', gipfel: 'Mammut-Schlitten', ski: 'Partybus' };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 

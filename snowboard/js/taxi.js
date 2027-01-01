@@ -3,7 +3,7 @@
 import { calm } from './gang.js';
 
 export const TAXI = { seats: 3, first: 750, gap: [1100, 700], calls: 3, coins: 2 };
-export const TAXI_NAMES = { berg: 'Ente', vulkan: 'Salamander', wueste: 'Fuchs', stadt: 'Quietsche-Ente', rummel: 'Pony' };
+export const TAXI_NAMES = { berg: 'Ente', vulkan: 'Salamander', wueste: 'Fuchs', stadt: 'Quietsche-Ente', rummel: 'Pony', gipfel: 'Schneehase', ski: 'Dackel' };
 
 export class Taxi {
   constructor(game, roll) { this.game = game; this.roll = roll; this.on = 0; this.guest = null; this.next = null; this.calls = 0; }

@@ -9,14 +9,14 @@ OUT, PX, BOX = Path(__file__).resolve().parent.parent, 4, 46
 def atlas(n): return json.loads(re.sub(r',(\s*})', r'\1', (OUT / f'js/{n}-atlas.js').read_text().split('=', 1)[1].strip().rstrip(';')))
 def piece(sheet, d): im = Image.open(OUT / f'assets/{sheet}.webp').convert('RGBA').crop((d['x'], d['y'], d['x'] + d['w'], d['y'] + d['h'])); return im.crop(im.getbbox())
 gang, raupe, wunder, schatz, out = atlas('gang'), atlas('raupe'), atlas('wunder'), atlas('schatz'), {}
-for m in ('berg', 'vulkan', 'wueste', 'stadt', 'rummel'):
+for m in ('berg', 'vulkan', 'wueste', 'stadt', 'rummel', 'gipfel', 'ski'):
     out[f'gang-{m}'] = piece(f'gang-{m}', gang[m]['gang1']); out[f'raupe-{m}'] = piece(f'raupe-{m}', raupe[m]['raupe0'])
     b = Image.open(OUT / f'assets/ballon-{m}.webp').convert('RGBA'); out[f'ballon-{m}'] = b.crop(b.getbbox())
     for k in ('sturm', 'gondel'): out[f'{k}-{m}'] = piece(f'wunder-{m}', wunder[m][k])
     out[f'ort-{m}'] = piece('schatz', schatz[f'tor-{m}'])
 ufo = wunder['ufo']; out['ufo'] = piece('ufo', ufo.get('ufo0') or ufo.get('ufo') or next(iter(ufo.values())))
 for i in range(5): out[f'gem-{i}'] = piece('schatz', schatz[f'gem{i}'])
-W, x, y, row, res, sheet = 1160, 2, 2, 0, {}, Image.new('RGBA', (1160, 2000))
+W, x, y, row, res, sheet = 1160, 2, 2, 0, {}, Image.new('RGBA', (1160, 2400))
 for n, im in out.items():
     k = (34 if n.startswith('gem') else BOX) * PX / max(im.size); im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS); out[n] = im
 for n, im in sorted(out.items(), key=lambda p: -p[1].height):

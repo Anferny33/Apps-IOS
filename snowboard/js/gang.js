@@ -13,7 +13,7 @@ export const GANG = {
   wary: [0, 0.4, 0.55, 0.6],         // so oft hüpft sie über einen Ball; wer wirft, während sie ausholt (Ausrufezeichen), trifft immer
   radius: 21, fly: 0.42,
 };
-export const GANG_NAMES = { berg: 'Pinguin-Gang', vulkan: 'Kobold-Gang', wueste: 'Erdmännchen-Gang', stadt: 'Waschbären-Gang', rummel: 'Affen-Gang' };
+export const GANG_NAMES = { berg: 'Pinguin-Gang', vulkan: 'Kobold-Gang', wueste: 'Erdmännchen-Gang', stadt: 'Waschbären-Gang', rummel: 'Affen-Gang', gipfel: 'Murmeltier-Gang', ski: 'Dachs-Gang' };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Eigener Zufall, damit die Strecke von der Gang unberührt bleibt. */

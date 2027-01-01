@@ -45,6 +45,8 @@ export const MOUNT_NAMES = {
   wueste: { duck: 'Fuchs-Rutsche', yeti: 'Kamel-Ritt', snowmobile: 'Fliegender Teppich', glider: 'Falken-Flug', herd: 'Fuchs-Gefolge' },
   stadt: { duck: 'Quietsche-Rutsche', yeti: 'Roboter-Ritt', snowmobile: 'Schwebe-Motorrad', glider: 'Drohnen-Flug', herd: 'Quietsche-Gefolge' },
   rummel: { duck: 'Pony-Rutsche', yeti: 'Teddy-Ritt', snowmobile: 'Autoscooter', glider: 'Einhorn-Flug', herd: 'Pony-Gefolge' },
+  gipfel: { duck: 'Hasen-Rutsche', yeti: 'Steinbock-Ritt', snowmobile: 'Eissegler', glider: 'Bartgeier-Flug', herd: 'Hasen-Gefolge' },
+  ski: { duck: 'Dackel-Rutsche', yeti: 'Bernhardiner-Ritt', snowmobile: 'Whirlpool-Fahrt', glider: 'Dohlen-Flug', herd: 'Dackel-Gefolge' },
 };
 // Glider: Flugzeit in Sekunden, höchste und tiefste Flughöhe über der Piste, Steig- und Sinktempo
 // flap: Schwung und Dauer eines Flügelschlags beim Tippen
@@ -341,7 +343,7 @@ export class Game {
       if (near < -TUNNEL) this.leaveSecret(); return;
     }
     for (const o of this.world.obelisks) if (!o.done && r.x > o.x) { o.done = true; if (r.state === 'air') r.over = o; }
-    if (r.blue && r.flips > 0) this.pending = 'vulkan';
+    if (r.blue && r.flips > 0) this.pending = mapOf(this.map).course.secret;
     if (r.leap && r.state === 'air' && r.airTime > 0.28) this.pending = mapOf(this.map).course.secret;
     if (this.pending) { const kind = this.pending; this.pending = null; this.enterSecret(kind); }
   }
@@ -1039,7 +1041,7 @@ export class Game {
     const along = r.vx * Math.cos(th) + r.vy * Math.sin(th);
     r.speed = clamp(along, 220, Math.max(r.speed, 300) + (r.flips ? 90 : 15));
     const flips = r.flips, clean = diff < 0.24 && r.airTime > 0.5;
-    if (r.over && (flips > 0 || r.done.length)) this.pending = 'wueste';
+    if (r.over && (flips > 0 || r.done.length)) this.pending = mapOf(this.map).course.secret;
     r.over = null; r.blue = false; r.leap = false;
     const mix = (flips > 0 ? 1 : 0) + r.done.length; // verschiedene Kunststücke in einem Sprung
     if (flips > 0) this.scoreFlips(flips, clean);
@@ -1193,7 +1195,7 @@ export class Game {
   fall(gap) {
     const r = this.rider;
     gap.counted = true; // auch mit Rettung nicht überquert
-    if (gap.secret) { this.pending = 'berg'; return; }
+    if (gap.secret) { this.pending = mapOf(this.map).course.secret; return; }
     // Raketentempo trägt weiter, als man sehen kann. Dafür soll niemand verlieren.
     const saved = !r.mount && !r.rocketed && (this.time < this.safeUntil || (this.pet === 'rentier' && !this.petSaved));
     if (!r.mount && !r.rocketed && !saved && !this.free) return this.end('gap');

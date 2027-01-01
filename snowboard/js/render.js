@@ -20,7 +20,7 @@ const FONT = '"Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif';
 const prepared = new Map(); // Farben je Map einmal in Zahlen umgewandelt
 const timesOf = look => prepared.get(look) ?? prepared.set(look, look.times.map(t => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, typeof v === 'string' ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) : v])))).get(look);
 
-const BALL = { berg: ['#ffffff', '#cfe4f7'], stadt: ['#f4fdff', '#a9e6f7'], vulkan: ['#5d5552', '#ff8a24', '#8a807b'], wueste: ['#f0c871', '#cf9a45'], rummel: ['#ffc3dc', '#ff8fc0'] }; // Farben der Bälle
+const BALL = { berg: ['#ffffff', '#cfe4f7'], stadt: ['#f4fdff', '#a9e6f7'], vulkan: ['#5d5552', '#ff8a24', '#8a807b'], wueste: ['#f0c871', '#cf9a45'], rummel: ['#ffc3dc', '#ff8fc0'], gipfel: ['#ffffff', '#9fdcf2'], ski: ['#ffffff', '#dfe6f7'] }; // Farben der Bälle
 const SETS = ['', '-dusk', '-night', '']; // welches gemalte Bild zu welcher Tageszeit gehört
 
 const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
@@ -407,7 +407,7 @@ export class Renderer {
   mountains(pal, cx) {
     const { h } = this, lift = -clamp((this.cam.viewH - 425) * 0.05, -4, 40);
     const down = (this.sink ?? 0) * h; // die Berge sinken nur bis zum unteren Bildrand, damit oben am Himmel immer zu sehen ist, wo man ist
-    this.layer(pal, 'far', cx * 0.035, h * 0.2 - lift * 0.4 + down * 0.4, h * 0.62);
+    const big = this.look.huge ?? 1; this.layer(pal, 'far', cx * 0.035, h * (0.82 - 0.62 * big) - lift * 0.4 + down * 0.4, h * 0.62 * big);
     this.haze(pal, h * 0.36 + down * 0.45, h * 0.7 + down * 0.35, 0.75 - pal.night * 0.3);
     if (this.look.gondola && down < h * 0.2) { this.c.save(); this.c.globalAlpha = 1 - down / (h * 0.2); this.c.translate(0, down); this.gondola(pal, cx); this.c.restore(); }
     this.layer(pal, 'forest', cx * 0.12 + 300, h * 0.55 - lift + down, h * 0.5);

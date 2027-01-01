@@ -110,6 +110,51 @@ export const MAPS = [
       flakes: { color: '#ffd9ec', fall: 0.7, size: 2, alpha: 0.9 },
     },
   },
+  {
+    id: 'gipfel', name: 'Gletscherwelt', price: 150, perk: 'Nichts als Natur: weite Hänge, Gletscher, Steinböcke und Polarlicht',
+    caught: 'Die Lawine war schneller.', fell: 'Ab in die Gletscherspalte.', gap: 'Gletscherspalte!',
+    // way: So ist der Eingang des geheimen Orts versteckt, wie auf der genannten Map
+    course: { secret: 'gipfel', way: 'berg', often: { canyon: 0.45, plunge: 0.45, tower: 1.9, deck: 1, hut: 1.5 }, feel: { air: 0.84, pace: 1.03 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['roll', 'kicker', 'hang', 'duck', 'rocks', 'dune', 'glider'], weights: { rollSegment: 1.8, duneSegment: 1.5, kickerSegment: 0.9, rocksSegment: 0.7, railSegment: 0.7, gapSegment: 1.1 }, gapFrom: 6500, spacing: 2.9,
+      decor: [['pine', 0.44], ['balloons', 0.22], ['cabin', 0.05], ['snowman', 0.11], ['fence', 0.18]] },
+    look: {
+      tower: 'Eisbrücken',
+      deck: { warn: 'Dünne Gletscherdecke!', enter: 'Gletscherbach!', floor: ['#dff8ff', '#4fb3d9', '#0f3557'] },
+      times: [
+        { top: '#1f6fc4', low: '#dff1fa', sun: '#fffdf0', tint: '#ffffff', night: 0 },
+        { top: '#4c5aa8', low: '#ffb58e', sun: '#ffe2a8', tint: '#ffdcd0', night: 0.2 },
+        { top: '#081a44', low: '#2f6f9c', sun: '#eaf6ff', tint: '#8fb4e8', night: 1 },
+        { top: '#4f86cc', low: '#ffd7dc', sun: '#ffeedd', tint: '#f6eef8', night: 0.06 },
+      ],
+      mist: [214, 236, 250], aurora: true, huge: 1.2, // huge: so viel größer stehen die Berge im Bild shadow: '34,84,150',
+      dot: ['255,255,255', '232,246,255', '190,224,246'], mass: null, spray: ['snow'], rubble: '#6fb7d6',
+      shade: '78,146,206', edge: ['rgba(96,166,220,.22)', '#ffffff'], track: 'rgba(96,160,212,.6)',
+      cliff: ['22,104,170', '64,164,214', '150,216,238'], abyss: ['8,38,86', '4,16,44'],
+      rail: { post: ['#3c4a58', '#8ea3b4', 8], beam: [['#33424f', 12, 4.5], ['#8fd6ee', 9, 4.5], ['#4a9fc4', 2.6, 7.2], ['#effcff', 2.4, 1.8]] },
+      flakes: { color: '#ffffff', fall: 0.8, size: 1.7, alpha: 0.9 },
+    },
+  },
+  {
+    id: 'ski', name: 'Skigebiet', price: 175, perk: 'Urlaub im Schnee: Lifte, Hütten, Terrassen, viele Schienen und Schanzen',
+    caught: 'Die Lawine war schneller.', fell: 'Ab in die Schlucht.', gap: 'Piste zu Ende!',
+    course: { secret: 'ski', way: 'stadt', often: { tower: 0.5, deck: 1.3, canyon: 1.5, plunge: 1.6, hut: 0.6, hang: 1.2 }, feel: { rail: 1.5 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['rock', 'spike', 'rail'] }, intro: ['kicker', 'rail', 'hang', 'duck', 'rocks', 'kicker', 'glider'], weights: { rollSegment: 0.5, kickerSegment: 1.8, rocksSegment: 0.65, railSegment: 1.8, gapSegment: 0.6 }, gapFrom: 7000, rail: { min: 420, max: 780, more: 0.7 }, spacing: 1.15,
+      decor: [['pine', 0.46], ['balloons', 0.15], ['cabin', 0.14], ['snowman', 0.08], ['fence', 0.17]] },
+    look: {
+      tower: 'Sonnenterrasse',
+      deck: { warn: 'Morscher Hüttenboden!', enter: 'Bergbahn-Tunnel!', floor: ['#fff6e6', '#8a8f98', '#23262e'] },
+      times: [
+        { top: '#3f9ee4', low: '#fff3e0', sun: '#fffbe0', tint: '#ffffff', night: 0 },
+        { top: '#8a70b8', low: '#ffb87a', sun: '#fff0b0', tint: '#ffe0c8', night: 0.25 },
+        { top: '#14184e', low: '#6a62b0', sun: '#f4f0ff', tint: '#a4a6e8', night: 1 },
+        { top: '#6cb0ec', low: '#ffe2cc', sun: '#ffeed0', tint: '#fff3ec', night: 0.06 },
+      ],
+      mist: [250, 240, 232], gondola: true, shadow: '90,96,150',
+      dot: ['255,255,255', '250,248,250', '222,226,242'], mass: null, spray: ['snow'], rubble: '#c9803f',
+      shade: '130,150,206', edge: ['rgba(140,160,214,.2)', '#ffffff'], track: 'rgba(132,152,206,.65)',
+      cliff: ['104,92,104', '150,138,148', '196,186,190'], abyss: ['44,38,62', '20,18,36'],
+      rail: { post: ['#3a2130', '#ffd23f', 7], beam: [['#3a2130', 11, 4], ['#ff8a2b', 8.4, 4], ['#c4561a', 2.6, 6.6], ['#ffe3c0', 2, 1.8]] },
+      flakes: { color: '#ffffff', fall: 1, size: 2, alpha: 1 },
+    },
+  },
 ];
 
 /** Eigene Strecke für Freeride, nicht im Shop. base: nicht vorhandene Bilder kommen vom Schneeberg. */

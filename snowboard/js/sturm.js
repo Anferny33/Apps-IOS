@@ -3,7 +3,7 @@
 import { calm } from './gang.js';
 
 export const STURM = { high: 430, time: 3.4, first: 0.9, slow: 160, fast: 430, near: 34, far: 118, spin: 7, window: 0.62, lock: 0.35 };
-export const STURM_NAMES = { berg: 'Schneewirbel', vulkan: 'Feuerwirbel', wueste: 'Sandsturm-Wirbel', stadt: 'Blitzwirbel', rummel: 'Zuckerwirbel' };
+export const STURM_NAMES = { berg: 'Schneewirbel', vulkan: 'Feuerwirbel', wueste: 'Sandsturm-Wirbel', stadt: 'Blitzwirbel', rummel: 'Zuckerwirbel', gipfel: 'Polarlicht-Wirbel', ski: 'Party-Wirbel' };
 const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class Sturm {

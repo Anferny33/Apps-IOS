@@ -39,6 +39,8 @@ export const WEAR = [
   { id: 'hat-kristall', slot: 'hat', name: 'Kristallkrone', price: Infinity, found: 'berg' },
   { id: 'hat-drache', slot: 'hat', name: 'Drachenmütze', price: Infinity, found: 'vulkan' },
   { id: 'hat-zylinder', slot: 'hat', name: 'Direktorenhut', price: Infinity, found: 'rummel' },
+  { id: 'hat-steinbock', slot: 'hat', name: 'Steinbock-Mütze', price: Infinity, found: 'gipfel' },
+  { id: 'hat-tirol', slot: 'hat', name: 'Tirolerhut', price: Infinity, found: 'ski' },
   { id: 'hat-pharao', slot: 'hat', name: 'Pharaonentuch', price: Infinity, found: 'wueste' },
   { id: 'goggles-visier', slot: 'goggles', name: 'Neon-Visier', price: Infinity, found: 'stadt' },
   // Belohnungen für volle Seiten im Sammelalbum (album.js), nicht zu kaufen
@@ -68,4 +70,4 @@ export const FIT = {
   'clown-': { rim: [0.2, -13, 0.84, 0.1], eyes: [2, -9.2, 0.84, 0.06] },
 };
 /** Feinabstimmung einzelner Mützen: Verschiebung, Größe, Drehung. */
-export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0], 'hat-nikolaus': [-0.5, 0.4, 0.92, 0], 'hat-panda': [-0.6, 0.2, 0.9, 0], 'hat-wikinger': [0, -1, 0.86, 0], 'hat-zauber': [0, -1, 0.9, 0], 'hat-kristall': [0, -1, 0.8, 0], 'hat-drache': [-0.6, 0.2, 0.9, 0], 'hat-pharao': [2.2, -1.6, 1.3, 0], 'hat-pirat': [0, -0.8, 0.92, 0], 'hat-flieger': [0, 0.2, 1, 0], 'hat-champion': [0.5, -0.6, 0.98, 0], 'hat-juwelen': [0, -1.6, 0.8, 0] };
+export const TRIM = { 'hat-flocke': [-0.5, 0.4, 0.92, 0], 'hat-fuchs': [-0.6, 0.2, 0.9, 0], 'hat-cowboy': [0, -0.6, 0.9, 0], 'hat-krone': [0, -1.6, 0.8, 0], 'hat-nikolaus': [-0.5, 0.4, 0.92, 0], 'hat-panda': [-0.6, 0.2, 0.9, 0], 'hat-wikinger': [0, -1, 0.86, 0], 'hat-zauber': [0, -1, 0.9, 0], 'hat-kristall': [0, -1, 0.8, 0], 'hat-drache': [-0.6, 0.2, 0.9, 0], 'hat-pharao': [2.2, -1.6, 1.3, 0], 'hat-tirol': [-0.4, -2.6, 0.86, 0], 'hat-steinbock': [0, -0.8, 1, 0], 'hat-pirat': [0, -0.8, 0.92, 0], 'hat-flieger': [0, 0.2, 1, 0], 'hat-champion': [0.5, -0.6, 0.98, 0], 'hat-juwelen': [0, -1.6, 0.8, 0] };

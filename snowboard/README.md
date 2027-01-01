@@ -39,10 +39,14 @@ Endloses Snowboard-Spiel fürs iPhone, als Web-App im Querformat.
 
 ## Sammelalbum
 
-`js/album.js` kennt fünf Seiten mit 46 Stickern und ordnet Spielereignisse zu. Tricks und geheime Orte kommen aus `landed` und `secrets` im Spielstand, alles andere aus `album`. Volle Seiten zahlen einmalig Münzen und eine Mütze (`album: '<Seite>'` in `js/wear.js`). Die Bilder baut `tools/build-album.py` aus den fertigen Spielbildern.
+`js/album.js` kennt fünf Seiten mit 58 Stickern und ordnet Spielereignisse zu. Tricks und geheime Orte kommen aus `landed` und `secrets` im Spielstand, alles andere aus `album`. Volle Seiten zahlen einmalig Münzen und eine Mütze (`album: '<Seite>'` in `js/wear.js`). Die Bilder baut `tools/build-album.py` aus den fertigen Spielbildern.
 
 ## Geheime Figuren, Ballons, Tier-Taxi, Punkterausch
 
 - Geheime Figuren stehen mit `secret: { map, stat, goal }` in `HEROES` (`js/progress.js`). Ihre Bilder und Kräfte-Symbole baut `tools/build-figuren.py`, die Kräfte selbst stehen in `js/game.js` (`kugel`, `glut`, `griff`, `duese`, `feder`).
 - `js/ballon.js`: Überraschung wie Gang oder Gondel, im Wechsel mit ihnen. `js/taxi.js`: Mitfahrer auf dem Schneemobil, höchstens drei je Ritt, sonst werden die Läufe zu lang.
 - Punkterausch: `judge()` in `js/game.js`, drei gerade Landungen mit Salto oder Trick in Folge verdoppeln die Punkte.
+
+## Gletscherwelt und Skigebiet
+
+Die Kulissen baut `tools/build-schnee.py`, alles Übrige die Skripte, die auch die anderen Maps bauen. `course.way` in `js/maps.js` legt fest, wie der Eingang des geheimen Orts versteckt ist, `look.huge` macht die Berge im Hintergrund größer.

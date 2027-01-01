@@ -154,5 +154,29 @@ export const BALLON_ATLAS = {
    "h": 460,
    "img": "ballon"
   }
+ },
+ "gipfel": {
+  "ballon": {
+   "u": 2.4,
+   "ax": 60.57,
+   "ay": 4.57,
+   "x": 0,
+   "y": 0,
+   "w": 291,
+   "h": 440,
+   "img": "ballon"
+  }
+ },
+ "ski": {
+  "ballon": {
+   "u": 2.4,
+   "ax": 60.57,
+   "ay": 4.57,
+   "x": 0,
+   "y": 0,
+   "w": 291,
+   "h": 439,
+   "img": "ballon"
+  }
  }
 };

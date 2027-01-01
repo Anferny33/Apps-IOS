@@ -537,7 +537,7 @@ export class World {
 
   /** Versteckter Eingang der Map: unauffällig, aber mit einem Zeichen. */
   secretSegment(hard) {
-    const kind = this.course.secret;
+    const kind = this.course.way ?? this.course.secret;
     if (kind === 'berg') { // ein Abgrund, in dem es glitzert
       const missing = RUNOUT - 460 - (this.endX - this.lastLip);
       if (missing > 0) this.emit(missing + STEP, 0.34);

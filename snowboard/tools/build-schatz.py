@@ -12,9 +12,13 @@ TORE = {'berg': ((6, 60, 274, 228), 100, 209), 'vulkan': ((282, 46, 550, 230), 3
 GEMS = [(20, 760 - 555, 162, 902 - 555), (194, 760 - 555, 314, 904 - 555), (356, 756 - 555, 476, 910 - 555), (512, 758 - 555, 644, 906 - 555), (668, 750 - 555, 814, 910 - 555)]
 def tight(im, box):
     im = im.crop([v * 3 for v in box]); a = np.asarray(im)[..., 3] > 24; ys, xs = np.nonzero(a); return im.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)), box[0] * 3 + xs.min(), box[1] * 3 + ys.min()
+NEU = {'gipfel': ((36, 24, 386, 262), 178, 252), 'ski': ((452, 24, 796, 262), 594, 244)}  # aus tore2.png
 pieces, tore, gems = {}, Image.open(SRC / 'tore.png').convert('RGBA'), Image.open(SRC / 'gems.png').convert('RGBA')
 for m, (box, cx, low) in TORE.items():
     im, x0, y0 = tight(tore, box); u, px = 3 / 1.15, 2; pieces[f'tor-{m}'] = (im.resize((round(im.width / u * px), round(im.height / u * px)), Image.LANCZOS), dict(u=px, ax=round((cx * 3 - x0) / u, 2), ay=round((low * 3 - y0) / u, 2)))
+tore = Image.open(SRC / 'tore2.png').convert('RGBA')
+for m, (box, cx, low) in NEU.items():
+    im, x0, y0 = tight(tore, box); u, px = 3 * 350 / 260 / 1.15, 2; pieces[f'tor-{m}'] = (im.resize((round(im.width / u * px), round(im.height / u * px)), Image.LANCZOS), dict(u=px, ax=round((cx * 3 - x0) / u, 2), ay=round((low * 3 - y0) / u, 2)))
 for i, box in enumerate(GEMS):
     im, _, _ = tight(gems, box); size, px = (30, 30, 34, 33, 40)[i], 4; u = im.height / size; w, h = im.width / u, im.height / u; pieces[f'gem{i}'] = (im.resize((round(w * px), round(h * px)), Image.LANCZOS), dict(u=px, ax=round(w / 2, 2), ay=round(h / 2, 2)))
 canvas, x, y, row, atlas = Image.new('RGBA', (1700, 1600)), 2, 2, 0, {}

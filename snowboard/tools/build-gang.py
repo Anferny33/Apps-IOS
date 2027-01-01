@@ -11,8 +11,10 @@ from flecken import parts
 SRC, OUT = Path(sys.argv[1]), Path(__file__).resolve().parent.parent
 PX, F = 3, 4   # Bildpunkte je Spieleinheit; Raster beim Suchen der Teile
 atlas = {}
-for m in ('berg', 'vulkan', 'wueste', 'stadt', 'rummel'):
+for m in ('berg', 'vulkan', 'wueste', 'stadt', 'rummel', 'gipfel', 'ski'):
     sheet = Image.open(SRC / f'q_{m}.png').convert('RGBA'); a = np.asarray(sheet)[..., 3]
+    if m == 'gipfel':  # der Ball hat einen Stiel bekommen, der muss weg
+        b = np.array(sheet); b[458 * 3:, 680 * 3:, 3] = 0; b[440 * 3:, 680 * 3:742 * 3, 3] = 0; sheet = Image.fromarray(b); a = b[..., 3]
     h, w = a.shape[0] // F * F, a.shape[1] // F * F
     found = parts((a[:h, :w].reshape(h // F, F, w // F, F).max((1, 3)) > 40)); big = sorted((p for p in found if len(p[1]) > 2500), key=lambda p: p[0][0])
     mid = max(p[0][3] for p in found if p[0][1] < h // F * 0.4) + 2
