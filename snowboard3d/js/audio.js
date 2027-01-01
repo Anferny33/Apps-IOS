@@ -26,13 +26,14 @@ export class Sound {
     };
     this.wind = loop('bandpass', 500, 0.6); this.carve = loop('highpass', 2600, 0.4);
     this.rumble = loop('lowpass', 95, 0.8); this.rail = loop('bandpass', 3300, 9);
+    const o = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(); o.type = 'sawtooth'; o.frequency.value = 60; f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = 0; o.connect(f); f.connect(g); g.connect(this.master); o.start(); this.motor = { o, f, g }; // Schneemobil und Glider
   }
 
   setMuted(b) { this.muted = b; if (this.ctx) this.master.gain.setTargetAtTime(b ? 0 : 0.8, this.ctx.currentTime, 0.03); }
 
   suspend() { this.ctx?.suspend?.().catch(() => {}); }
 
-  quiet() { if (this.ctx) for (const l of [this.wind, this.carve, this.rumble, this.rail]) l.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15); }
+  quiet() { if (this.ctx) for (const l of [this.wind, this.carve, this.rumble, this.rail, this.motor]) l.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.15); }
 
   /** Dauergeräusche an Tempo, Zustand und Lawine anpassen. */
   update(game) {
@@ -41,6 +42,10 @@ export class Sound {
     const set = (l, val) => l.g.gain.setTargetAtTime(val, now, 0.07);
     set(this.wind, game.tube ? 0.06 : 0.05 + v * v * 0.24); this.wind.f.frequency.setTargetAtTime(300 + v * 950, now, 0.1);
     set(this.carve, r.state === 'ground' ? 0.02 + v * 0.05 + Math.abs(r.head) * 0.14 : 0); set(this.rail, r.state === 'grind' ? 0.35 : 0);
+    const ride = game.over ? null : r.mount, glide = ride === 'glider', weak = glide && r.fly < 1.6 && Math.sin(now * 23) > 0;
+    set(this.motor, ride === 'snowmobile' ? 0.1 + v * 0.07 : glide ? (weak ? 0.02 : 0.055) : 0);
+    this.motor.o.frequency.setTargetAtTime(glide ? 150 + Math.max(0, -r.vy) * 0.16 : 46 + v * 74 + (r.state === 'air' ? 26 : 0), now, 0.08); this.motor.f.frequency.setTargetAtTime(glide ? 900 : 380 + v * 320, now, 0.1);
+    const step = Math.floor(game.time * 5.6); if (ride === 'yeti' && r.state === 'ground' && step !== this.step && !this.muted) this.burst('lowpass', step % 2 ? 170 : 210, 0.13, 0.55); this.step = step; // stampft
     set(this.rumble, !game.avalanche.loose ? 0 : Math.max(game.time - game.avalanche.since < 2.6 ? 0.9 : 0, Math.max(0, 1 - lead / 1100) * 1.7));
   }
 

@@ -14,7 +14,7 @@ function play(acts, seconds, prep) {
   for (let i = 0; i < seconds / DT; i++) {
     const now = i * DT;
     while (acts.length && acts[0][0] <= now) { const [, f, ...a] = acts.shift(); t[f](...a, now * 1000); }
-    t.update(); g.step(DT); log.push({ t: now, z: g.rider.z, steer: g.steer, state: g.rider.state, rot: g.rider.rot, ev: g.drainEvents().map(e => e.type) });
+    t.update(); g.step(DT); log.push({ t: now, z: g.rider.z, steer: g.steer, state: g.rider.state, rot: g.rider.rot, holding: g.holding, up: g.line(g.rider.x).y - g.rider.y, ev: g.drainEvents().map(e => e.type) });
   }
   return { g, t, log, has: n => log.some(l => l.ev.includes(n)), at: s => log[Math.min(log.length - 1, Math.round(s / DT))] };
 }
@@ -126,4 +126,23 @@ test('Nach reset hängt kein Finger mehr', () => {
   const r = play([[0.3, 'down', 1, 200, 200], [0.4, 'move', 1, 280, 200], [0.5, 'down', 2, 700, 200]], 0.6);
   r.t.reset(); assert.equal(r.g.steer, 0); assert.equal(r.g.holding, false);
   r.t.up(1, 900); r.t.move(2, 10, 10, 900); assert.equal(r.g.steer, 0);
+});
+
+/** Im Glider, der sonst nichts trifft. */
+const aboard = g => { const r = g.rider; r.state = 'air'; r.mount = 'glider'; r.fly = 7; r.y -= 150; r.vx = 800; r.speed = 800; r.jumped = true; };
+
+test('Glider: Ein Finger steigt und lenkt zugleich, Loslassen sinkt', () => {
+  const r = play([[0.5, 'down', 1, 300, 200], [0.9, 'move', 1, 330, 200], [2.2, 'up', 1]], 4, aboard), alt = s => r.log[Math.round(s / DT)].up;
+  assert.ok(alt(2.1) > alt(0.45) + 60, `steigt: ${alt(0.45)} ${alt(2.1)}`); assert.ok(Math.abs(r.at(2.1).z - 90) < 25, `lenkt: ${r.at(2.1).z}`);
+  assert.ok(alt(3.9) < alt(2.1) - 100, `sinkt: ${alt(3.9)}`); assert.ok(!r.has('jump') && !r.has('crash')); assert.equal(r.g.rider.mount, 'glider');
+});
+
+test('Glider: Der Finger, der schon lenkt, trägt beim Einsteigen gleich hinauf; ein zweiter stört nicht', () => {
+  const r = play([[0.2, 'down', 1, 300, 200], [0.25, 'move', 1, 320, 200], [1, 'rein'], [1.8, 'down', 2, 600, 200], [2, 'up', 2, 9999]], 3, g => { Touch.prototype.rein = () => aboard(g); });
+  assert.ok(r.at(1.1).holding && r.at(2.9).holding, 'steigt, solange noch ein Finger liegt'); assert.ok(Math.abs(r.at(2.9).z - 60) < 20, `${r.at(2.9).z}`);
+});
+
+test('Glider: Am Ende lenkt der liegende Finger weiter, ohne dass sich der Fahrer überschlägt oder gleich wieder springt', () => {
+  const r = play([[0.5, 'down', 1, 300, 200], [0.7, 'move', 1, 330, 200]], 11, aboard); assert.equal(r.g.rider.mount, null);
+  assert.ok(r.has('gliderEnd') && !r.has('crash') && !r.has('jump')); assert.ok(Math.max(...r.log.map(l => l.rot)) < 1); assert.ok(r.t.steer && !r.g.holding); assert.equal(r.g.rider.state, 'ground');
 });

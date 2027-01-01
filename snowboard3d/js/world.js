@@ -6,6 +6,7 @@ export const STEP = 10;
 export const HALF = 260;   // übliche halbe Breite der Piste; je Abschnitt verschieden, siehe half()
 export const SKIRT = 30;   // so breit laufen die Seiten einer Rampe aus
 export const TUBE = 150;   // Halbmesser des Eistunnels
+export const BAR = 56;       // so hoch über dem Schnee hängt die Griffstange eines wartenden Gliders
 export const RING = TUBE * 2 * Math.PI, STRIP = RING / 2; // einmal rundherum, und halb
 const DEEP = 80;    // so weit kommt man neben der Piste noch in den Tiefschnee
 const START_X = -3000;
@@ -55,7 +56,7 @@ export function noise(x, y) {
 const crag = (x, z) => { let v = 0, a = 0.62, f = 1; for (let k = 0; k < 3; k++) { v += a * (1 - Math.abs(noise(x * f / 430 + k * 7.3, z * f / 310 + k * 3.1) * 2 - 1)); a *= 0.45; f *= 2.3; } return v; };
 
 export class World {
-  /** course.mounts: Yeti, Schneemobil, Enten und Glider kommen auf der Strecke vor. */
+  /** course.mounts: Yeti, Schneemobil, Enten und Glider kommen auf der Strecke vor; 'soon' zum Ausprobieren alle früh und öfter. */
   constructor(seed = 1, course = {}) {
     this.course = course;
     this.rng = createRng(seed);
@@ -64,12 +65,12 @@ export class World {
     for (const k of LISTS) this[k] = [];
     this.last = ''; this.path = 0; // wo die Ideallinie gerade verläuft
     this.lastLip = -Infinity; this.calm = Infinity; // ab hier ist ein Stück freie Bahn, dort bricht die Lawine los
-    const never = course.mounts ? 0 : Infinity;
-    this.nextMountX = 6200 + never; this.nextDuckX = 3600 + never; this.nextGliderX = 12000 + never;
+    const soon = this.soon = course.mounts === 'soon', never = course.mounts ? 0 : Infinity;
+    this.nextDuckX = this.nextMountX = 6200 + never; this.nextGliderX = (soon ? 10400 : 19000) + never; // der Glider erst nach dem freien Lauf, in dem die Lawine losbricht
     this.nextKind = this.rng() < 0.5 ? 'yeti' : 'snowmobile';
     this.plan = [...FIRST]; this.past = []; this.zones = []; this.knots = [];
     this.turnZone('grat', FIRST[0][1]); this.plan.shift();
-    this.intro = ['gate', 'rocks', 'kicker'];
+    this.intro = soon ? ['duck', 'gate', 'mount', 'gate', 'mount', 'kicker', 'rocks'] : course.mounts ? ['gate', 'rocks', 'duck', 'kicker'] : ['gate', 'rocks', 'kicker'];
     // Gipfel: dahinter fällt der Berg steil ab, davor geht es sanft los
     this.emit(2500, -0.62); this.emit(380, 0.02); this.emit(160, 0.12); this.emit(520, START_SLOPE);
     const top = this.baseAt(0); for (let i = 0; i < this.heights.length; i++) this.heights[i] -= top; this.h -= top;
@@ -249,9 +250,9 @@ export class World {
   pick(x, hard) {
     if (this.intro.length) return this.intro.shift();
     if (x > this.tunnelX) { this.tunnelX = Infinity; return 'tunnel'; }
-    if (x > this.nextMountX) return 'mount';
-    if (x > this.nextGliderX) return 'glider';
-    if (x > this.nextDuckX) return 'duck';
+    if (x >= this.nextGliderX) return 'glider';
+    if (x >= this.nextMountX) return 'mount';
+    if (x >= this.nextDuckX) return 'duck';
     if (this.due.length && this.last !== 'kicker' && this.last !== this.due[0]) return this.due.shift();
     const w = Object.entries(this.kind.mix).filter(([k]) => k !== this.last && !(k === 'gap' && this.last === 'kicker')).map(([k, v]) => [k, v * (k === 'rocks' ? 1 + 0.5 * hard : k === 'roll' ? 1 - 0.4 * hard : 1)]);
     let r = this.rng() * w.reduce((s, e) => s + e[1], 0);
@@ -386,31 +387,34 @@ export class World {
     this.path = 0; this.emit(700, this.tilt());
   }
 
+  /** Reittier hinstellen; y liegt auf dem Schnee, beim Glider an der Griffstange. */
+  place(kind, z) { this.mounts.push({ x: this.endX, y: this.groundAt(this.endX, z) - (kind === 'glider' ? BAR : 0), z, kind, taken: false }); }
+
   mountSegment() {
     this.emit(360, 0.36);
-    this.mounts.push({ x: this.endX, y: this.h, z: this.lane(), kind: this.nextKind, taken: false });
-    this.nextKind = this.rng() < 0.75 ? (this.nextKind === 'yeti' ? 'snowmobile' : 'yeti') : this.nextKind;
-    this.nextMountX = this.endX + this.range(7500, 12000);
+    this.place(this.nextKind, this.lane());
+    this.nextKind = this.nextKind === 'yeti' ? 'snowmobile' : 'yeti';
+    this.nextMountX = this.endX + (this.soon ? this.range(4500, 6500) : this.range(9500, 15000));
     this.nextDuckX = Math.max(this.nextDuckX, this.endX + 2600); // nicht direkt hintereinander
+    this.nextGliderX = Math.max(this.nextGliderX, this.endX + 3800);
     this.emit(420, 0.4);
   }
 
   /** Eine Gruppe Enten; auf eine springt man auf, die anderen rutschen hinterher. */
   duckSegment() {
     this.emit(260, 0.46);
-    this.mounts.push({ x: this.endX, y: this.h, z: this.lane(), kind: 'duck', taken: false });
-    this.nextDuckX = this.endX + this.range(4600, 8000);
+    this.place('duck', this.lane());
+    this.nextDuckX = this.endX + (this.soon ? this.range(3600, 5200) : this.range(6000, 10000)); this.nextMountX = Math.max(this.nextMountX, this.endX + 1400); this.nextGliderX = Math.max(this.nextGliderX, this.endX + 1400);
     this.emit(420, 0.6); // steil genug, dass die Rutschpartie Tempo bringt
   }
 
-  /** Ein Glider wartet in der Luft, gerade so hoch, dass ein normaler Sprung hineinführt. */
+  /** Ein Glider schwebt so tief, dass man unter ihm durchfährt und die Stange greift. Münzen führen hin. */
   gliderSegment() {
     this.emit(420, 0.36);
-    const z = this.lane();
-    this.mounts.push({ x: this.endX, y: this.h - 135, z, kind: 'glider', taken: false });
-    for (let i = 1; i < 5; i++) this.addCoin(this.endX - 40 - i * 44, this.groundAt(this.endX - 40 - i * 44, z) - 120 + i * 22, z);
-    this.nextGliderX = this.endX + this.range(12000, 19000);
-    this.nextDuckX = Math.max(this.nextDuckX, this.endX + 2600);
+    const from = this.path, z = this.lane(); this.place('glider', z);
+    this.coinLine(this.endX - 400, 6, from, z, 62);
+    this.nextGliderX = this.endX + (this.soon ? this.range(12000, 15000) : this.range(24000, 34000));
+    this.nextDuckX = Math.max(this.nextDuckX, this.endX + 7200); this.nextMountX = Math.max(this.nextMountX, this.endX + 7200); // unter dem Flug wartet nichts
     this.emit(460, 0.38);
   }
 

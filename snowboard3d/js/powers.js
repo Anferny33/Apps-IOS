@@ -58,12 +58,12 @@ export class Powers {
   }
 
   /** Vor dem ersten Bild alles einmal mitzeichnen, samt Schatten; sonst ruckelt es beim ersten Auslösen. `extra`: weitere Materialien, die erst unterwegs auftauchen. */
-  warm(gl, cam, extra = []) {
+  warm(gl, cam, extra = [], more = []) {
     const spare = extra.map(m => { const o = new THREE.Mesh(this.rings[0].m.geometry, m); o.castShadow = true; this.scene.add(o); return o; });
-    const all = [this.pack, this.gun, this.wing, ...this.flames, this.rings[0].m, this.halo, this.rider.shadow, ...spare], was = all.map(m => [m.visible, m.frustumCulled]);
-    for (const m of all) { m.visible = true; m.frustumCulled = false; } this.rockets.count = this.chunks.count = 1;
+    const all = [this.pack, this.gun, this.wing, ...this.flames, this.rings[0].m, this.halo, this.rider.shadow, ...spare, ...more], was = all.map(m => [m.visible, m.frustumCulled]);
+    for (const m of all) { m.visible = true; m.frustumCulled = false; } this.rockets.count = this.chunks.count = 1; for (const m of more) if (m.isInstancedMesh) m.count = 1;
     gl.render(this.scene, cam); gl.render(this.scene, cam); // zweimal: Schatten kennen die Lichter erst ab dem zweiten Bild
-    all.forEach((m, i) => { [m.visible, m.frustumCulled] = was[i]; }); this.rockets.count = this.chunks.count = 0; for (const o of spare) this.scene.remove(o);
+    all.forEach((m, i) => { [m.visible, m.frustumCulled] = was[i]; }); this.rockets.count = this.chunks.count = 0; for (const m of more) if (m.isInstancedMesh) m.count = 0; for (const o of spare) this.scene.remove(o);
   }
 
   reset(game) {

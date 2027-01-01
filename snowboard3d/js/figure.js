@@ -22,6 +22,8 @@ export const POSES = {
   boost: { ...base, hy: 0.215, yaw: 0.72, tw: 0.68, look: 0.12, bend: 0.78, nod: -0.06, f1: -0.42, f2: -0.85, f3: -0.2, f4: -1.05, r1: -0.42, r2: -0.85, r3: -0.2, r4: -1.05 },   // Raketenschub: Arme nach hinten angelegt
   hang: { ...base, hy: 0.305, yaw: 0.72, tw: 0.66, look: 0.1, bend: 0.06, nod: 0.12, f1: 0.75, f2: 0.25, f3: 1.3, f4: 0.5, r1: 0.75, r2: 0.25, r3: 1.3, r4: 0.5, feet: 0.14, bp: 0.16 },   // Gleitschirm: an den Leinen
   leap: { ...base, hy: 0.2, yaw: 0.5, tw: 0.55, look: 0.3, bend: 0.16, nod: -0.12, f1: 0.2, f2: -0.15, f3: 0.5, f4: -0.2, r1: 0.25, r2: -0.25, r3: 0.55, r4: -0.3, bp: 0.1 },   // Mondsprung: schweben mit ausgebreiteten Armen
+  sit: { ...base, hy: 0.3, yaw: 1.57, tw: 0, look: 0, bend: 0.3, side: 0, nod: 0.02, f1: -0.5, f2: 0.6, f3: -0.2, f4: 1.2, r1: -0.5, r2: 0.6, r3: -0.2, r4: 1.2 },   // im Sattel: schaut geradeaus; Hände, Füße und Hüfte hält das Reittier (mounts.js)
+  dangle: { ...base, hy: 0.318, hx: 0, yaw: 0.9, tw: 0.62, look: 0.05, bend: 0.02, nod: 0.04, f1: 0.9, f2: 0.2, f3: 1.3, f4: 0.3, r1: 0.9, r2: 0.2, r3: 1.3, r4: 0.3, feet: 0.13, bp: 0.2 },   // hängt am Glider
   aim: { ...base, yaw: 0.68, tw: 0.66, look: 0.12, bend: 0.22, f1: 0.1, f2: 1.25, f3: 0.62, f4: 1.95, r1: -0.35, r2: 0.75, r3: 0.85, r4: 1.2 },   // Rocket Launcher: Rohr auf der Schulter
   roar: { ...base, hy: 0.22, yaw: 0.72, tw: 0.68, look: 0.1, bend: 0.02, nod: -0.42, f1: 0.05, f2: -0.45, f3: 0.6, f4: -0.1, r1: 0.05, r2: -0.45, r3: 0.6, r4: -0.1 },   // Brüller: Brust raus, Arme auf
 };

@@ -7,6 +7,7 @@ import { RING, STRIP, TUBE } from './world.js';
 import { LOOK, Light, Peaks, model, paint, picture, sky, cloudSea, loading } from './look.js';
 import { Puffs, Powder, Gale, Rush, hue } from './effects.js';
 import { Powers } from './powers.js';
+import { Mounts } from './mounts.js';
 import { coin, cross, gate, pole, serac, sign, snowman } from './props.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
@@ -29,12 +30,12 @@ export class View {
     this.trees = [11, 80, 380].map((n, i) => this.many(model(`tanne${i}`), fir, n)); for (const m of this.trees) m.receiveShadow = false;
     this.shade = this.many(model('tanne2'), fir, 110, true); // wirft nur Schatten, gezeichnet werden die feineren Bäume
     this.shade.onBeforeShadow = () => { this.shade.count = this.shades; }; this.shade.onBeforeRender = () => { this.shade.count = 0; };
-    this.rocks = this.many(model('fels'), stone, 60, true); this.ice = this.many(serac(), this.terrain.snow, 60, true);
-    this.huts = [this.many(model('huette'), hut, 6, true), this.many(model('huette1'), hut, 10)];
+    this.rocks = this.many(model('fels'), stone, 60, true); this.stones = this.many(this.rocks.geometry, stone, 60); /* ferne Felsen ohne Schatten */ this.ice = this.many(serac(), this.terrain.snow, 60, true);
+    this.huts = [this.many(model('huette'), hut, 6, true), this.many(model('huette1'), hut, 10, true)];
     this.signs = this.many(sign(), tint, 16, true); this.snowmen = this.many(snowman(), tint, 10, true); this.poles = this.many(pole(), tint, 90, true);
     this.gates = this.many(gate(92 * S), cloth, 14, true); this.top = this.many(cross(), cloth, 1, true);
-    this.coins = this.many(coin(), paint({ vertexColors: true, emissive: '#8a4d00' }, 1.6), 150);
-    this.front = new Puffs(this.scene, FRONT, { near: 3 }); this.powder = new Powder(this.scene); this.powers = new Powers(this.scene, this.rider, this.place); this.gale = new Gale(this.scene);
+    const gold = paint({ vertexColors: true, emissive: '#8a4d00' }, 1.6); this.coins = [this.many(coin(), gold, 60), this.many(coin(false), gold, 150)];
+    this.front = new Puffs(this.scene, FRONT, { near: 3 }); this.powder = new Powder(this.scene); this.powers = new Powers(this.scene, this.rider, this.place); this.gale = new Gale(this.scene); this.mounts = new Mounts(this.scene, this.rider, this.place);
     this.puffSeed = Array.from({ length: FRONT }, (_, i) => [(i * 0.618) % 1, (i * 0.377) % 1, (i * 0.241) % 1]);
     this.dome = sky(); this.sea = cloudSea(); this.scene.add(this.dome, this.sea); this.peaks = new Peaks(this.scene); this.trailInit();
     this.ready = Promise.all(loading);
@@ -58,7 +59,7 @@ export class View {
 
   reset(game) {
     this.game = game; this.course = game.course; this.terrain.reset(game.world, this.course); this.rider.reset?.();
-    this.window = null; this.turn = this.turn ?? 1; this.shake = 0; this.trailN = 0; this.powder.reset(); this.powers.reset(game); this.cold = 0; this.peek = 0; this.lastZ = game.rider.z; this.hold = null;
+    this.window = null; this.turn = this.turn ?? 1; this.shake = 0; this.trailN = 0; this.powder.reset(); this.powers.reset(game); this.mounts.reset(game); this.cold = 0; this.peek = 0; this.lastZ = game.rider.z; this.hold = null;
     this.c = { z: 0, y: game.rider.y, slope: 0.4, lookY: game.rider.y, fov: 56, roll: 0, look: 0, sea: null, tube: 0, lift: 0 };
   }
 
@@ -76,17 +77,17 @@ export class View {
     const w = this.game.world, from = x - 700, to = x + AHEAD * 0.82, key = `${Math.floor(x / 120)}/${w.decor.length}/${w.rocks.reduce((n, k) => n + (k.hit ? 1 : 0), 0)}`;
     if (key === this.window) return;
     this.window = key;
-    const all = [...this.trees, this.shade, ...this.huts, this.signs, this.snowmen, this.rocks, this.ice, this.poles, this.gates, this.top]; for (const m of all) m.count = 0;
+    const all = [...this.trees, this.shade, ...this.huts, this.signs, this.snowmen, this.rocks, this.stones, this.ice, this.poles, this.gates, this.top]; for (const m of all) m.count = 0;
     const set = (m, mat) => { if (m.count < m.instanceMatrix.count) m.setMatrixAt(m.count++, mat); };
-    const tree = (tx, y, z, size) => { const d = Math.hypot(tx - x, z * 0.8), lod = d < NEAR && tx > x - 260 && this.trees[0].count < 8 ? 0 : d < MID ? 1 : 2, m = this.put(tx, y + 15 * size, z, tx * 1.7, 5.6 * size); set(this.trees[lod], m); if (d < 2100) set(this.shade, m); };
-    const block = (k, size, sink) => set(k.ice || k.kind === 'serac' ? this.ice : this.rocks, k.ice || k.kind === 'serac' ? this.put(k.x, k.y + sink * 0.4, k.z, k.x * 0.7, size * 0.95) : this.put(k.x, k.y + sink, k.z, k.x, size));
+    const tree = (tx, y, z, size) => { const d = Math.hypot(tx - x, z * 0.8), lod = d < NEAR && tx > x - 260 && this.trees[0].count < 4 ? 0 : d < MID ? 1 : 2, m = this.put(tx, y + 15 * size, z, tx * 1.7, 5.6 * size); set(this.trees[lod], m); if (tx > x - 500 && tx < x + 1750) set(this.shade, m); };
+    const block = (k, size, sink) => set(k.ice || k.kind === 'serac' ? this.ice : k.x < x + 1750 ? this.rocks : this.stones, k.ice || k.kind === 'serac' ? this.put(k.x, k.y + sink * 0.4, k.z, k.x * 0.7, size * 0.95) : this.put(k.x, k.y + sink, k.z, k.x, size));
     for (const k of w.rocks) if (!k.hit && k.x > from && k.x < to) block(k, 1.28 * k.size, 5);
     for (const d of w.decor) {
       if (d.x < from && d.kind !== 'cross') continue; if (d.x > to) break;
       if (d.kind === 'pine') tree(d.x, d.y, d.z, d.size);
       else if (d.kind === 'cross') set(this.top, this.put(d.x, d.y, d.z, 0.45, 1));
       else if (d.kind === 'warning') set(this.signs, this.put(d.x, d.y, d.z));
-      else if (d.kind === 'cabin') set(this.huts[d.x - x < 2000 ? 0 : 1], this.put(d.x, d.y + 9, d.z, -Math.sign(d.z) * 0.9, 5.4));
+      else if (d.kind === 'cabin') set(this.huts[d.x > x - 200 && d.x < x + 1100 && !this.huts[0].count ? 0 : 1], this.put(d.x, d.y + 9, d.z, -Math.sign(d.z) * 0.9, 5.4));
       else if (d.kind === 'snowman') set(this.snowmen, this.put(d.x, d.y + 4, d.z, -Math.sign(d.z) * 0.6, 0.85 + d.size * 0.2));
       else block(d, 2.3 * d.size, 12);
     }
@@ -99,9 +100,9 @@ export class View {
 
   /** Münzen drehen sich; verpasste verschwinden, bevor sie vor der Linse hängen. */
   gold(x) {
-    let n = 0;
-    for (const c of this.game.world.coins) { if (c.taken || c.x < x - 30) continue; if (c.x > x + 3600 || n >= 150) break; this.coins.setMatrixAt(n++, this.put(c.x, c.y, c.z, this.t * 3 + c.x * 0.01)); }
-    this.coins.count = n; this.coins.instanceMatrix.needsUpdate = true;
+    const [near, far] = this.coins; near.count = far.count = 0;
+    for (const c of this.game.world.coins) { if (c.taken || c.x < x - 30) continue; if (c.x > x + 3600 || near.count + far.count >= 150) break; const m = c.x < x + 620 && near.count < 60 ? near : far; m.setMatrixAt(m.count++, this.put(c.x, c.y, c.z, this.t * 3 + c.x * 0.01)); }
+    for (const m of this.coins) { m.instanceMatrix.needsUpdate = true; m.visible = m.count > 0; }
   }
 
   /** Lawine: eine hoch aufgetürmte, rollende Wolkenwand mit fliegenden Brocken. */
@@ -141,14 +142,15 @@ export class View {
     this.trail.frustumCulled = false; this.trail.renderOrder = 1; this.scene.add(this.trail);
   }
 
-  /** Eigene Spur im Schnee, in der Kurve breiter. */
+  /** Eigene Spur im Schnee, in der Kurve breiter; der Yeti hinterlässt Tritte, Schneemobil und Ente eine breite Bahn. */
   groove(p, ground) {
     if (!this.trailN) this.trailPts = [];
     const l = this.trailPts, last = l.at(-1), n = CUT.length, a = this.trail.geometry.attributes; this.trailN = 1;
     if (last && p.x - last.x < 11) return;
+    const ride = this.game.rider.mount, step = Math.floor(p.x / 52), paw = ride === 'yeti'; if (paw) ground = ground && p.x % 52 < 30;
     if (ground || last?.on) {
       const b = { pos: [], nor: [], uv: [], col: [], kind: [], add(q, m, u, v, c, k) { this.pos.push(...q); this.nor.push(...m); this.uv.push(u * S, v * S); this.col.push(c.r, c.g, c.b); this.kind.push(...k); } };
-      this.terrain.cut(b, p.x, p.z, p.head, 1.15 + Math.abs(p.head) * 0.7);
+      this.terrain.cut(b, p.x, p.z + (paw ? (step % 2 ? 9 : -9) : 0), p.head, paw ? 0.95 : (ride === 'snowmobile' ? 1.9 : ride === 'duck' ? 1.6 : 1.15) + Math.abs(p.head) * 0.7);
       l.push({ x: p.x, on: ground, n: b.nor.slice(0, 3), ...b }); if (l.length > this.trailMax) l.shift();
     }
     l.forEach((e, i) => { a.position.array.set(e.pos, i * n * 3); a.normal.array.set(e.nor, i * n * 3); a.uv.array.set(e.uv, i * n * 2); a.color.array.set(e.col, i * n * 3); a.kind.array.set(e.kind, i * n * 3); });
@@ -164,7 +166,7 @@ export class View {
   // ---- Ereignisse und Bild ----
 
   event(e) {
-    this.rider.event(e); this.shake = Math.max(this.shake, this.powers.event(e));
+    this.rider.event(e); this.shake = Math.max(this.shake, this.powers.event(e)); this.mounts.event(e, this.powers);
     if (e.type === 'land') { const k = Math.min(1, e.impact / 700); this.spray(12 + k * 50, 0, 2 + k * 2.5, 6, 3 + k * 9, 0.8 + k * 0.7); this.shake = Math.max(this.shake, Math.min(0.5, e.impact / 1600)); }
     if (e.type === 'crash' || e.type === 'hit') { this.spray(80, 0, 5, 6, 16, 1.7); this.shake = 0.8; }
     if (e.type === 'lip') this.spray(18, 0, 2, 8, 3, 0.8);
@@ -177,7 +179,7 @@ export class View {
     const g = this.game, r = g.rider, w = g.world, c = this.c, pl = this.place, k = rate => 1 - Math.exp(-rate * dt), fast = clamp((r.speed - 330) / 720, 0, 1);
     this.turn += ((running ? 0 : 1) - this.turn) * k(running ? 3.0 : 2.2); if (this.turn < 0.002) this.turn = 0;
     this.peek = g.over ? 0 : Math.max(0, this.peek - dt); const peek = smooth((PEEK - this.peek) / 0.45) * smooth(this.peek / 0.55);
-    const f = Math.max(this.turn, peek), wing = this.powers.open, high = this.powers.high, D = mix(140, 200, fast) - this.turn * 2 + peek * 24 + wing * 100 + high * 18, slope = ((w.baseAt(p.x + 300) ?? NaN) - (w.baseAt(p.x - 100) ?? NaN)) / 400;
+    const f = Math.max(this.turn, peek), wing = Math.max(this.powers.open, this.mounts.fly), high = this.powers.high, big = this.mounts.big, D = mix(140, 200, fast) - this.turn * 2 + peek * 24 + wing * 100 + high * 18 + big * 42, slope = ((w.baseAt(p.x + 300) ?? NaN) - (w.baseAt(p.x - 100) ?? NaN)) / 400;
     if (Number.isFinite(slope)) c.slope += (slope - c.slope) * k(4);
     const base = pl.base(p.x), jump = p.z - this.lastZ; if (Math.abs(jump) > STRIP) c.z += Math.sign(jump) * RING; this.lastZ = p.z;
     c.z += (p.z - c.z) * k(5); c.look += (p.head - c.look) * k(3.2);
@@ -185,7 +187,7 @@ export class View {
     c.y += (p.y - c.y) * k(r.state === 'air' ? 8 : 14);
     // Offene Piste: schräg hinter dem Fahrer. Im Menü und beim Blick auf die Lawine schwenkt sie nach vorn.
     const phi = Math.PI * mix(0, mix(1, 0.78, this.turn), f), s = p.x - D * Math.cos(phi), z = c.z + D * 0.85 * Math.sin(phi) - c.look * 22 * (1 - f);
-    const floor = (w.levelAt(s, z) ?? pl.base(s)) - w.side(s, clamp(z, -1400, 1400), false); let y = Math.min(c.y - mix(mix(66, 76, fast) - wing * 60, mix(30, 62, this.turn), f) - c.slope * D * Math.cos(phi), floor - 30);
+    const floor = (w.levelAt(s, z) ?? pl.base(s)) - w.side(s, clamp(z, -1400, 1400), false); let y = Math.min(c.y - mix(mix(66, 76, fast) - wing * 60 + big * 26, mix(30, 62, this.turn), f) - c.slope * D * Math.cos(phi), floor - 30);
     // Steht eine Schanze oder eine Kuppe zwischen Kamera und Figur, steigt die Kamera darüber
     let over = 0; if (running && f < 0.5 && !w.roll(p.x)) for (let t = 0.1; t < 0.9; t += 0.1) { const top = w.groundAt(s + (p.x - s) * t, z + (p.z - z) * t); if (top != null) over = Math.max(over, y - (top - 16 - (p.y - 20) * t) / (1 - t)); }
     c.lift += (Math.min(over, 260) - c.lift) * k(over > c.lift ? 14 : 2.5); y -= c.lift;
@@ -212,7 +214,7 @@ export class View {
     this.fast = (fast * 0.75 + (g.boost > 0 ? 0.25 : 0) + this.powers.push * 0.4) * (1 - f) * (running && !g.over ? 1 : 0);
     // Wolkenmeer: immer gleich tief unter der Piste, mit ihr nach unten
     const level = -base * S - 88; c.sea = c.sea == null || Math.abs(level - c.sea) > 60 ? level : c.sea + (level - c.sea) * k(1.6); LOOK.sea.value = c.sea;
-    this.dome.position.copy(this.cam.position); this.sea.position.set(this.cam.position.x, c.sea, this.cam.position.z); this.peaks.update(this.cam.position.x, this.cam.position.z);
+    this.dome.position.copy(this.cam.position); this.sea.position.set(this.cam.position.x, c.sea, this.cam.position.z); this.cam.getWorldDirection(this.eye ??= V()); this.peaks.update(this.cam.position.x, this.cam.position.z, Math.atan2(this.eye.z, this.eye.x));
     const q = p.x + mix(620, 60, f), [fx, , fz] = pl.at(q, pl.base(q), p.z * 0.5); this.light.follow(fx, -pl.base(q) * S, fz);
   }
 
@@ -220,10 +222,10 @@ export class View {
     const g = this.game, r = g.rider; this.t += dt; LOOK.time.value = this.t % 600; this.live = running && !g.over && this.peek < 0.5; this.light.time(p.x * S);
     this.terrain.update(p.x); this.scenery(p.x); this.gold(p.x);
     this.rider.update(g, p, this.course, dt, this.t, running);
-    if (running && dt && r.state === 'ground' && !g.over) { const w = g.world, turn = Math.abs(p.head), tube = w.roll(p.x) > 0.5, deep = Math.abs(r.z) > w.half(r.x) ? 1 : 0, chance = v => Math.floor(v * dt * 60 + Math.random()), k = tube || g.gliding ? 0.35 : 1; this.spray(chance((turn * 7 + r.speed / 700 + deep * 3) * k), -Math.sign(p.head) * turn * 3.6, 1.1 + turn * 2.9, r.speed * S * 0.55, chance((turn * 1.9 + r.speed / 3000 + deep * 0.6) * k), 0.7 + turn * 0.95 + deep * 0.4); }
+    if (running && dt && r.state === 'ground' && !g.over) { const w = g.world, turn = Math.abs(p.head), tube = w.roll(p.x) > 0.5, deep = Math.abs(r.z) > w.half(r.x) ? 1 : 0, chance = v => Math.floor(v * dt * 60 + Math.random()), k = (tube || g.gliding ? 0.35 : 1) * (r.mount === 'yeti' ? 0.3 : 1); this.spray(chance((turn * 7 + r.speed / 700 + deep * 3) * k), -Math.sign(p.head) * turn * 3.6, 1.1 + turn * 2.9, r.speed * S * 0.55, chance((turn * 1.9 + r.speed / 3000 + deep * 0.6) * k), 0.7 + turn * 0.95 + deep * 0.4); }
     this.groove(p, r.state === 'ground'); this.terrain.grow(dt); this.camera(p, dt, running); this.powder.update(dt, this.cam);
-    this.cold += ((running && g.active?.kind === 'eis' ? 1 : 0) - this.cold) * (1 - Math.exp(-3 * dt)); this.powers.update(dt, p, running, this.cam); this.wave(p, dt); this.gale.update(dt, this.cam, this.fast, this.c.tube > 0.5);
-    if (!this.warmed) { const { metal, wood, flag } = this.terrain; this.warmed = true; this.powers.warm(this.gl, this.cam, [metal, wood, flag]); }
+    this.cold += ((running && g.active?.kind === 'eis' ? 1 : 0) - this.cold) * (1 - Math.exp(-3 * dt)); this.powers.update(dt, p, running, this.cam); this.mounts.update(p, dt, running, this.powers); this.wave(p, dt); this.gale.update(dt, this.cam, this.fast, this.c.tube > 0.5);
+    if (!this.warmed) { const { metal, wood, flag } = this.terrain; this.warmed = true; this.powers.warm(this.gl, this.cam, [metal, wood, flag], this.mounts.sample); }
     this.gl.info.reset(); this.gl.render(this.scene, this.cam); if (this.blur && !STILL.matches) { const q = this.powers.center().project(this.cam); this.rush.draw(this.gl, this.fast * 0.115, clamp(q.x, -1, 1), clamp(q.y, -1, 1)); }
   }
 }

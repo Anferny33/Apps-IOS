@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { World, SKIRT, STRIP, TUBE, ZONES, around } from '../js/world.js';
+import { World, SKIRT, STRIP, TUBE, ZONES, BAR, around } from '../js/world.js';
 import { Course } from '../js/course.js';
 import { Place, S } from '../js/place.js';
 
@@ -28,6 +28,39 @@ test('Es geht im Mittel bergab, jedes Element kommt vor, der Start ist frei', ()
 test('Reittiere gibt es nur auf Wunsch', () => {
   assert.equal(built(1).mounts.length, 0);
   assert.deepEqual([...new Set(built(1, FAR, { mounts: true }).mounts.map(m => m.kind))].sort(), ['duck', 'glider', 'snowmobile', 'yeti']);
+});
+
+test('Reittiere stehen auf dem Schnee, der Glider schwebt in Griffhöhe; der freie Lauf vor der Lawine und der Tunnel bleiben leer', () => {
+  for (const soon of [true, 'soon']) for (let s = 1; s < 16; s++) {
+    const w = built(s, 90000, { mounts: soon });
+    for (const m of w.mounts) {
+      assert.ok(Math.abs(w.groundAt(m.x, m.z) - (m.kind === 'glider' ? BAR : 0) - m.y) < 1.5, `Seed ${s} ${m.kind} ${m.x}`);
+      assert.ok(m.x < w.calm - 100 || m.x > w.calm + 2600, `${m.kind} im freien Lauf`); assert.equal(w.roll(m.x), 0);
+    }
+  }
+});
+
+test('Ein Glider löst kein gerade erst gefundenes Reittier ab, und unter dem Flug wartet keins', () => {
+  for (const soon of [true, 'soon']) for (let s = 1; s < 16; s++) {
+    const l = built(s, 120000, { mounts: soon }).mounts;
+    l.forEach((m, i) => { const next = l[i + 1]; if (!next) return; assert.ok(next.x - m.x > 1100, `${m.kind} ${next.kind}`);
+      if (m.kind === 'glider') assert.ok(next.x - m.x > 7000, `${s}: ${next.kind} ${next.x - m.x}`);
+      if (next.kind === 'glider' && m.kind !== 'duck') assert.ok(next.x - m.x > 3400, `${s}: ${next.x - m.x}`); });
+  }
+});
+
+test('Im ersten Stück wartet eine Ente, bald darauf ein großes Reittier, später der erste Glider', () => {
+  for (let s = 1; s < 16; s++) {
+    const l = built(s, 50000, { mounts: true }).mounts, first = k => l.find(m => k.includes(m.kind))?.x ?? Infinity;
+    assert.ok(first(['duck']) < 7000 && first(['yeti', 'snowmobile']) < 17000 && first(['glider']) > 18000 && first(['glider']) < 33000, `Seed ${s}: ${l.map(m => m.kind + m.x)}`);
+  }
+});
+
+test('Im Testmodus kommt alles früh: erst Ente, Yeti und Schneemobil, gleich nach dem Lawinenabgang der Glider', () => {
+  for (let s = 1; s < 16; s++) {
+    const first = k => built(s, 20000, { mounts: 'soon' }).mounts.find(m => m.kind === k)?.x;
+    assert.ok(first('duck') < 2200 && Math.max(first('yeti'), first('snowmobile')) < 8600 && first('glider') < 18500, `Seed ${s}: ${['duck', 'yeti', 'snowmobile', 'glider'].map(first)}`);
+  }
 });
 
 test('Listen sind sortiert, alles Fahrbare liegt auf der Piste, Bäume stehen daneben', () => {

@@ -7,6 +7,8 @@ export const HEROES = [
   { id: 'spreng', name: 'Sprengmeister', price: 1500, power: 'werfer', perk: 'Sprengt Felsen aus dem Weg und die Lawine zurück', scarf: ['#2f6fb8', '#ffe9a8'], board: ['#f2b21c', '#2b2b33', '#fff3c4'], size: 1.86 },
   { id: 'astro', name: 'Astronaut', price: 1700, power: 'mond', perk: 'Riesige Sprünge, die Landung sprengt Felsen', scarf: ['#f2762e', '#ffffff'], board: ['#f4f6fb', '#2f6fc4', '#f2762e'] },
 ];
+/** Reittiere, deren Hinweise schon bekannt sind, merkt sich der Spielstand. */
+export const RIDES = ['duck', 'yeti', 'snowmobile', 'glider'];
 const byId = id => HEROES.find(h => h.id === id), count = v => Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 
 /** Gespeicherten Stand prüfen; alles Unbrauchbare fällt auf den Anfangswert zurück. */
@@ -14,7 +16,7 @@ export function read(raw) {
   const r = raw && typeof raw === 'object' ? raw : {}, has = Array.isArray(r.heroes) ? r.heroes : [], heroes = HEROES.filter((h, i) => !i || has.includes(h.id)).map(h => h.id);
   return {
     best: count(r.best), testBest: count(r.testBest), coins: count(r.coins), muted: r.muted === true, feel: [0, 1, 2].includes(r.feel) ? r.feel : 1,
-    turned: r.turned === true, jumped: r.jumped === true, flipped: r.flipped === true, powered: r.powered === true,
+    turned: r.turned === true, jumped: r.jumped === true, flipped: r.flipped === true, powered: r.powered === true, rides: RIDES.filter(k => Array.isArray(r.rides) && r.rides.includes(k)),
     heroes, hero: heroes.includes(r.hero) ? r.hero : heroes[0], test: r.test === true, testHero: byId(r.testHero) ? r.testHero : HEROES[0].id,
   };
 }

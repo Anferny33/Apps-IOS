@@ -3,9 +3,10 @@ import * as THREE from '../vendor/three.min.js';
 import { unpack, paint, picture } from './look.js';
 import { POSES, POWER_POSE, Puppet, blend, knee, upper } from './figure.js';
 import { board } from './props.js';
+import { BACK, GRIP, HIGH, anchors, core } from './mounts.js';
 
 const DECK = 0.075; // Höhe der Trittfläche in Metern
-const ease = (rate, dt) => 1 - Math.exp(-rate * dt), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt), smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const UP = V(0, 1, 0), X = V(1, 0, 0), Z = V(0, 0, 1), TAIL = 7;
 
 export class Rider {
@@ -15,7 +16,7 @@ export class Rider {
     this.tint = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.6, false, 0.2); this.cloth = paint({ vertexColors: true, side: THREE.DoubleSide }, 0.25, false, 0.25);
     this.deck = new THREE.Group(); this.root.add(this.deck); this.figures = new Map();
     this.puppet = new Puppet('stand'); this.lean = 0; this.tumble = 0; this.pivot = 0; this.lay = 0; // lay: wie weit der Untergrund zur Seite gekippt ist, im Tunnel bis auf den Kopf
-    this.tassels(scene); this.blob(scene);
+    this.saddle(null); this.sit = this.lift = this.hang = this.hands = 0; this.core = 0.62; this.hold = null; this.tassels(scene); this.blob(scene);
   }
 
   /** Netz und Bild einer Figur holen, je Figur nur einmal. Schlägt es fehl, geht der nächste Versuch von vorn los. */
@@ -58,7 +59,8 @@ export class Rider {
     for (let j = 0; j <= 7; j++) for (let i = 0; i <= n; i++) { c.set(hero.scarf[Math.floor(i / 4) % 2]); col.push(c.r, c.g, c.b); }
     ring.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     const m = new THREE.Mesh(ring, this.cloth); m.position.set(0, at.head.y - at.chest.y + up, fore); m.rotation.x = 0.1; m.castShadow = true; bone.chest.add(m);
-    return { fig, bone, at, rest, plank, size, knot: V(wide * 0.52, at.head.y - at.chest.y + up + 0.005, fore - deep) };
+    const reach = Object.fromEntries(['L', 'R'].map(s => [s, [dir('arm' + s, 'hand' + s).length(), dir('hand' + s, 'tip' + s).length() * 0.72]]));
+    return { fig, bone, at, rest, reach, plank, size, knot: V(wide * 0.52, at.head.y - at.chest.y + up + 0.005, fore - deep) };
   }
 
   /** Zwei Schalenden, die im Fahrtwind flattern. */
@@ -87,7 +89,25 @@ export class Rider {
 
   // ---- Bewegung ----
 
-  reset() { this.puppet = new Puppet('stand'); this.lean = this.tumble = this.pivot = this.lay = 0; }
+  reset() { this.puppet = new Puppet('stand'); this.lean = this.tumble = this.pivot = this.lay = this.sit = this.lift = this.hang = this.hands = 0; this.saddle(null); }
+
+  /** Auf ein Reittier steigen (siehe mounts.js); ohne `seat` stehend oder hängend, ohne `b` wieder herunter. */
+  saddle(b, seat = null) {
+    this.beast = b; this.seat = seat; if (!b) return;
+    this.root.updateWorldMatrix(true, false); b.root.updateWorldMatrix(true, false); const m = this.root.matrixWorld.clone().invert().multiply(b.root.matrixWorld), at = V(), turn = Q(); m.decompose(at, turn, V()); // wo es gerade steht, von der Figur aus gesehen
+    this.join = { at, turn, t: 0 }; this.root.add(b.root); b.root.scale.setScalar(1); if (seat) this.sit = Math.min(this.sit, 0.3);
+  }
+
+  /** Reittier unter der Figur bewegen und die Ankerpunkte für Hände, Füße und Hüfte holen. */
+  carry(r, air, dt, t) {
+    const b = this.beast, kind = b?.kind, step = (v, on, time) => Math.max(0, Math.min(1, v + (on ? dt : -dt) / time));
+    this.sit = step(this.sit, this.seat, this.seat ? 0.3 : 0.18); this.lift = step(this.lift, kind === 'duck', 0.24); this.hang = step(this.hang, kind === 'glider', 0.2); this.core += (core(kind) - this.core) * ease(8, dt);
+    if (!b) return;
+    const j = this.join, k = smooth(j.t = Math.min(1, j.t + dt / 0.28)), glide = kind === 'glider', at = V(0, glide ? HIGH : kind === 'duck' ? 0.05 : 0, glide ? -0.12 : 0), turn = Q().setFromEuler(new THREE.Euler(glide ? 0.05 : 0, 0, glide ? -this.lean * 0.35 : 0));
+    b.move({ v: r.speed * 0.04, steer: this.lean / 0.5, air, up: -r.vy * 0.04, t }, dt); b.root.position.lerpVectors(j.at, at, k); b.root.quaternion.copy(j.turn).slerp(turn, k); this.root.updateMatrixWorld(true);
+    if (this.seat) this.hold = anchors(b, this.seat, this.root, this.size);
+    if (glide) this.bar = { L: b.root.localToWorld(V(-GRIP, 0, 0)), R: b.root.localToWorld(V(GRIP, 0, 0)) };
+  }
 
   event(e) {
     if (e.type === 'land') this.puppet.kick(Math.min(1.5, 0.35 + e.impact / 600));
@@ -100,6 +120,8 @@ export class Rider {
     if (!running) return POSES.stand;
     if (r.state === 'crash' || r.state === 'dead') return POSES.crash;
     const power = POSES[POWER_POSE[game.active?.kind]], fly = r.state === 'air';
+    if (this.seat) return { ...POSES.sit, ...(power && upper(POSES.sit, power)), bend: this.seat.lean, yaw: Math.PI / 2, tw: 0, look: 0 };
+    if (r.mount === 'glider') return POSES.dangle;
     if (r.state === 'grind') return power ? upper(POSES.grind, power) : POSES.grind;
     if (fly && Math.abs(r.spin) > 1) return POSES.grab;
     if (fly) return power ?? POSES.air;
@@ -117,46 +139,53 @@ export class Rider {
     this.lay += Math.atan2(Math.sin(turned), Math.cos(turned)) * (running ? ease(tube ? 30 : 9, dt) : 1);
     // Erst in Fahrtrichtung, dann auf die Fläche legen, dann lenken, drehen und neigen
     const face = Q().setFromAxisAngle(UP, -at.th).multiply(Q().setFromAxisAngle(X, -fall)).multiply(Q().setFromAxisAngle(Z, this.lay)), turnQ = Q().setFromAxisAngle(UP, -p.head);
-    root.quaternion.copy(face).multiply(turnQ).multiply(Q().setFromAxisAngle(X, fall - p.angle)).multiply(Q().setFromAxisAngle(Z, -this.lean)); root.updateMatrix();
+    root.quaternion.copy(face).multiply(turnQ).multiply(Q().setFromAxisAngle(X, fall - p.angle)).multiply(Q().setFromAxisAngle(Z, -this.lean * (1 - 0.5 * this.sit))); root.updateMatrix();
     const flat = face.clone().multiply(turnQ); this.axes.right.set(1, 0, 0).applyQuaternion(flat); this.axes.up.set(0, 1, 0).applyQuaternion(flat); this.axes.fwd.set(0, 0, -1).applyQuaternion(tube ? flat : flat.clone().multiply(Q().setFromAxisAngle(X, -Math.atan(w.slopeAt(p.x, p.z)))));
     // Im Flug dreht sich die Figur um ihre Mitte, am Boden um das Board
-    const mid = V(0, 0.62 * this.pivot, 0), off = mid.clone().applyQuaternion(face).sub(mid.clone().applyQuaternion(root.quaternion));
+    const mid = V(0, this.core * this.pivot, 0), off = mid.clone().applyQuaternion(face).sub(mid.clone().applyQuaternion(root.quaternion));
     root.position.set(...pl.at(p.x, p.y, p.z)).add(off).addScaledVector(this.axes.up, r.state === 'ground' ? 0.02 : 0);
+    root.updateMatrixWorld(true); this.carry(r, air, dt, t);
+    const free = ['schirm', 'mond', 'werfer', 'bruell'].includes(game.active?.kind) && this.beast?.kind !== 'glider'; this.hands += ((this.beast && (this.seat || this.hang) && !free ? 1 : 0) - this.hands) * ease(11, dt); // diese Kräfte brauchen die Hände
     const fast = Math.min(1, r.speed / 900), wob = crash ? 0.6 : 0, sway = Math.sin(t * 1.9);
     const pose = this.puppet.update(this.target(game, running), dt, running
       ? { hy: r.state === 'ground' ? Math.sin(t * 17) * 0.004 * fast - fast * 0.018 : 0, bend: fast * 0.12, f1: Math.sin(t * 7) * 0.05 + wob * Math.sin(t * 21), r1: Math.sin(t * 6.1 + 1) * 0.06 + wob * Math.sin(t * 19 + 2), look: r.state === 'ground' ? this.lean * 0.3 : 0 }
       : { hy: sway * 0.004, bend: sway * 0.02, f1: sway * 0.03, r1: -sway * 0.03, look: Math.sin(t * 0.7) * 0.12 });
     this.pose(pose);
-    root.visible = r.invuln <= 0 || crash || !running || game.over || !!game.active || // blinkt nur als Schutz nach einem Sturz
+    root.visible = r.invuln <= 0 || r.mount === 'glider' || crash || !running || game.over || !!game.active || // blinkt nur als Schutz nach einem Sturz
       Math.floor(t * 16) % 3 !== 0;
     root.updateMatrixWorld(true); this.flutter(game, yaw, p, dt, t);
     const g = w.groundAt(p.x, p.z), up = g == null ? 999 : g - p.y; this.shadow.visible = up < 420 && (up > 6 || tube > 0.5);
     if (this.shadow.visible) {
       this.shadow.position.set(...pl.at(p.x, g - 2, p.z)); this.shadow.quaternion.copy(flat).multiply(Q().setFromAxisAngle(X, fall - Math.atan(w.slopeAt(p.x, p.z))));
-      const k = 1 + up / 330; this.shadow.scale.set(k, 1, k); this.shadow.material.opacity = Math.max(0.2, 1 - up / 420) * (tube > 0.5 ? 0.8 : Math.min(1, up / 30));
+      const k = (1 + up / 330) * (1 + 0.5 * Math.max(this.sit, this.lift, this.hang)); this.shadow.scale.set(k, 1, k); this.shadow.material.opacity = Math.max(0.2, 1 - up / 420) * (tube > 0.5 ? 0.8 : Math.min(1, up / 30));
     }
   }
 
   /** Stellt alle Knochen. Raum: −z ist die Nase des Boards, +x die Zehenseite. */
   pose(p) {
-    const b = this.bone, at = this.at, SIDE = Math.PI / 2;
-    this.deck.rotation.set(p.bp, p.bt, 0); this.deck.updateMatrix(); this.fig.position.y = 0;
-    b.hips.position.set(p.hx, p.hy + DECK / this.size, -p.hz); b.hips.rotation.set(p.bend * 0.3, SIDE + p.yaw, 0, 'YXZ');
-    b.chest.rotation.set(p.bend * 0.7, p.tw, -p.side, 'YXZ'); b.hips.updateMatrix();
+    const b = this.bone, at = this.at, SIDE = Math.PI / 2, size = this.size, H = this.hold, sit = H ? smooth(this.sit) : 0, lift = smooth(this.lift) * BACK / size, hop = (this.seat ? Math.sin(Math.PI * this.sit) * 0.3 : 0) + (this.beast?.kind === 'duck' ? Math.sin(Math.PI * this.lift) * 0.16 : 0);
+    const deck = Q().setFromEuler(new THREE.Euler(p.bp, p.bt, 0)); this.deck.position.set(0, 0, 0); this.deck.quaternion.copy(deck); this.fig.position.y = 0;
+    if (sit) { this.deck.position.lerp(H.board.at, sit); this.deck.quaternion.slerp(H.board.turn, sit); }
+    b.hips.position.set(p.hx, p.hy + DECK / size + lift, -p.hz); if (sit) b.hips.position.lerp(H.hip.clone().divideScalar(size), sit); b.hips.position.y += hop; b.hips.rotation.set(p.bend * 0.3, SIDE + p.yaw, 0, 'YXZ');
+    b.chest.rotation.set(p.bend * 0.7, p.tw, -p.side, 'YXZ'); b.hips.updateMatrix(); b.chest.updateMatrix();
     // Der Blick bleibt fast waagerecht, egal wie weit sich der Oberkörper beugt
     const trunk = b.hips.quaternion.clone().multiply(b.chest.quaternion), level = Q().setFromEuler(new THREE.Euler(p.nod, SIDE + p.yaw + p.tw + p.look, 0, 'YXZ')), bent = trunk.clone().multiply(Q().setFromAxisAngle(UP, p.look));
     b.head.quaternion.copy(trunk).invert().multiply(bent.slerp(level, 0.78));
     const dir = (e, a, s) => V(s * Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a));
     for (const [s, k, sign] of [['L', 'f', 1], ['R', 'r', -1]]) {
-      const up = b['arm' + s].quaternion.setFromUnitVectors(this.rest['arm' + s], dir(p[k + 1], p[k + 2], sign));
-      b['hand' + s].quaternion.copy(up).invert().multiply(Q().setFromUnitVectors(this.rest['hand' + s], dir(p[k + 3], p[k + 4], sign)));
+      const d1 = dir(p[k + 1], p[k + 2], sign), d2 = dir(p[k + 3], p[k + 4], sign), g = this.hands, hold = this.beast?.kind === 'glider' ? this.bar && this.root.worldToLocal(this.bar[s].clone()) : H?.hand[s];
+      if (g > 0.01 && hold) { // Hände greifen zu: Ellbogen so, dass der Handteller am Griff liegt
+        const A = b['arm' + s].position, [l1, l2] = this.reach[s], G = hold.clone().divideScalar(size).applyMatrix4(b.hips.matrix.clone().multiply(b.chest.matrix).invert()), E = V(...knee(A.toArray(), G.toArray(), l1, l2, [sign, -0.5, this.hang ? 0.2 : -0.5]).knee);
+        d1.lerp(E.clone().sub(A).normalize(), g).normalize(); d2.lerp(G.sub(E).normalize(), g).normalize();
+      }
+      const up = b['arm' + s].quaternion.setFromUnitVectors(this.rest['arm' + s], d1);
+      b['hand' + s].quaternion.copy(up).invert().multiply(Q().setFromUnitVectors(this.rest['hand' + s], d2));
     }
-    const deck = this.deck.quaternion;
     for (const [s, sign] of [['L', -1], ['R', 1]]) {
       const turn = SIDE - sign * 0.22, foot = Q().setFromAxisAngle(UP, turn), f = b['foot' + s], a = at['foot' + s];
-      f.position.set(-0.028, DECK / this.size + a.y - 0.006, sign * p.feet).applyQuaternion(deck); f.quaternion.copy(deck).multiply(foot);
+      f.position.set(-0.028, DECK / size + a.y - 0.006, sign * p.feet).applyQuaternion(deck); f.position.y += lift; f.quaternion.copy(deck).multiply(foot); if (sit) { f.position.lerp(H.foot[s].clone().divideScalar(size), sit); f.quaternion.slerp(Q().setFromAxisAngle(UP, Math.PI + sign * 0.3), sit); }
       const hip = at['thigh' + s].clone().sub(at.hips).applyMatrix4(b.hips.matrix), t0 = this.rest['thigh' + s], s0 = this.rest['shin' + s];
-      const pole = V(1, 0, sign * 0.75).applyQuaternion(deck), { knee: n, stretch } = knee(hip.toArray(), f.position.toArray(), t0.length(), s0.length(), pole.toArray()), joint = V(...n), half = Q().setFromAxisAngle(UP, (turn + SIDE + p.yaw) / 2 + p.bt * 0.6);
+      const pole = V(1, 0, sign * 0.75).applyQuaternion(deck).lerp(V(sign * 0.9, 0.5, -1), sit), { knee: n, stretch } = knee(hip.toArray(), f.position.toArray(), t0.length(), s0.length(), pole.toArray()), joint = V(...n), half = Q().setFromAxisAngle(UP, ((turn + SIDE + p.yaw) / 2 + p.bt * 0.6) * (1 - sit) + Math.PI * sit);
       const set = (bone, from, to, rest) => { bone.position.copy(from); const d = to.clone().sub(from).normalize(), q = rest.clone().normalize().applyQuaternion(half); bone.quaternion.setFromUnitVectors(q, d).multiply(half); bone.scale.set(1, stretch, 1); };
       set(b['thigh' + s], hip, joint, t0); set(b['shin' + s], joint, f.position, s0);
     }

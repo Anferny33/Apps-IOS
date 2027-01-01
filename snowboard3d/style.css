@@ -53,6 +53,10 @@ nav, .row { display: flex; gap: 12px; align-items: center; }
 @keyframes gegend { 0% { opacity: 0; transform: translateX(60px) skewX(-7deg); } 12%, 70% { opacity: 1; transform: skewX(-7deg); } 100% { opacity: 0; transform: translateX(-30px) skewX(-7deg); } }
 .chase { left: 50%; bottom: var(--b); translate: -50% 0; width: min(27vw, 240px); text-align: center; font-size: 18px; font-weight: 700; opacity: 0; transition: opacity .4s; } .chase.on { opacity: 1; } .chase b { font-weight: 900; }
 .chase i { display: block; height: 7px; margin-top: 3px; border-radius: 4px; background: linear-gradient(currentColor, currentColor) 0 0 / var(--p, 0%) 100% no-repeat rgba(40, 24, 52, .45); }
+.flight { right: var(--r); top: calc(var(--t) + 60px); width: min(20vw, 150px); text-align: right; font-size: 16px; font-weight: 700; opacity: 0; transition: opacity .25s; } .flight.on { opacity: 1; }
+.flight i { display: block; height: 8px; margin-top: 3px; border-radius: 4px; background: linear-gradient(#7fe6ff, #7fe6ff) 100% 0 / var(--p, 0%) 100% no-repeat rgba(40, 24, 52, .45); } .flight.low i { background-image: linear-gradient(var(--sun), var(--sun)); }
+/* Im Flug hängt die Figur in der Bildmitte, der Hinweis rückt darunter */
+.hint.under { position: absolute; left: 50%; top: calc(100dvh - var(--t) - var(--b) - 92px); translate: -50% 0; margin: 0; }
 .chase.near i { color: #ff5d72; } .chase.near.on { animation: gefahr .4s ease-in-out infinite alternate; }
 @keyframes gefahr { to { opacity: .55; } }
 
@@ -86,5 +90,6 @@ body:is([data-screen=menu], [data-screen=loading], :not(.test)) #tech { display:
 }
 @media (max-width: 700px) { .ghost { padding: 0 11px; } nav { gap: 8px; } }
 @media (max-width: 600px) { .hint { font-size: 16px; padding: 6px 12px; } .go { padding: 0 14px; } #feel { font-size: 14px; } #test { font-size: 14px; } .way { font-size: 12px; } .chase { width: 23vw; } }
+@media (max-height: 290px) { .how { font-size: 13px; line-height: 1.15; gap: 2px; margin-top: 3px; } .card { padding: 8px 16px; } .card h2 { font-size: 24px; } .card .row { margin-top: 7px; } }
 @media (prefers-reduced-motion: reduce) { .power.ready { animation: none; box-shadow: 0 0 0 6px rgba(255, 197, 49, .7); } .trick.on, .chase.near.on { animation: none; } .zone.on { animation-name: gegendruhig; } }
 @keyframes gegendruhig { 0%, 100% { opacity: 0; } 15%, 70% { opacity: 1; } }

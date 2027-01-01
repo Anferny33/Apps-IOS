@@ -14,11 +14,12 @@ export function fuse(parts) {
   return g;
 }
 
-const ball = (r, x, y, z, s = [1, 1, 1]) => new THREE.SphereGeometry(r, 14, 10).scale(...s).translate(x, y, z);
+const ball = (r, x, y, z, s = [1, 1, 1]) => new THREE.SphereGeometry(r, ...(r < 0.1 ? [6, 4] : r < 0.2 ? [9, 6] : [14, 10])).scale(...s).translate(x, y, z);
 const rod = (r0, r1, h, x, y, z, n = 7) => new THREE.CylinderGeometry(r1, r0, h, n).translate(x, y, z);
 
-/** Münze mit erhabenem Rand und Schneestern in der Mitte. */
-export function coin() {
+/** Münze mit erhabenem Rand und Schneestern in der Mitte; aus der Ferne genügt eine schlichte Scheibe. */
+export function coin(fine = true) {
+  if (!fine) return fuse([[new THREE.CylinderGeometry(0.42, 0.42, 0.13, 11).rotateX(Math.PI / 2), '#ffbe26'], [new THREE.CylinderGeometry(0.2, 0.2, 0.15, 6).rotateX(Math.PI / 2), '#ffe48a']]);
   const v = [[0, 0.035], [0.27, 0.035], [0.29, 0.075], [0.37, 0.085], [0.42, 0.06], [0.42, -0.06], [0.37, -0.085], [0.29, -0.075], [0.27, -0.035], [0, -0.035]].map(([x, y]) => new THREE.Vector2(x, y));
   const parts = [[new THREE.LatheGeometry(v.reverse(), 22).rotateX(Math.PI / 2), '#ffbe26']];
   for (let i = 0; i < 3; i++) parts.push([new THREE.BoxGeometry(0.36, 0.055, 0.12).rotateZ(i * Math.PI / 3), '#ffe48a']);

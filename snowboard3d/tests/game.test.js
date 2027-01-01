@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Game, UNITS_PER_M } from '../js/game.js';
 import { Course } from '../js/course.js';
-import { World } from '../js/world.js';
+import { World, BAR } from '../js/world.js';
 import { botControl, runBot } from './bot.js';
 import { runHuman } from './mensch.js';
 import { slopeWorld } from './slope.js';
@@ -88,6 +88,23 @@ test('Ein Reittier fängt einen Sturz ab', () => {
   run(g, 2);
   assert.equal(g.rider.state, 'ground');
   assert.equal(g.stats.crashes, 0);
+});
+
+test('Nach dem abgefangenen Sturz dreht ein noch liegender Finger nicht weiter, sonst folgt gleich der nächste', () => {
+  for (const kind of ['duck', 'yeti', 'snowmobile']) {
+    const g = make(); run(g, 2); g.rider.mount = kind; launch(g); g.press();
+    run(g, 0.2); g.rider.angle = Math.PI; g.rider.y = g.world.groundAt(g.rider.x) - 1; g.rider.vy = 300;
+    const ev = run(g, 3);
+    assert.ok(has(ev, 'dismount') && !has(ev, 'crash'), kind); assert.equal(g.stats.flips, 0, kind);
+  }
+});
+
+test('Wirft ein Sturz vom Reittier in einen Abgrund, geht es dahinter weiter', () => {
+  const g = make(); run(g, 2); const x = g.rider.x;
+  g.world.gaps = [{ x0: x + 150, x1: x + 700, y0: (x + 150) * 0.32, y1: (x + 700) * 0.32, counted: false }];
+  g.rider.mount = 'yeti'; launch(g); g.rider.angle = Math.PI; g.rider.y = g.world.groundAt(x) - 1; g.rider.vy = 300;
+  const ev = run(g, 5);
+  assert.ok(has(ev, 'dismount') && !g.over, String(g.over)); assert.ok(g.rider.x > x + 700);
 });
 
 test('Felsen: Sturz ohne Reittier, Zertrümmern mit Reittier, Überspringen geht', () => {
@@ -513,14 +530,32 @@ test('Der Rettungssprung schleudert auch bei Mondschwerkraft niemanden hoch hina
   assert.ok(!g.over && g.rider.x > gap.x1 && top < 420, `${top}`);
 });
 
-const drone = (x = 700) => ({ x, y: x * 0.32 - 135, kind: 'glider', taken: false, z: 0 });
+const drone = (x = 700) => ({ x, y: x * 0.32 - BAR, kind: 'glider', taken: false, z: 0 });
 const inGlider = (extra = {}) => { const g = make(extra); run(g, 1); g.world.mounts = [drone(g.rider.x + 150)]; g.press(); g.release(); run(g, 1.5, x => x.rider.mount); assert.equal(g.rider.mount, 'glider'); return g; };
 
-test('In den Glider springt man hinein, unten durchfahren geht vorbei', () => {
-  const g = make({ mounts: [drone()] }); run(g, 4);
-  assert.equal(g.rider.mount, null);
-  const h = inGlider();
-  assert.equal(h.stats.flights, 1); assert.equal(h.stats.mounts, 0);
+test('Unter dem Glider durchfahren genügt zum Festhalten, auch ein normaler Sprung; hoch darüber hinweg geht es vorbei', () => {
+  const g = make({ mounts: [drone()] }); run(g, 4, x => x.rider.mount); assert.equal(g.rider.mount, 'glider'); assert.equal(g.rider.state, 'air');
+  const h = inGlider(); assert.equal(h.stats.flights, 1); assert.equal(h.stats.mounts, 0);
+  const k = make(); run(k, 1); k.world.mounts = [drone(k.rider.x + 60)]; k.rider.state = 'air'; k.rider.y -= 200; k.rider.vy = -100; run(k, 1); assert.equal(k.rider.mount, null);
+  const far = make({ mounts: [{ ...drone(), z: 110 }] }); run(far, 4); assert.equal(far.rider.mount, null);
+});
+
+test('Am Ende des Flugs lässt ein noch liegender Finger los, damit er gleich wieder springen und lenken kann', () => {
+  const g = inGlider(); g.press(); run(g, 12, x => !x.rider.mount); assert.equal(g.rider.mount, null); assert.equal(g.holding, false); assert.equal(g.rider.flips, 0);
+});
+
+test('Im Eistunnel bleibt der Glider unter der Decke, und die Münzspur auch', () => {
+  let seen = 0;
+  for (let seed = 1; seed < 9; seed++) for (const back of [200, 1500, 3500]) {
+    const world = new World(seed); world.ensure(36000); const t = world.tunnels[0], g = new Game({ seed, world }), r = g.rider;
+    r.x = t.x0 - back; r.y = world.groundAt(r.x, 0) - 4; g.avalanche.loose = true; g.avalanche.x = r.x - 1500; g.stats.distance = r.x / 25;
+    world.mounts = [{ x: r.x + 30, y: world.groundAt(r.x + 30, 0) - BAR, z: 0, kind: 'glider', taken: false }]; run(g, 0.2, x => x.rider.mount); assert.equal(r.mount, 'glider');
+    for (const c of world.coins) if (world.roll(c.x) > 0.9) assert.ok(world.baseAt(c.x) - c.y < 150, `Münze ${world.baseAt(c.x) - c.y}`);
+    g.press(); g.target = 140;
+    for (let i = 0; i < 9 * 120 && r.mount; i++) { g.step(DT); if (world.roll(r.x) > 0.95) { seen++; const up = g.line(r.x).y - r.y; assert.ok(up < 135 && up > 20, `Seed ${seed} ${back}: ${up}`); } }
+    assert.ok(!g.over);
+  }
+  assert.ok(seen > 2000, `${seen}`);
 });
 
 test('Glider: Halten steigt, Loslassen sinkt, er bleibt immer zwischen Boden und Bildrand', () => {
@@ -528,6 +563,16 @@ test('Glider: Halten steigt, Loslassen sinkt, er bleibt immer zwischen Boden und
   g.press(); run(g, 1.5); const high = alt(); assert.ok(high > 220 && high < 345, `${high}`);
   g.release(); run(g, 2.2); const low = alt(); assert.ok(low < high - 120 && low > 40, `${low}`);
   assert.equal(g.rider.mount, 'glider'); assert.equal(g.stats.flips, 0);
+});
+
+test('Über einer Schanze behält der Glider seine Höhe', () => {
+  for (const hold of [true, false]) {
+    const ramp = { x0: 0, x1: 0 }, rampAt = (x, z, slope) => { const t = (x - ramp.x0) / 300; return x < ramp.x0 || x > ramp.x1 ? 0 : slope ? t * 0.9 : 135 * t * t; };
+    const g = inGlider({ rampAt, levelAt: x => x * 0.32 - rampAt(x, 0), groundAt: x => x * 0.32 - rampAt(x, 0), slopeAt: x => 0.32 - rampAt(x, 0, true) }), r = g.rider;
+    if (hold) g.press(); run(g, 1.6); const alt = () => r.x * 0.32 - r.y, before = alt(); let top = 0, gap = Infinity;
+    ramp.x0 = r.x + 100; ramp.x1 = r.x + 400; run(g, 1.6, () => { top = Math.max(top, alt()); gap = Math.min(gap, g.world.groundAt(r.x) - r.y); });
+    assert.ok(r.x > ramp.x1 && r.mount === 'glider'); assert.ok(top < Math.max(before, 165) + 40, `${hold}: ${before} → ${top}`); assert.ok(gap >= 29, `${gap}`);
+  }
 });
 
 test('Der Glider trägt über Abgründe und Felsen, zieht der Lawine davon und setzt über Schnee ab', () => {

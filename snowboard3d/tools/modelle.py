@@ -1,10 +1,10 @@
 """Macht aus den Rohmodellen (GLB) kleine Spielmodelle.
 
 Aufruf: python modelle.py rohordner ../assets [figur …]     (Python-Pakete bpy 5.3 und pillow)
-Mit Namen werden nur diese Figuren neu gebaut.
+Mit Namen werden nur diese Figuren neu gebaut; „reittiere“ steht für Yeti, Schneemobil, Ente und Glider zusammen.
 
 Ergebnis:
-  assets/modelle.js   Netze der Kulisse als gepackte Zahlen, je Figur dazu eine eigene Datei (kind.js, eis.js …). Bewusst kein GLB: Der geteilte Link liefert
+  assets/modelle.js   Netze der Kulisse als gepackte Zahlen, dazu reittiere.js und je Figur eine eigene Datei (kind.js, eis.js …). Bewusst kein GLB: Der geteilte Link liefert
                       GLB-Dateien nur als Download aus, und nicht an jeden.
   assets/*.webp       die Farbbilder dazu
 """
@@ -108,7 +108,7 @@ def write(name, data):
 
 
 if __name__ == '__main__':
-    import figuren
+    import figuren, reittiere
     os.makedirs(out, exist_ok=True)
     if not only:
         o = load('tanne'); picture('tanne', 512)
@@ -117,7 +117,12 @@ if __name__ == '__main__':
         o = load('fels'); picture('fels', 512); pack('fels', o)
         o = load('huette'); picture('huette', 1024, 84); pack('huette', o); pack('huette1', thin(o, 1100))
         write('modelle', BOX)
-    for name in only or figuren.FIGURES:  # je Figur eine eigene Datei: Geladen wird nur die gewählte
+    if not only or 'reittiere' in only:
+        BOX.clear()
+        for name in reittiere.KINDS:
+            reittiere.build(name, load, lambda n, *how: picture('ritt-' + n, *how), pack, thin, BOX)
+        write('reittiere', BOX)
+    for name in [n for n in only if n != 'reittiere'] if only else figuren.FIGURES:  # je Figur eine eigene Datei: Geladen wird nur die gewählte
         figuren.build(name, load, picture, pack, thin, BOX)
         write(name, BOX[name])
     print({f: os.path.getsize(os.path.join(out, f)) // 1024 for f in sorted(os.listdir(out))})

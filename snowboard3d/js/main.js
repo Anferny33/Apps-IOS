@@ -1,4 +1,4 @@
-import { Game, POWERS } from './game.js';
+import { FLY, Game, POWERS } from './game.js';
 import { World } from './world.js';
 import { Course } from './course.js';
 import { Touch } from './input.js';
@@ -8,19 +8,24 @@ import { HEROES, read, owns, hero, pick, buy, book } from './heroes.js';
 
 const $ = id => document.getElementById(id), DT = 1 / 120, KEY = 'pulverjagd3d';
 const FEEL = [['Lenkung: sanft', 2.2], ['Lenkung: normal', 3], ['Lenkung: direkt', 4.2]]; // Einheiten auf der Piste je Punkt Fingerweg
+const RIDE = { // je Reittier: wie man hinkommt, was es kann
+  duck: ['Fahr in den Ring: rauf auf die Ente!', 'Die Ente fängt einen Sturz für dich ab'], yeti: ['Fahr in den Ring: rauf auf den Yeti!', 'Felsen? Einfach mitten durch!'],
+  snowmobile: ['Fahr in den Ring: aufs Schneemobil!', 'Felsen? Einfach mitten durch!'], glider: ['Fahr unter dem Glider durch: festhalten!', 'Finger halten: steigen, loslassen: sinken'],
+};
 const ORDER = ['rakete', 'eis', 'bruell', 'schirm', 'mond', 'werfer']; // Reihenfolge in assets/kraefte.webp
 let save = read(null);
 try { save = read(JSON.parse(localStorage.getItem(KEY))); } catch { /* ohne Speicher läuft alles weiter */ }
 const store = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* dito */ } };
 
-let shownSpeed = 0, view, game, screen = 'loading', prev, last = 0, acc = 0, endTime = 0, trickTime = 0, zoneTime = 0, zone = null, shown = hero(save), paid = 0, best = false, failed = ''; // shown: Figur, die gerade im Menü steht; paid: schon gutgeschriebene Münzen dieses Laufs
+let shownSpeed = 0, rideTime = 0, rideKind = null, view, game, screen = 'loading', prev, last = 0, acc = 0, endTime = 0, trickTime = 0, zoneTime = 0, zone = null, shown = hero(save), paid = 0, best = false, failed = ''; // shown: Figur, die gerade im Menü steht; paid: schon gutgeschriebene Münzen dieses Laufs
 const sound = new Sound(), touch = new Touch(() => game), keys = new Set();
 sound.setMuted(save.muted);
 
 function show(name) { screen = name; document.body.dataset.screen = name; }
-function newGame() {
-  const seed = Number(new URLSearchParams(location.search).get('seed')) || (Math.random() * 2 ** 31) | 0;
-  game = new Game({ seed, world: new World(seed), course: new Course(seed), power: hero(save).power }); paid = trickTime = 0; zone = null; best = false; equip();
+let seed = 0;
+function newGame(same = false) {
+  if (!same) seed = Number(new URLSearchParams(location.search).get('seed')) || (Math.random() * 2 ** 31) | 0;
+  game = new Game({ seed, world: new World(seed, { mounts: save.test ? 'soon' : true }), course: new Course(seed), power: hero(save).power }); paid = trickTime = 0; zone = null; best = false; equip();
   touch.reset(); keys.clear(); prev = snap(); acc = 0; endTime = 0; view.reset(game);
 }
 /** Superkraft der gewählten Figur einsetzen, ohne die Strecke hinter dem Menü auszutauschen. */
@@ -107,12 +112,12 @@ $('start').onclick = () => failed ? choose(0) : start(); $('prev').onclick = () 
 // Sofort beim Aufsetzen auslösen, auch mit dem zweiten Finger; click nur für Tastatur und Bedienhilfen
 // Ist die Kraft noch nicht bereit, lenkt der Daumen dort wie überall sonst
 $('power').onpointerdown = e => {
-  e.preventDefault(); if (usePower() || screen !== 'run' || touch.steer || !['ground', 'grind'].includes(game.rider.state)) return;
+  e.preventDefault(); if (usePower() || screen !== 'run' || touch.steer || !(touch.gliding || ['ground', 'grind'].includes(game.rider.state))) return;
   try { surface.setPointerCapture(e.pointerId); } catch { return; }
   touch.down(e.pointerId, e.clientX, e.clientY, e.timeStamp); touch.steer.far = Infinity; stick(); // hier lenkt er nur, ein Tipp springt nicht
 };
 $('power').onclick = e => { if (e.detail === 0) usePower(); };
-$('test').onclick = () => { save = pick({ ...save, test: !save.test }, shown.id); store(); equip(); choose(0); }; // die gezeigte Figur bleibt stehen
+$('test').onclick = () => { save = pick({ ...save, test: !save.test }, shown.id); store(); newGame(true); choose(0); }; // dieselbe Strecke, aber mit frühen Reittieren; die gezeigte Figur bleibt stehen
 $('pause').onpointerdown = $('pause').onclick = pause; // sofort, auch wenn der andere Daumen noch lenkt
 $('resume').onclick = () => { sound.unlock(); show('run'); };
 $('feel').onclick = () => { save.feel = (save.feel + 1) % FEEL.length; store(); labels(); };
@@ -135,11 +140,20 @@ function hud(dt) {
   zoneTime -= dt; trickTime -= dt; $('trick').classList.toggle('on', trickTime > 0);
   const full = !a && game.charge >= 1, b = $('power'); b.style.setProperty('--p', `${(a ? Math.max(0, a.left / POWERS[a.kind].time) : game.charge) * 100}%`);
   b.classList.toggle('live', !!a); b.classList.toggle('ready', full); b.classList.toggle('now', full && game.goodMoment);
-  let hint = '';
-  if (!save.turned) hint = 'Finger ziehen: lenken'; else if (!save.jumped) hint = 'Tippen oder hochwischen: springen'; else if (!save.flipped && r.state === 'air' && r.airTime > 0.12) hint = 'Neu drücken und halten: Backflip';
+  const fly = r.mount === 'glider', air = $('flight'); air.classList.toggle('on', fly); if (fly) { air.style.setProperty('--p', `${Math.max(0, r.fly / FLY.time) * 100}%`); air.classList.toggle('low', r.fly < 1.6); }
+  let hint = ''; const ride = rideHint(dt);
+  if (ride && save.turned) hint = ride; else if (!save.turned) hint = 'Finger ziehen: lenken'; else if (!save.jumped) hint = 'Tippen oder hochwischen: springen'; else if (!save.flipped && r.state === 'air' && r.airTime > 0.12) hint = 'Neu drücken und halten: Backflip';
   else if (!save.powered && full) hint = `${POWERS[game.ability].name} bereit: Symbol links antippen`;
-  if (hint) text('hint', hint); $('hint').classList.toggle('on', !!hint && zoneTime <= 0);
+  if (hint) { text('hint', hint); $('hint').classList.toggle('under', fly); } $('hint').classList.toggle('on', !!hint && zoneTime <= 0);
   if (!save.turned && Math.abs(game.steer) > 0.4 && game.time > 1) { save.turned = true; store(); }
+}
+
+/** Hinweis zum nächsten oder gerade gerittenen Reittier, solange man es noch nicht kennt. */
+function rideHint(dt) {
+  const r = game.rider, k = r.mount; if (k !== rideKind) { rideKind = k; rideTime = 0; } if (zoneTime > 0 || !save.turned) dt = 0; // zählt nur, solange man den Hinweis sieht
+  const known = q => save.rides.includes(q), m = k !== 'glider' && game.world.mounts.find(q => !q.taken && q.x > r.x && q.x < r.x + (k ? 750 : 1000) && !known(q.kind) && !(k && q.kind === 'duck'));
+  if (k && !known(k)) { if ((rideTime += dt) > (k === 'glider' ? 5 : 3.4)) { save.rides = [...save.rides, k]; store(); rideTime = 0; } if (!m || rideTime < 1.8) return RIDE[k][1]; }
+  return m ? RIDE[m.kind][0] : '';
 }
 
 function react(e) {

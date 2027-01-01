@@ -31,6 +31,11 @@ test('Der Spielstand der vorigen Fassung bleibt gültig', () => {
   assert.equal(s.best, 1234); assert.equal(s.muted, true); assert.equal(s.feel, 2); assert.equal(s.turned, true); assert.equal(s.flipped, false); assert.equal(s.hero, 'kind');
 });
 
+test('Der Spielstand merkt sich, welche Reittiere man schon kennt', () => {
+  assert.deepEqual(read(null).rides, []); assert.deepEqual(read({ rides: 'alle' }).rides, []);
+  assert.deepEqual(read({ rides: ['glider', 'kuh', 'duck', 'duck'] }).rides, ['duck', 'glider']);
+});
+
 test('Eine Figur kostet Münzen und ist danach ausgewählt', () => {
   const poor = read({ coins: 499 }), rich = read({ coins: 520 });
   assert.equal(owns(rich, 'eis'), false);

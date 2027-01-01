@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Pulverjagd 3D</title>
-  <meta name="claude:search" content="Pulverjagd 3D ist ein endloses Snowboard-Spiel in 3D mit Kamera hinter der Figur. Vom Gipfelkreuz über dem Wolkenmeer geht es über Gipfelgrat, Steilwand, Eisbruch, Felsschlucht, Gletscher und Bergwald: frei lenken, durch Eistunnel kreisen, über Spalten springen, Wimpeltore und Backflips sammeln, vor der Lawine fliehen. Sechs Figuren zum Freischalten, jede mit eigener Superkraft: Raketenschub, Eisbrücke, Brüller, Gleitschirm, Mondsprung, Rocket Launcher. Snowboard-Endless-Runner, Third-Person, ähnlich wie Ski Safari oder SSX.">
+  <meta name="claude:search" content="Pulverjagd 3D ist ein endloses Snowboard-Spiel in 3D mit Kamera hinter der Figur. Vom Gipfelkreuz über dem Wolkenmeer geht es über Gipfelgrat, Steilwand, Eisbruch, Felsschlucht, Gletscher und Bergwald: frei lenken, durch Eistunnel kreisen, über Spalten springen, Wimpeltore und Backflips sammeln, vor der Lawine fliehen. Auf Enten rutschen, auf dem Yeti reiten, Schneemobil fahren, am Glider fliegen. Sechs Figuren zum Freischalten, jede mit eigener Superkraft: Raketenschub, Eisbrücke, Brüller, Gleitschirm, Mondsprung, Rocket Launcher. Snowboard-Endless-Runner, Third-Person, ähnlich wie Ski Safari oder SSX.">
   <meta name="description" content="Endloses Snowboard-Spiel in 3D: vom Gipfel über dem Wolkenmeer ins Tal, mit einer Lawine im Nacken.">
   <meta name="theme-color" content="#3b3f72">
   <link rel="stylesheet" href="style.css">
@@ -25,6 +25,7 @@
     <button id="pause" class="round" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.6z"/></svg></button>
     <p id="zone" class="zone"></p>
     <div class="way"><b id="meters">0 m</b><span id="drop">0 Höhenmeter</span></div>
+    <div id="flight" class="flight"><span>Flugzeit</span><i></i></div>
     <div id="chase" class="chase"><span>Lawine <b id="lead"></b></span><i></i></div>
     <div class="pace"><b id="speed">0</b><span>km/h</span></div>
     <button id="power" class="power" aria-label="Superkraft"><i></i></button>
@@ -56,6 +57,8 @@
         <li><b>Tippen oder hochwischen</b> springt</li>
         <li><b>In der Luft drücken und halten</b> dreht einen Backflip</li>
         <li><b>Symbol links unten</b> löst die Superkraft aus</li>
+        <li><b>Goldener Ring</b>: hindurchfahren und mitreiten</li>
+        <li><b>Im Glider halten</b> steigt, <b>loslassen</b> sinkt</li>
       </ul>
       <div class="row"><button class="ghost" id="quit">Beenden</button><button class="round" data-mute aria-label="Ton"></button><button class="go" id="resume">Weiter</button></div>
     </div>

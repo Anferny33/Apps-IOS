@@ -285,15 +285,16 @@ export class Peaks {
     this.kinds = [3, 11, 19].map(seed => { const m = new THREE.InstancedMesh(peak(seed), mat, n); m.frustumCulled = false; m.count = 0; m.renderOrder = -4; this.group.add(m); return m; });
   }
 
-  /** Stehen fest in der Landschaft; neu verteilt wird nur, wenn sich die Gegend ändert. */
-  update(x, z) {
-    this.group.position.y = LOOK.sea.value; const C = 560, i0 = Math.round(x / C), j0 = Math.round(z / C), key = `${i0}/${j0}`; if (key === this.key) return; this.key = key;
+  /** Stehen fest in der Landschaft; neu verteilt wird nur, wenn sich Gegend oder Blick (a = Winkel) ändern. Was ganz hinter der Kamera liegt, fehlt. */
+  update(x, z, a) {
+    this.group.position.y = LOOK.sea.value; const C = 560, i0 = Math.round(x / C), j0 = Math.round(z / C), turn = Math.round(a / 0.15), fx = Math.cos(turn * 0.15), fz = Math.sin(turn * 0.15), key = `${i0}/${j0}/${turn}`; if (key === this.key) return; this.key = key;
     for (const m of this.kinds) m.count = 0; const R = 5;
     for (let i = i0 - R; i <= i0 + R; i++) for (let j = j0 - R; j <= j0 + R; j++) {
       const rnd = dice(Math.abs(Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) % 2147483000 + 1); rnd(); rnd();
       if (rnd() > 0.44) continue;
-      const px = (i + (rnd() - 0.5) * 0.7) * C, pz = (j + (rnd() - 0.5) * 0.7) * C, far = Math.hypot(px - x, pz - z), m = this.kinds[Math.floor(rnd() * 3)]; if (far < 900 || m.count >= this.n) continue;
-      const tall = 70 + rnd() ** 2 * 210, o = this.o; o.position.set(px, -40, pz); o.rotation.y = rnd() * 6.3; o.scale.set(tall * (1.1 + rnd() * 0.9), tall + 40, tall * (1.0 + rnd() * 0.6)); o.updateMatrix(); m.setMatrixAt(m.count++, o.matrix);
+      const px = (i + (rnd() - 0.5) * 0.7) * C, pz = (j + (rnd() - 0.5) * 0.7) * C, far = Math.hypot(px - x, pz - z), m = this.kinds[Math.floor(rnd() * 3)]; if (far < 900) continue;
+      const tall = 70 + rnd() ** 2 * 210; if (m.count >= this.n || (px - x) * fx + (pz - z) * fz < -tall * 2.2 - far * 0.08 - C * 0.75) continue;
+      const o = this.o; o.position.set(px, -40, pz); o.rotation.y = rnd() * 6.3; o.scale.set(tall * (1.1 + rnd() * 0.9), tall + 40, tall * (1.0 + rnd() * 0.6)); o.updateMatrix(); m.setMatrixAt(m.count++, o.matrix);
     }
     for (const m of this.kinds) m.instanceMatrix.needsUpdate = true;
   }

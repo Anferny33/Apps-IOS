@@ -27,6 +27,7 @@ const POWDER = 330;        // Bremskraft im Tiefschnee
 const KICK = 190;          // Extraschwung an der Kante einer Rampe
 const RAIL_REACH = 46;     // so weit neben der Schiene darf man landen
 const SLICK = 620;         // Schub auf Blankeis
+const GRAB = 66;           // so weit neben einem Reittier kommt man noch hinauf
 const NEAR_MISS = 48;      // so knapp neben einem Felsen gibt es Punkte
 const TAU = Math.PI * 2;
 
@@ -35,14 +36,14 @@ const FLIP_POINTS = [0, 200, 500, 900, 1500];
 const LOOP_NAMES = ['', 'Looping', 'Doppel-Looping', 'Dreifach-Looping', 'Endlos-Looping'];
 const TOP_MULT = 20;
 const MOUNTS = {
-  duck: { speed: 1.09, jump: 1.05, flip: 1.12 },
-  yeti: { speed: 1.14, jump: 1.12, flip: 1 },
-  snowmobile: { speed: 1.32, jump: 0.98, flip: 0.85 },
+  duck: { speed: 1.07, jump: 1.05, flip: 1.12 },
+  yeti: { speed: 1.1, jump: 1.12, flip: 1 },
+  snowmobile: { speed: 1.22, jump: 0.98, flip: 0.85 },
   glider: { speed: 1, jump: 1, flip: 1 },
 };
 const MOUNT_NAMES = { duck: 'Enten-Rutsche', yeti: 'Yeti-Ritt', snowmobile: 'Schneemobil', glider: 'Glider-Flug' };
 // Glider: Flugzeit in Sekunden, höchste und tiefste Flughöhe über der Piste, Steig- und Sinktempo
-const FLY = { time: 7, speed: 900, top: 310, low: 70, climb: 360, sink: 230 };
+export const FLY = { time: 7, speed: 900, top: 310, low: 70, climb: 360, sink: 230 };
 /** Superkräfte der Figuren; time = Wirkdauer in Sekunden, cost = Trickpunkte (ohne Multiplikator) bis zur vollen Anzeige. */
 export const POWERS = {
   rakete: { name: 'Raketenschub', time: 3.5, cost: 1000 },
@@ -67,7 +68,7 @@ const RELOAD = 0.4;       // Rocket Launcher: Sekunden zwischen zwei Schüssen
 const KNOCK = 110;        // so weit wirft ein Treffer die Lawine zurück
 const ROAR = 950;         // Abstand, auf den der Brüller die Lawine mindestens zurückwirft
 // Lawine: Tempo am Start, Zuwachs je Meter bis zu einer Grenze, danach nur noch langsam
-const SNOW = { start: 500, grow: 0.07, most: 170, late: 0.022, lead: 1500 };
+const SNOW = { start: 500, grow: 0.07, most: 170, late: 0.03, lead: 1500 };
 const BREATH = 0.86;      // dicht hinter dem Fahrer wird sie etwas langsamer, damit man knapp entkommen kann
 const PITY = 0.4;         // Tempo der Lawine, solange man liegt und wieder in Fahrt kommt
 const NO_MODS = { speed: 1, jump: 1, flip: 1, tolerance: 1, combo: 1, magnet: 1 };
@@ -150,7 +151,7 @@ export class Game {
   get watching() { const a = this.avalanche; return a.loose && a.since > 0 && this.time - a.since < WATCH; }
 
   /** So hoch darf man hier fliegen; im Eistunnel nur bis unter die Decke. */
-  ceiling(top) { const q = Math.max(this.world.roll(this.rider.x), this.world.roll(this.rider.x + 150)); return top + (Math.min(top, VAULT) - top) * Math.min(1, q * 1.5); }
+  ceiling(top, x = this.rider.x) { const q = Math.max(this.world.roll(x), this.world.roll(x + 150)); return top + (Math.min(top, VAULT) - top) * Math.min(1, q * 1.5); }
 
   /** So weit nach außen lenkt der Finger ohne Widerstand. Schaut voraus, damit man nicht in eine Engstelle gerät. */
   shore() { const w = this.world, x = this.rider.x; return Math.min(w.half(x), w.half(x + this.rider.vx * 0.45)) - SHORE; }
@@ -221,9 +222,9 @@ export class Game {
   }
 
   /** Höhe und Neigung der Piste, über Abgründen die gedachte Linie von Kante zu Kante. */
-  line(x) {
+  line(x, z = this.rider.z) {
     const g = this.world.gapAt(x);
-    if (!g) return { y: this.world.groundAt(x, this.rider.z), k: this.world.slopeAt(x, this.rider.z) };
+    if (!g) return { y: this.world.groundAt(x, z), k: this.world.slopeAt(x, z) };
     const k = (g.y1 - g.y0) / (g.x1 - g.x0);
     return { y: g.y0 + k * (x - g.x0), k };
   }
@@ -551,8 +552,10 @@ export class Game {
 
   /** Im Glider: Halten steigt, Loslassen sinkt. */
   stepGlider(dt) {
-    const r = this.rider, l = this.line(r.x), alt = l.y - r.y;
-    const lift = clamp(this.holding ? -FLY.climb : FLY.sink, (alt - FLY.top) * 4, (alt - FLY.low) * 4);
+    const r = this.rider, w = this.world, l = this.line(r.x);
+    l.y += w.rampAt(r.x, r.z); l.k += w.rampAt(r.x, r.z, true); // über Schanzen geradeaus hinweg
+    const alt = l.y - r.y;
+    const lift = clamp(this.holding ? -FLY.climb : FLY.sink, (alt - this.ceiling(FLY.top)) * 4, (alt - FLY.low) * 4);
     r.vy = toward(r.vy, l.k * r.vx + lift, 2400 * dt);
     r.vx = toward(r.vx, Math.max(FLY.speed, this.airSpeed), 700 * dt);
     r.speed = r.vx;
@@ -565,7 +568,7 @@ export class Game {
     if ((r.fly -= dt) > 0 || !this.safeDrop) return;
     r.mount = null; r.herd = false; r.rocketed = true; r.invuln = 1.2;
     r.vy = Math.min(r.vy, 0) - DROP; r.airTime = 0; r.rot = 0; r.spin = 0; r.flips = 0;
-    this.armed = false; // ein noch gehaltener Finger dreht nicht gleich los
+    this.holding = this.armed = false; // ein noch liegender Finger dreht nicht gleich los
     this.emit('gliderEnd');
   }
 
@@ -579,7 +582,10 @@ export class Game {
     // Eine Münzspur zeigt den Weg am Himmel
     const w = this.world, end = r.x + FLY.time * Math.max(FLY.speed, this.airSpeed) * 0.9;
     w.ensure(end + 200);
-    for (let x = r.x + 420, i = 0; x < end; x += 58, i++) if (i % 11 < 8) w.coins.push({ x, y: this.line(x).y - 215 - Math.sin(i * 0.17) * 85, z: clamp(r.z + Math.sin(i * 0.11) * 150, -230, 230), taken: false });
+    for (let x = r.x + 420, i = 0; x < end; x += 58, i++) if (i % 11 < 8) {
+      const edge = w.half(x) - 40, z = clamp(r.z + Math.sin(i * 0.11) * 150, -edge, edge);
+      w.coins.push({ x, y: this.line(x, z).y - Math.min(215 + Math.sin(i * 0.17) * 85, this.ceiling(FLY.top, x) + 15), z, taken: false });
+    }
     w.coins.sort((a, b) => a.x - b.x);
   }
 
@@ -685,6 +691,7 @@ export class Game {
       r.vx = Math.max(r.vx, 320);
       r.angle = Math.atan(this.world.slopeAt(r.x, r.z)); r.spin = 0; r.rot = 0; r.flips = 0;
       r.state = 'air'; r.airTime = 0; r.jumped = true;
+      this.armed = false; r.rocketed = true; // ein noch liegender Finger dreht nicht weiter, und der Abwurf soll nicht im Abgrund enden
       this.emit('dismount', { kind });
       return;
     }
@@ -750,8 +757,8 @@ export class Game {
     }
     if (r.state === 'crash') return;
     for (const m of w.mounts) {
-      if (m.taken || r.mount === 'glider' || Math.abs(m.z - r.z) > 60) continue;
-      if (m.kind === 'glider' ? Math.abs(m.x - r.x) > 62 || Math.abs(cy - m.y) > 84 : Math.abs(m.x - r.x) > 42 || r.y < m.y - 130) continue;
+      if (m.taken || r.mount === 'glider' || Math.abs(m.z - r.z) > GRAB || Math.abs(m.x - r.x) > 46) continue;
+      if (r.y < m.y - (m.kind === 'glider' ? 110 : 130)) continue; // hoch darüber hinweg
       m.taken = true; this.stats[{ duck: 'ducks', glider: 'flights' }[m.kind] ?? 'mounts']++;
       const join = m.kind === 'duck' && !!r.mount; // wer schon reitet, bekommt sie als Gefolge: Punkte, aber kein Extratempo
       if (!join) this.boost = Math.min(4, this.boost + 0.8);

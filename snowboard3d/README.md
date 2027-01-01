@@ -2,7 +2,7 @@
 
 Third-Person-Version von Pulverjagd: vom Gipfelgrat über den Wolken hinunter durch Steilwand, Eisbruch, Schlucht, Gletscher und Wald, mit Sprüngen, Backflips, Loopings im Eistunnel und der Lawine im Nacken. Eigenes Spiel neben der 2D-Version in `../snowboard`.
 
-**Stand:** Stufe 3 zur Hälfte: ein ganzer Berg aus sechs Abschnitten, sechs Figuren und ihre Superkräfte. Es fehlen noch Reittiere, Aufgaben, Boards und Musik, danach weitere Maps (Stufe 4).
+**Stand:** ein ganzer Berg aus sechs Abschnitten, sechs Figuren mit ihren Superkräften und vier Reittiere. In Stufe 3 fehlen noch Aufgaben, Boards und Musik, danach weitere Maps (Stufe 4).
 
 ## Starten
 
@@ -21,6 +21,7 @@ npm test        # Regeln, Strecke, Steuerung; tests/bot.js fährt fehlerlos, tes
 | Springen | kurz tippen, hochwischen oder zweiter Finger | Leertaste |
 | Backflip | in der Luft neu drücken und halten | Leertaste halten |
 | Superkraft | Symbol unten links | E oder Umschalt |
+| Glider | halten steigt, loslassen sinkt, ziehen lenkt | Leertaste halten, ← → |
 
 ## Der Berg
 
@@ -48,6 +49,19 @@ Die ersten sechs Abschnitte kommen in dieser Reihenfolge, danach gemischt. Im Ei
 
 Tricks, Münzen und Fahrzeit laden die Kraft auf. Der Knopf „Test“ im Menü schaltet alle Figuren frei und startet mit voller Kraft; Münzen und Rekord zählen dann nicht.
 
+## Reittiere
+
+Sie warten in einem goldenen Ring; wer hindurchfährt, reitet mit. Felsen, in die man mit Yeti oder Schneemobil fährt, zerspringen.
+
+| Reittier | Tempo | Besonderheit |
+|---|---|---|
+| Ente | etwas schneller | man rutscht auf ihr, weitere Enten laufen mit; sie fängt einen Sturz ab |
+| Yeti | schneller | trägt die Figur huckepack, fängt einen Sturz ab |
+| Schneemobil | am schnellsten | fängt einen Sturz ab |
+| Glider | fest | fliegt einige Sekunden mit Bögen aus Münzen in der Luft; die Anzeige unten zeigt die Flugzeit |
+
+Die erste Ente steht gleich im ersten Abschnitt. Im Testmodus kommen alle vier früh (`new World(seed, { mounts: 'soon' })`), ohne `mounts` gibt es keine.
+
 ## Aufbau
 
 | Datei | Aufgabe |
@@ -66,16 +80,18 @@ Tricks, Münzen und Fahrzeit laden die Kraft auf. Der Knopf „Test“ im Menü 
 | `js/props.js` | Münze, Tor, Gipfelkreuz, Eisturm, Schneemann, Schild, Stange und Board aus Grundkörpern |
 | `js/figure.js` | Haltungen und Federung der Figur, ohne Darstellung |
 | `js/rider.js` | setzt die Haltungen auf das 3D-Modell um, Schal |
+| `js/mounts.js` | Reittiere: Bewegung, Ring, Entenschar, weglaufende Tiere, Effekte, Ankerpunkte für die Haltung |
 | `js/view.js` | Kulisse, Kamera, Spur, Aufwandstufen |
 | `js/pace.js` | senkt den Aufwand stufenweise, wenn es ruckelt |
 | `js/main.js` | Ablauf, Anzeige, Eingabe |
 | `assets/modelle.js` | Netze der Kulisse als gepackte Zahlen, dazu die Farbbilder als WebP |
 | `assets/kind.js`, `eis.js` … | je Figur Netz und Gelenke, geladen erst bei der Auswahl |
+| `assets/reittiere.js`, `ritt-*.webp` | Netze, Gelenke und Farbbilder der vier Reittiere |
 | `assets/kraefte.webp` | Symbole der Superkräfte in der Reihenfolge von `ORDER` in `main.js` |
-| `tools/modelle.py`, `figuren.py` | verkleinern die Rohmodelle mit Blender (`pip install bpy pillow`) und ordnen die Figuren ihren Knochen zu |
+| `tools/modelle.py`, `figuren.py`, `reittiere.py` | verkleinern die Rohmodelle mit Blender (`pip install bpy pillow`) und ordnen Figuren und Reittiere ihren Knochen zu |
 | `tools/bilder.py` | schneidet die Wolken zu |
 | `vendor/three.min.js` | Three.js 0.188 mit GLTFLoader, MIT-Lizenz |
 
 Grenzwerte: höchstens 120 Zeichenaufrufe, 250.000 Dreiecke, 15 MB Download. Kommt ein Gerät nicht mit, senkt das Spiel erst die Auflösung, dann die Schatten. Modelle liegen bewusst nicht als GLB bei, weil geteilte Links solche Dateien nicht an jeden ausliefern.
 
-Kein Build-Schritt. Reittiere stecken schon in den Regeln, sind aber noch nicht dargestellt (`new World(seed, { mounts: true })`).
+Kein Build-Schritt.
