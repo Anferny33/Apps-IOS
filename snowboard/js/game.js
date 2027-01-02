@@ -17,7 +17,7 @@ import { takeWing, maneuver, fly } from './flug.js';
 import { Wal } from './wal.js';
 import { Ort } from './ort.js';
 import { Toys, TOYS } from './globus.js';
-import { startWerk, windUp, letGo, stepWerk, dash } from './werk.js';
+import { startWerk, windUp, unwind, stepWerk, dash } from './werk.js';
 import { Portal } from './portal.js';
 import { Pizza } from './pizza.js';
 
@@ -211,7 +211,6 @@ export class Game {
     this.holdTime = 0;
     const r = this.rider; r.next = null;
     if (this.surfer?.open) return this.surfer.take(); // dicht vor der Lawine: hinauf auf ihren Kamm
-    if (windUp(this)) return; // der Nussknacker zieht sich auf
     if (this.toys.beat()) return; // Trommel voraus: Tippen im Takt
     if (this.toys.push()) { this.grip = { angle: r.angle, rot: r.rot, at: this.time }; return; } // schwerelos: ein Stups nach oben
     if (this.drawing) return; // der Finger zeichnet, sie springt nicht ab
@@ -244,9 +243,13 @@ export class Game {
   }
 
   release() {
-    this.holding = false; if (this.active?.kind === 'werk') letGo(this);
+    this.holding = false;
     if (this.wait > 0) this.leap();
   }
+
+  /** Der Kraftknopf des Nussknackers: gedrückt und losgelassen. drop: angehalten, kein Schuss. */
+  turn() { windUp(this); }
+  unturn(drop) { unwind(this, drop); }
 
   /** Der aufgeschobene Sprung von der Schiene; er zählt auch noch, wenn sie inzwischen zu Ende ist. */
   leap() {
@@ -468,7 +471,7 @@ export class Game {
   }
 
   /** Trägt eine Kraft den Fahrer gerade dauerhaft durch die Luft? */
-  get floating() { return ['schirm', 'duese', 'flug', 'werk'].includes(this.active?.kind); }
+  get floating() { const a = this.active; return ['schirm', 'duese', 'flug'].includes(a?.kind) || a?.kind === 'werk' && !!(a.ort || a.dash || a.wind != null); }
 
   get gravity() { return this.toys?.floating ? G * TOYS.katze.gravity : this.active?.kind === 'mond' ? G * MOON : G * (this.rider.soar ? Math.min(SOAR, this.feel.air) : this.feel.air) * (this.rider.wing === 2 ? WING.pull : 1); }
 

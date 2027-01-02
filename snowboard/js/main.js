@@ -16,6 +16,7 @@ import { detect, isFull, toggleFull } from './fullscreen.js';
 import { BOARDS, loadSave, writeSave, deedDone, freeHero, missionProgress, missionText, finishRun, buyItem, useItem, redeem, stockOf, buyBoard, selectBoard, HEROES, buyHero, selectHero, unlockAll, costOf, TEST_KEY, buyMap, selectMap, LEVELS, levelOf, levelPrice, levelUp, outfitOf, putOn, buyWear, buyTrick, findSecret, buyPet, selectPet, finishFree } from './progress.js';
 import { ITEMS, ITEM_MAX, draw } from './items.js';
 import { PETS } from './pets.js';
+import { WERK, wound } from './werk.js';
 
 const $ = id => document.getElementById(id);
 const pace = new Pace();
@@ -31,6 +32,7 @@ let test = query.has('test');
 try { test ||= storage.getItem(DEV_ON) === '1'; } catch { /* Speicher gesperrt */ }
 const profile = on => on ? unlockAll(loadSave(storage, TEST_KEY)) : loadSave(storage);
 let save = profile(test), other = null; // other: der gerade nicht benutzte Spielstand
+let turning = null; // der Finger auf dem Kraftknopf, solange er ihn hält
 let game, screen = 'menu', last = 0, overTime = 0, toastTime = 0, updated = false;
 const doneToasts = new Set();
 // Kommen die Bilder der gewählten Map nicht, fährt man auf einer anderen; die Wahl in `save.map` bleibt gespeichert.
@@ -122,7 +124,7 @@ async function retry() {
 }
 addEventListener('online', retry);
 
-function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); pointer = finger = null; sound.quiet(); } tune(); }
+function show(name) { screen = name; document.body.dataset.screen = name; if (name !== 'run') { game.release(); game.unturn(true); turning = null; pointer = finger = null; sound.quiet(); } tune(); }
 const tune = () => sound.setTune(['menu', 'guide', 'free', 'shop', 'hero', 'album'].includes(screen) ? 'menu' : view.map.id, screen === 'pause');
 
 // ---- Oberfläche ----
@@ -359,7 +361,10 @@ function updateHud(dt) {
   const btn = $('power'), live = game.active, ready = game.charge === 1 && !live;
   const ring = `${Math.round((live ? Math.max(0.06, live.left / live.time) : game.charge) * 100)}%`;
   if (shown.ring !== ring) btn.style.setProperty('--p', shown.ring = ring);
-  if (shown.ready !== ready) { shown.ready = ready; btn.disabled = !ready; btn.classList.toggle('ready', ready); }
+  const key = live?.kind === 'werk' && !live.ort && !game.over, on = ready || key, green = key && live.wind != null && wound(live) >= WERK.green[0]; // beim Nussknacker ist der Knopf zugleich der Schlüssel
+  if (shown.on !== on) { shown.on = on; btn.disabled = !on; }
+  if (shown.ready !== ready) { shown.ready = ready; btn.classList.toggle('ready', ready); }
+  btn.classList.toggle('key', key && !live.dash); btn.classList.toggle('green', green);
   btn.classList.toggle('live', !!live); btn.classList.toggle('now', ready && game.goodMoment);
   if (toastTime > 0 && (toastTime -= dt) <= 0) $('toast').classList.remove('on');
   if (!ride) save.missions.forEach(m => { if (!doneToasts.has(m) && missionProgress(m, s).done) { doneToasts.add(m); notes.push(`Geschafft: ${missionText(m)}`); } });
@@ -377,7 +382,7 @@ function updateHud(dt) {
   if (!hint && fresh && !game.over && game.time > 1 && game.time < 14) hint = `${trickOf(fresh).name}: ${trickOf(fresh).how}`;
   if (!save.powerSeen && ready) hint = `${POWERS[game.ability].name} bereit: Tippe auf das Symbol links.`;
   if (game.active?.kind === 'flug' && !game.over && game.active.time - game.active.left < 3.2) hint = 'Halten: steigen. Loslassen: gleiten. Wischen: Flugmanöver!';
-  if (game.active?.kind === 'werk' && !game.active.ort && !game.over && game.active.n < 2) hint = game.active.wind != null ? 'Im grünen Bereich loslassen!' : 'Halten: aufziehen. Loslassen: losschießen!';
+  if (game.active?.kind === 'werk' && !game.active.ort && !game.over && game.active.n < 2) hint = game.active.wind != null ? 'Im grünen Bereich loslassen!' : 'Knopf links halten: aufziehen. Piste tippen: springen.';
   if (game.active?.kind === 'duese' && !game.over) hint = 'Halten: steigen. Loslassen: sinken.';
   if (game.drawing && !game.over && game.active.time - game.active.left < 3) hint = 'Finger hoch und runter bewegen: So zeichnest du die Eisbahn';
   if (game.active?.kind === 'bahn' && game.rider.state === 'grind' && !game.over) hint = 'Abspringen, Trick machen, wieder landen!';
@@ -471,8 +476,8 @@ document.querySelectorAll('[data-music]').forEach(b => { b.onclick = () => { sou
 let finger = null; // letzte Stelle des Fingers, zum Zeichnen der Eisbahn
 let pointer = null, from = null; // from: Anfang der Wischbewegung; rückt nach, solange der Finger ruht
 // Sofort beim Berühren auslösen, auch wenn ein anderer Finger gerade den Backflip hält
-function power() { if (screen === 'run' && game.usePower() && !save.powerSeen) persist({ ...save, powerSeen: true }); }
-$('power').addEventListener('pointerdown', power); $('power').addEventListener('click', e => { if (e.detail === 0) power(); }); // nur Tastatur und VoiceOver
+function power() { if (screen !== 'run') return; if (game.usePower() && !save.powerSeen) persist({ ...save, powerSeen: true }); game.turn(); }
+$('power').addEventListener('pointerdown', e => { turning = e.pointerId; power(); }); $('power').addEventListener('click', e => { if (e.detail === 0) { power(); setTimeout(() => game.unturn(), 850); } }); // nur Tastatur und VoiceOver
 const toss = () => { if (screen === 'run' && !(game.pizza?.ready && game.pizza.throw())) game.gang?.throw(); };
 $('throw').addEventListener('pointerdown', toss); $('throw').addEventListener('click', e => { if (e.detail === 0) toss(); });
 addEventListener('pointerdown', e => {
@@ -486,20 +491,20 @@ const drag = e => {
   if ((dir && game.stunt(dir)) || e.timeStamp - from.t > 200) from = { x: e.clientX, y: e.clientY, t: e.timeStamp };
 };
 addEventListener('pointermove', drag);
-const lift = e => { if (e.type === 'pointerup') drag(e); if (e.pointerId === pointer) { pointer = finger = null; game.release(); } };
+const lift = e => { if (e.pointerId === turning) { turning = null; game.unturn(); } if (e.type === 'pointerup') drag(e); if (e.pointerId === pointer) { pointer = finger = null; game.release(); } };
 addEventListener('pointerup', lift);
 addEventListener('pointercancel', lift);
 addEventListener('pointerup', () => sound.unlock());
 addEventListener('keydown', e => {
   if (e.code === 'Escape' || e.code === 'KeyP') return screen === 'pause' ? $('resume').click() : pause();
-  if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') return power();
+  if (e.code === 'KeyE' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') return e.repeat ? null : power();
   if (e.code === 'KeyF') return toss();
   const arrow = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }[e.code];
   if (screen === 'run' && arrow && !e.repeat && game.stunt(arrow, true)) return e.preventDefault();
   if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
   if (screen === 'run') { e.preventDefault(); if (!e.repeat) game.press(); }
 });
-addEventListener('keyup', e => { if (e.code === 'Space' || e.code === 'ArrowUp') game.release(); });
+addEventListener('keyup', e => { if (['KeyE', 'ShiftLeft', 'ShiftRight'].includes(e.code)) game.unturn(); if (e.code === 'Space' || e.code === 'ArrowUp') game.release(); });
 installTaps({ skip: b => ['power', 'throw'].includes(b.id), loose: () => screen !== 'run' });
 // iOS: kein Zoomen, Scrollen oder Kontextmenü während des Spiels
 document.addEventListener('touchmove', e => { if (!e.target.closest?.('.boards, .card, .tiles, .stickers')) e.preventDefault(); }, { passive: false });

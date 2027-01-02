@@ -10,4 +10,4 @@ Gebaut am 01.01.2027 im Auftrag „neue Map mit ganz vielen neuen Ideen, trotzde
 
 ## Geheime Figur: Nussknacker Knox
 
-Kommt, wenn man in einem Lauf zweimal schwerelos durch die Kugel schwebt (Statistik `shakes`). Seine Kraft „Aufziehwerk“ steht in `js/werk.js`: Halten zieht auf, Loslassen schießt los; im grünen Bereich (72 bis 100 Prozent) ist es eine volle Feder mit Münzen und mehr Kombo, darüber überdreht sie. Seinen Hut trägt er, bis man ihm einen anderen aufsetzt.
+Kommt, wenn man in einem Lauf zweimal schwerelos durch die Kugel schwebt (Statistik `shakes`). Seine Kraft „Aufziehwerk“ steht in `js/werk.js`: den Kraftknopf halten zieht auf, loslassen schießt los, Tippen auf die Piste springt wie immer; im grünen Bereich (72 bis 100 Prozent) ist es eine volle Feder mit Münzen und mehr Kombo, darüber überdreht sie. Seinen Hut trägt er, bis man ihm einen anderen aufsetzt.
