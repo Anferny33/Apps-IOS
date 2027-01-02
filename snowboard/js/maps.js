@@ -3,7 +3,7 @@
 // Testphase: günstige Preise, damit Tester alle Maps schnell sehen. Danach wieder Vulkan 600, Wüste 900, Neonstadt 1200.
 export const MAPS = [
   {
-    id: 'berg', name: 'Schneeberg', price: 0, perk: 'Der Klassiker: Wald, Eishöhlen und Yetis',
+    id: 'berg', type: 'schnee', name: 'Schneeberg', price: 0, perk: 'Der Klassiker: Wald, Eishöhlen und Yetis',
     caught: 'Die Lawine war schneller.', fell: 'Ab in den Abgrund.', gap: 'Abgrund!',
     course: { secret: 'berg', often: { deck: 0.4, tower: 1.5, canyon: 1.3 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['rock', 'spike', 'spike', 'rock'] } },
     look: {
@@ -25,7 +25,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'vulkan', name: 'Vulkan', price: 50, perk: 'Schnell: Geysire, Lavaschluchten, Golems und Phönixe',
+    id: 'vulkan', type: 'heiss', name: 'Vulkan', price: 50, perk: 'Schnell: Geysire, Lavaschluchten, Golems und Phönixe',
     caught: 'Die Lava war schneller.', fell: 'Mitten in die Lava.', gap: 'Lavaspalte!',
     course: { secret: 'vulkan', often: { canyon: 0.35, plunge: 0.5, tower: 1.8, deck: 1.6 }, feel: { pace: 1.07 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['rock', 'spike', 'rock'], lift: true }, intro: ['kicker', 'geyser', 'rocks', 'hang', 'duck', 'rail', 'geyser', 'glider'], weights: { geyserSegment: 2.4, rollSegment: 0.7, railSegment: 0.8, gapSegment: 1.2 }, gapFrom: 4500, spacing: 1.5 },
     look: {
@@ -46,7 +46,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'wueste', name: 'Wüste', price: 75, perk: 'Weite Sprünge: Dünen, Kamele und fliegende Teppiche',
+    id: 'wueste', type: 'heiss', name: 'Wüste', price: 75, perk: 'Weite Sprünge: Dünen, Kamele und fliegende Teppiche',
     caught: 'Der Sandsturm war schneller.', fell: 'Ab in die Schlucht.', gap: 'Schlucht!',
     course: { secret: 'wueste', often: { hut: 0.4, plunge: 0.7, tower: 1.8, deck: 1.2 }, feel: { air: 0.86 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['dune', 'rocks', 'hang', 'duck', 'rail', 'dune', 'glider'], weights: { duneSegment: 3.6, rollSegment: 0, kickerSegment: 0.35, rocksSegment: 0.9, railSegment: 0.9, gapSegment: 1.3 }, gapFrom: 5500, spacing: 2 },
     look: {
@@ -67,7 +67,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'stadt', name: 'Neonstadt', price: 100, perk: 'Schienen ohne Ende: Hochbahn, Roboter und Schwebe-Motorräder',
+    id: 'stadt', type: 'trubel', name: 'Neonstadt', price: 100, perk: 'Schienen ohne Ende: Hochbahn, Roboter und Schwebe-Motorräder',
     caught: 'Die Lawine war schneller.', fell: 'Ab in die Straßenschlucht.', gap: 'Straßenschlucht!',
     course: { secret: 'stadt', often: { tower: 0.35, deck: 1.8, canyon: 1.2, plunge: 1.4 }, feel: { rail: 1.9 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['rail', 'spike', 'rail'] }, intro: ['rail', 'kicker', 'hang', 'duck', 'rocks', 'rail', 'glider'], weights: { rollSegment: 0.5, kickerSegment: 0.8, rocksSegment: 0.8, railSegment: 2.4, gapSegment: 1 }, gapFrom: 4500, rail: { min: 520, max: 940, more: 1.2, cutFrom: 0.2, cut: 0.25 }, spacing: 2.2 },
     look: {
@@ -88,7 +88,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'rummel', name: 'Freizeitpark', price: 125, perk: 'Loopings, Achterbahn, Riesen-Teddy und eine Lawine aus Popcorn',
+    id: 'rummel', type: 'trubel', name: 'Freizeitpark', price: 125, perk: 'Loopings, Achterbahn, Riesen-Teddy und eine Lawine aus Popcorn',
     caught: 'Das Popcorn war schneller.', fell: 'Ab ins Bällebad.', gap: 'Riesenlücke!',
     course: { secret: 'rummel', loops: true, often: { tower: 0.6, deck: 1.1, canyon: 1.4, plunge: 1.1, hut: 0.8 }, feel: { rail: 1.4 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['kicker', 'loop', 'hang', 'duck', 'rocks', 'rail', 'loop', 'glider'], weights: { rollSegment: 0.6, kickerSegment: 1.2, rocksSegment: 0.7, railSegment: 1.3, gapSegment: 0.8 }, gapFrom: 6000, spacing: 1.7,
       decor: [['pine', 0.52], ['balloons', 0.18], ['cabin', 0.1], ['snowman', 0.08], ['fence', 0.12]] },
@@ -111,7 +111,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'gipfel', name: 'Gletscherwelt', price: 150, perk: 'Nichts als Natur: weite Hänge, Gletscher, Steinböcke und Polarlicht',
+    id: 'gipfel', type: 'schnee', name: 'Gletscherwelt', price: 150, perk: 'Nichts als Natur: weite Hänge, Gletscher, Steinböcke und Polarlicht',
     caught: 'Die Lawine war schneller.', fell: 'Ab in die Gletscherspalte.', gap: 'Gletscherspalte!',
     // way: So ist der Eingang des geheimen Orts versteckt, wie auf der genannten Map
     course: { secret: 'gipfel', whale: true, way: 'berg', often: { canyon: 0.45, plunge: 0.45, tower: 1.9, deck: 1, hut: 1.5 }, feel: { air: 0.84, pace: 1.03 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['roll', 'kicker', 'hang', 'duck', 'rocks', 'dune', 'glider'], weights: { rollSegment: 1.8, duneSegment: 1.5, kickerSegment: 0.9, rocksSegment: 0.7, railSegment: 0.7, gapSegment: 1.1 }, gapFrom: 6500, spacing: 2.9,
@@ -134,7 +134,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'ski', name: 'Skigebiet', price: 175, perk: 'Urlaub im Schnee: Lifte, Hütten, Terrassen, viele Schienen und Schanzen',
+    id: 'ski', type: 'schnee', name: 'Skigebiet', price: 175, perk: 'Urlaub im Schnee: Lifte, Hütten, Terrassen, viele Schienen und Schanzen',
     caught: 'Die Lawine war schneller.', fell: 'Ab in die Schlucht.', gap: 'Piste zu Ende!',
     course: { secret: 'ski', way: 'stadt', often: { tower: 0.5, deck: 1.3, canyon: 1.5, plunge: 1.6, hut: 0.6, hang: 1.2 }, feel: { rail: 1.5 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['rock', 'spike', 'rail'] }, intro: ['kicker', 'rail', 'hang', 'duck', 'rocks', 'kicker', 'glider'], weights: { rollSegment: 0.5, kickerSegment: 1.8, rocksSegment: 0.65, railSegment: 1.8, gapSegment: 0.6 }, gapFrom: 7000, rail: { min: 420, max: 780, more: 0.7 }, spacing: 1.15,
       decor: [['pine', 0.46], ['balloons', 0.15], ['cabin', 0.14], ['snowman', 0.08], ['fence', 0.17]] },
@@ -156,7 +156,7 @@ export const MAPS = [
     },
   },
   {
-    id: 'globus', name: 'Schneekugel', price: 200, perk: 'Winzig klein in der Spielzeugwelt, und draußen lauert eine Riesenkatze',
+    id: 'globus', type: 'zauber', name: 'Schneekugel', price: 200, perk: 'Winzig klein in der Spielzeugwelt, und draußen lauert eine Riesenkatze',
     caught: 'Die Lawine war schneller.', fell: 'Zwischen die Geschenke gepurzelt.', gap: 'Lebkuchen-Schlucht!',
     // toys und katze: Dinge aus globus.js; die Schienen sind hier Spielzeugzüge (train)
     course: { secret: 'globus', way: 'berg', katze: true, often: { tower: 0.5, deck: 0.8, canyon: 1.5, plunge: 1.4, hut: 1.2 }, feel: { air: 0.9, rail: 1.2 }, hang: true, canyon: true, tower: true, huts: true, plunge: true, deck: { slots: ['spike', 'rock', 'spike'] }, intro: ['box', 'duck', 'ring', 'hang', 'rail', 'drum'], weights: { rollSegment: 0.35, kickerSegment: 0.8, rocksSegment: 0.8, railSegment: 1.3, gapSegment: 2.6, boxSegment: 2.1, drumSegment: 1.8, ringSegment: 2.3 }, gapFrom: 4500, rail: { min: 420, max: 740, more: 0.4, high: 62 }, spacing: 1.25,
@@ -195,5 +195,15 @@ export const PARK = {
     rail: { post: ['#22304a', '#7d9ac0', 7], beam: [['#1d2740', 11, 4], ['#18b6c4', 8.4, 4], ['#0d7f94', 2.6, 6.6], ['#d6fbff', 2, 1.8]] },
   },
 };
+
+/** Ordner im Shop. Eine neue Map braucht nur `type`; leere Ordner erscheinen nicht. */
+export const MAP_TYPES = [
+  { id: 'schnee', name: 'Schneewelten', perk: 'Berge, Gletscher und Pisten' },
+  { id: 'heiss', name: 'Heiße Welten', perk: 'Lava, Dünen und viel Sonne' },
+  { id: 'trubel', name: 'Stadt & Trubel', perk: 'Lichter, Loopings und Schienen' },
+  { id: 'zauber', name: 'Zauberwelten', perk: 'Hier ist nichts, wie es scheint' },
+];
+export const mapsIn = type => MAPS.filter(m => m.type === type);
+export const mapFolders = () => MAP_TYPES.filter(t => mapsIn(t.id).length);
 
 export const mapOf = id => id === PARK.id ? PARK : MAPS.find(m => m.id === id) ?? MAPS[0];

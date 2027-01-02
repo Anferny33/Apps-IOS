@@ -9,7 +9,7 @@ import { TRICKS, trickOf, swipe } from './tricks.js';
 import { POSES, STUNT_POSE } from './pose.js';
 import { Renderer } from './render.js';
 import { Sound } from './audio.js';
-import { MAPS, PARK, mapOf } from './maps.js';
+import { MAPS, PARK, mapOf, mapFolders, mapsIn } from './maps.js';
 import { Pace } from './pace.js';
 import { installTaps } from './tap.js';
 import { detect, isFull, toggleFull } from './fullscreen.js';
@@ -203,11 +203,21 @@ const SHELVES = {
   items: { tab: 'tabItems', items: ITEMS, buy: buyItem, look: 'item', show: i => [itemPicture(i)] },
   pets: { tab: 'tabPets', items: PETS, own: 'pets', on: 'pet', buy: buyPet, select: selectPet, look: 'pet', show: p => { const cv = picture(120, 46, 44, 23, 40, c => petSprite(c, p.id, 2)); cv.className = 'body'; cv.style.width = 'auto'; cv.style.height = ''; return [cv]; } },
 };
-let tab = 'heroes', gift = null; // gift: eben entdeckter Ort, sein Fundstück wird danach gemeldet
+let tab = 'heroes', folder = null, gift = null; // folder: geöffneter Map-Ordner, null zeigt alle Ordner; // gift: eben entdeckter Ort, sein Fundstück wird danach gemeldet
+/** Ein Map-Ordner: seine Maps als Stapel Fotos, darunter wie viele es sind und ob man gerade dort fährt. */
+function folderCard(f) {
+  const maps = mapsIn(f.id), here = maps.find(m => m.id === shownMap()), own = maps.filter(m => save.maps.includes(m.id)).length, el = document.createElement('div'), deck = document.createElement('div'), h = document.createElement('h3'), p = document.createElement('p'), small = document.createElement('small'), btn = document.createElement('button');
+  el.className = `board capped map folder${here ? ' on' : ''}`; deck.className = 'deck'; const pics = [...maps].sort((a, b) => (b === here) - (a === here)).slice(0, 3); deck.style.setProperty('--n', pics.length); deck.append(...pics.reverse().map((m, i) => { const im = photo(m)[0]; im.style.setProperty('--i', pics.length - 1 - i); return im; }));
+  h.textContent = f.name; p.textContent = f.perk; small.className = 'riddle'; small.textContent = here ? `Du fährst: ${here.name}` : `${own} von ${maps.length} freigeschaltet`; p.append(small);
+  btn.textContent = maps.length === 1 ? '1 Map ansehen' : `${maps.length} Maps ansehen`; btn.setAttribute('aria-label', `${f.name}: ${btn.textContent}`); el.append(deck, h, p, btn);
+  btn.onclick = () => { folder = f.id; sound.play({ type: 'ui' }); renderShop(); $('boards').scrollLeft = 0; }; return el;
+}
 function renderShop() {
   const shelf = SHELVES[tab];
   for (const k in SHELVES) $(SHELVES[k].tab).setAttribute('aria-pressed', k === tab);
-  $('boards').replaceChildren(...shelf.items.map(b => {
+  const inside = tab === 'maps' && folder; $('back').setAttribute('aria-label', inside ? 'Zurück zu den Ordnern' : 'Zurück zum Start');
+  if (tab === 'maps' && !folder) return $('boards').replaceChildren(...mapFolders().map(folderCard));
+  $('boards').replaceChildren(...(inside ? mapsIn(folder) : shelf.items).map(b => {
     const own = !!shelf.own && save[shelf.own].includes(b.id), on = (tab === 'maps' ? shownMap() : save[shelf.on]) === b.id && !!shelf.own, el = document.createElement('div');
     el.className = `board capped ${shelf.look}${on ? ' on' : ''}`;
     const lost = b.secret && !own; if (lost) el.classList.add('mystery');
@@ -238,7 +248,7 @@ function renderShop() {
     return el;
   }));
 }
-function openShop(which) { tab = which; sound.play({ type: 'ui' }); renderShop(); $('boards').scrollLeft = 0; show('shop'); }
+function openShop(which) { tab = which; folder = null; sound.play({ type: 'ui' }); renderShop(); $('boards').scrollLeft = 0; show('shop'); }
 
 // ---- Sammelalbum ----
 
@@ -461,7 +471,7 @@ $('toShop').onclick = $('tabBoards').onclick = () => openShop('boards');
 $('toHeroes').onclick = $('tabHeroes').onclick = () => openShop('heroes');
 $('toMaps').onclick = $('tabMaps').onclick = () => openShop('maps');
 $('tabTricks').onclick = () => openShop('tricks'); $('tabPets').onclick = () => openShop('pets'); $('tabItems').onclick = () => openShop('items');
-$('back').onclick = toMenu;
+$('back').onclick = () => { if (tab !== 'maps' || !folder) return toMenu(); folder = null; sound.play({ type: 'ui' }); renderShop(); $('boards').scrollLeft = 0; };
 const fullMode = detect();
 const drawFull = () => { $('full').innerHTML = `<svg viewBox="0 0 24 24"><path d="${isFull() ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg>`; $('full').setAttribute('aria-label', isFull() ? 'Vollbild beenden' : 'Vollbild'); };
 $('full').hidden = fullMode === 'none'; drawFull();

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PAGES, STICKERS, stickerFor, countOf, foundOn, foundAll, stick, reward, pageOf } from '../js/album.js';
 import { ALBUM_ATLAS } from '../js/album-atlas.js';
 import { WEAR, wearOf } from '../js/wear.js';
-import { MAPS } from '../js/maps.js';
+import { MAPS, MAP_TYPES, mapFolders, mapsIn } from '../js/maps.js';
 import { GEMS } from '../js/gems.js';
 import { loadSave, findSecret, buyWear, HEROES } from '../js/progress.js';
 
@@ -47,4 +47,8 @@ test('Das Album übersteht Speichern, Lauf und kaputte Werte', () => {
   assert.deepEqual(s.album, { 'gang-berg': 3 }); assert.deepEqual(s.pages, ['steine']); assert.equal(s.albumNew, true); assert.equal(foundOn(s, pageOf('gegner')), 1);
   for (const album of [null, 5, 'x', []]) assert.deepEqual(loadSave(store({ ...defaults(), album, pages: album })).album, {});
   s = loadSave(store({ coins: 50 })); assert.deepEqual([s.album, s.pages, s.albumNew], [{}, [], false]);
+});
+
+test('Jede Map liegt in genau einem Ordner des Shops', () => {
+  const all = mapFolders().flatMap(f => mapsIn(f.id)); assert.equal(all.length, MAPS.length); assert.equal(new Set(all).size, MAPS.length); for (const f of MAP_TYPES) assert.ok(f.name && f.perk);
 });
